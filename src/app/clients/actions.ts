@@ -3,7 +3,6 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
-import { z } from "zod";
 import { db } from "@/db/client";
 import { clients, type ClientSocialLinks } from "@/db/schema";
 import { detectTechStack } from "@/lib/tech-detect";
@@ -15,50 +14,8 @@ import {
   siteFactsFor,
 } from "@/lib/apply-task-templates";
 import { guardAction } from "@/lib/action-guard";
-import { isSafeBranch, normalizeGithubRepo } from "@/lib/github-repo";
-
-const niches = ["local", "ecommerce", "saas", "blog", "services"] as const;
-
-const optionalString = z
-  .string()
-  .trim()
-  .max(500)
-  .optional()
-  .or(z.literal("").transform(() => undefined));
-
-const clientInput = z.object({
-  name: z.string().trim().min(1, "Name is required").max(120),
-  url: z
-    .string()
-    .trim()
-    .min(1, "URL is required")
-    .transform((v) => (/^https?:\/\//i.test(v) ? v : `https://${v}`))
-    .pipe(z.string().url("Enter a valid URL")),
-  niche: z.enum(niches).optional().or(z.literal("").transform(() => undefined)),
-  // Optional pre-populated fields (from auto-fetch). All best-effort.
-  logoUrl: optionalString,
-  description: optionalString,
-  address: optionalString,
-  phone: optionalString,
-  email: optionalString,
-  gbpUrl: optionalString,
-  localPath: optionalString,
-  githubRepo: optionalString.refine((v) => v === undefined || normalizeGithubRepo(v) !== null, {
-    message: "Use owner/name or a github.com link.",
-  }),
-  baseBranch: z
-    .string()
-    .trim()
-    .refine((v) => v === "" || isSafeBranch(v), { message: "That is not a valid branch name." })
-    .optional(),
-  prMode: z.enum(["off", "pr", "pr_merge", "pr_batch"]).optional(),
-  facebook: optionalString,
-  twitter: optionalString,
-  instagram: optionalString,
-  linkedin: optionalString,
-  youtube: optionalString,
-  tiktok: optionalString,
-});
+import { normalizeGithubRepo } from "@/lib/github-repo";
+import { clientInput, updateClientInput } from "@/lib/client-form-schema";
 
 export type ClientMetadataResult =
   | { ok: true; metadata: SiteMetadata }
@@ -280,10 +237,6 @@ export async function redetectTechStack(clientId: number) {
 
   revalidatePath(`/clients/${clientId}`);
 }
-
-const updateClientInput = clientInput.extend({
-  id: z.coerce.number().int().positive(),
-});
 
 export type UpdateClientResult =
   | { ok: true; id: number }

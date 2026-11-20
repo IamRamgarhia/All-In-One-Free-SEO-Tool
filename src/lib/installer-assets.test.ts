@@ -220,6 +220,94 @@ describe("the installer script references files that exist", () => {
     ).toBeLessThan(startAt);
   });
 
+  it("serves on the same port it used last time", () => {
+    /**
+     * WHY — issue #62, from the first person to connect Google to the
+     * desktop app: the host called `FreePort()` on every launch, so the
+     * app moved every time it started. Reported ports: 64547, then
+     * 63685, then another.
+     *
+     * Google's redirect URIs must match what is registered EXACTLY ("The
+     * value must exactly match one of the authorized redirect URIs for
+     * the OAuth 2.0 client" — Google's own documentation, which does NOT
+     * promise that a loopback port is ignored). Our redirect URI carries
+     * the port, so every restart broke sign-in with
+     * `redirect_uri_mismatch` until the new port was pasted into the
+     * Cloud Console.
+     *
+     * Nothing was broken on the old code's own terms — it always found a
+     * port and the app always started, which is exactly why it lasted.
+     *
+     * Asserted on the mechanism rather than on `ChoosePort` existing: a
+     * function that reads a file and then calls FreePort() anyway would
+     * satisfy a name check.
+     */
+    const host = readFileSync(
+      join(ROOT, "installer/host/SeoToolHost.cs"),
+      "utf8",
+    );
+    expect(
+      host,
+      "StartAsync still takes a fresh ephemeral port on every launch, so " +
+        "any registered OAuth redirect URI dies at the next restart",
+    ).toContain("_port = ChoosePort()");
+    expect(host, "the chosen port is not remembered").toMatch(
+      /static string PortFile\(\)\s*=>\s*Path\.Combine\(DataDir\(\)/,
+    );
+    expect(host, "nothing writes the port file").toMatch(/RememberPort\(/);
+    expect(host, "no override for someone who needs a fixed port").toContain(
+      'GetEnvironmentVariable("SEO_PORT")',
+    );
+    // Reuse has to be decided by BINDING the port, not by probing it:
+    // "nothing answered" does not prove a port is free, and "something
+    // answered" does not prove it is ours — the lesson .seo-port already
+    // taught this project.
+    expect(host, "reuse is not decided by trying to bind").toMatch(
+      /static bool CanBind\(int port\)[\s\S]{0,400}new TcpListener\(/,
+    );
+  });
+
+  it("a second launch shows the first window instead of starting a server", () => {
+    /**
+     * The other half of #62: double-clicking the icon while the app ran
+     * started a second copy — another window, another server, another
+     * migration against the same SQLite file — and hung on "Starting
+     * the SEO tool…".
+     *
+     * The guard must come BEFORE the window is created, or the second
+     * copy is already underway by the time anyone notices.
+     */
+    const host = readFileSync(
+      join(ROOT, "installer/host/SeoToolHost.cs"),
+      "utf8",
+    );
+    const mutexAt = host.indexOf("SeoTool.SingleInstance");
+    const runAt = host.indexOf("Application.Run(new MainWindow");
+    expect(mutexAt, "no single-instance guard at all").toBeGreaterThan(-1);
+    expect(
+      mutexAt,
+      "the second instance builds its window before checking for the first",
+    ).toBeLessThan(runAt);
+
+    // Local\, not Global\: a second signed-in Windows user has their own
+    // data directory and must get their own app, not a refusal because
+    // somebody else is running one.
+    expect(host, "a Global mutex would block a second Windows user").toMatch(
+      /@"Local\\SeoTool\.SingleInstance"/,
+    );
+
+    // And it must be held for the life of the process. A local variable
+    // would be collected mid-session, releasing the mutex, and the guard
+    // would silently start passing again.
+    expect(host, "the mutex is not held in a field").toMatch(
+      /static Mutex\?\s+_single/,
+    );
+
+    // Doing nothing visible is the complaint this path exists to fix, so
+    // the fallback has to say something when it cannot raise the window.
+    expect(host).toContain("SEO Tool is already running.");
+  });
+
   it("sets SEO_DB_PATH, not just SEO_DATA_DIR", () => {
     // These resolve DIFFERENTLY and that is the whole point:
     //

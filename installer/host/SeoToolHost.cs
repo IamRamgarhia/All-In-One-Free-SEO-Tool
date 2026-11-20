@@ -29,6 +29,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -44,6 +45,64 @@ namespace SeoTool
 
         /// <summary>Exit code when WebView2 is genuinely not on the machine.</summary>
         private const int ExitNoWebView2Runtime = 3;
+
+        /// <summary>
+        /// Held for the life of the process so a second launch can tell
+        /// there is a first one.
+        /// </summary>
+        /// <remarks>
+        /// A field, not a local: a local would be collected while the app
+        /// is still running, the mutex released, and the single-instance
+        /// check would start passing again mid-session.
+        /// </remarks>
+        private static Mutex? _single;
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        /// <summary>SW_RESTORE — un-minimise without resizing.</summary>
+        private const int SwRestore = 9;
+
+        /// <summary>
+        /// Bring the copy that is already running to the front.
+        /// </summary>
+        /// <remarks>
+        /// Best-effort on purpose. If the window cannot be found or
+        /// refuses to come forward — Windows restricts who may call
+        /// SetForegroundWindow — we say so rather than silently doing
+        /// nothing, because "I double-clicked and nothing happened" is
+        /// the complaint this whole path exists to prevent. What we must
+        /// never do is fall through and start a second server.
+        /// </remarks>
+        private static void ShowTheOneAlreadyRunning()
+        {
+            try
+            {
+                var me = Process.GetCurrentProcess();
+                foreach (var p in Process.GetProcessesByName(me.ProcessName))
+                {
+                    if (p.Id == me.Id) continue;
+                    if (p.MainWindowHandle == IntPtr.Zero) continue;
+                    ShowWindow(p.MainWindowHandle, SwRestore);
+                    if (SetForegroundWindow(p.MainWindowHandle)) return;
+                }
+            }
+            catch (Exception ex)
+            {
+                TryLog("could not focus the running window: " + ex.Message);
+            }
+
+            MessageBox.Show(
+                "SEO Tool is already running.\n\n"
+                    + "Its window may be behind another one, or minimised — "
+                    + "look for it on the taskbar.",
+                "SEO Tool",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+        }
 
         [STAThread]
         private static void Main(string[] args)
@@ -89,6 +148,35 @@ namespace SeoTool
                     selfTest.Contains("problem with the installer")
                         ? ExitOwnInstallBroken
                         : ExitNoWebView2Runtime);
+            }
+
+            // ─── one app, one window ──────────────────────────────────
+            //
+            // Double-clicking the icon while the app is already running
+            // used to start a SECOND copy: another window, another
+            // server, another migration against the same SQLite file,
+            // and it hung on "Starting the SEO tool…" (issue #62). The
+            // person doing that is not asking for a second instance —
+            // they are asking to see the one they already have, usually
+            // because its window is behind something.
+            //
+            // A named mutex rather than a port probe or a PID file: it
+            // is released by the kernel when the process ends, however
+            // it ends, so a crash cannot leave a lock that refuses to
+            // start the app ever again. A stale PID file can, and a port
+            // probe cannot tell our server from anything else holding
+            // the port.
+            //
+            // "Local\" scope, so a second Windows user signed in at the
+            // same time still gets their own app and their own database.
+            // A "Global\" mutex would make one user's running copy block
+            // the other's.
+            bool first;
+            _single = new Mutex(true, @"Local\SeoTool.SingleInstance", out first);
+            if (!first)
+            {
+                ShowTheOneAlreadyRunning();
+                return;
             }
 
             // WebView2 missing is the one failure a user cannot debug
@@ -368,7 +456,7 @@ namespace SeoTool
         {
             try
             {
-                _port = FreePort();
+                _port = ChoosePort();
 
                 // MIGRATE FIRST. The Docker entrypoint has always done
                 // this — `node scripts/migrate.cjs && node server.js` —
@@ -521,6 +609,111 @@ namespace SeoTool
             // centring has to be redone or the line drifts left as it
             // gets longer.
             LayOutSplash();
+        }
+
+        /// <summary>Where the port we chose last time is remembered.</summary>
+        private static string PortFile() => Path.Combine(DataDir(), "port");
+
+        /// <summary>
+        /// The port to serve on: the same one as last time, whenever that
+        /// is still possible.
+        /// </summary>
+        /// <remarks>
+        /// This was `FreePort()` alone — a fresh ephemeral port on every
+        /// single launch. That is correct for "find somewhere to listen"
+        /// and wrong for everything built on top of a URL, which the
+        /// first person to connect Google found out (issue #62):
+        ///
+        ///   Google OAuth redirect URIs must match what is registered
+        ///   EXACTLY — "The value must exactly match one of the
+        ///   authorized redirect URIs for the OAuth 2.0 client", in
+        ///   Google's own words. Our redirect URI carries the port. So
+        ///   every restart invalidated it and sign-in died with
+        ///   "Error 400: redirect_uri_mismatch" until the new port was
+        ///   pasted into the Cloud Console. Reported ports: 64547, then
+        ///   63685, then another.
+        ///
+        /// Nothing about the old behaviour was broken on its own terms,
+        /// which is why it survived: the app always started, always
+        /// found a port, always worked — right up to the one feature
+        /// that needs the address to still be there tomorrow.
+        ///
+        /// Order:
+        ///   1. SEO_PORT, if set — someone has pinned it deliberately
+        ///      and we must not second-guess them. Also what the docs
+        ///      tell people behind a reverse proxy.
+        ///   2. The port from last time, if we can still bind it.
+        ///   3. A fresh ephemeral port, remembered for next time.
+        ///
+        /// Binding is the test, not probing: "something answered" is not
+        /// "ours answered", and the reverse — nothing answered — does
+        /// not prove a port is free (a socket in TIME_WAIT, or a
+        /// listener bound to a different address). Trying to listen is
+        /// the only question whose answer is the one we need.
+        /// </remarks>
+        private static int ChoosePort()
+        {
+            var pinned = Environment.GetEnvironmentVariable("SEO_PORT");
+            if (int.TryParse(pinned, out var want) && want > 0 && want <= 65535)
+            {
+                Program.TryLog($"port {want} from SEO_PORT");
+                return want;
+            }
+
+            var remembered = ReadRememberedPort();
+            if (remembered != null && CanBind(remembered.Value))
+            {
+                return remembered.Value;
+            }
+            if (remembered != null)
+            {
+                // Worth saying: a changed port is the thing that breaks
+                // a registered OAuth redirect, so the log should explain
+                // it rather than leaving someone to diff two numbers.
+                Program.TryLog(
+                    $"port {remembered.Value} is taken by something else — picking another. "
+                        + "If Google sign-in stops working, re-register the new redirect URI.");
+            }
+
+            var fresh = FreePort();
+            RememberPort(fresh);
+            return fresh;
+        }
+
+        private static int? ReadRememberedPort()
+        {
+            try
+            {
+                var raw = File.ReadAllText(PortFile()).Trim();
+                if (int.TryParse(raw, out var p) && p > 0 && p <= 65535) return p;
+            }
+            catch
+            {
+                // No file yet on a first run, which is not a problem.
+            }
+            return null;
+        }
+
+        private static void RememberPort(int port)
+        {
+            try { File.WriteAllText(PortFile(), port.ToString()); }
+            catch (Exception ex) { Program.TryLog("could not remember the port: " + ex.Message); }
+        }
+
+        /// <summary>Can we actually listen on this port right now?</summary>
+        private static bool CanBind(int port)
+        {
+            try
+            {
+                var l = new TcpListener(IPAddress.Loopback, port);
+                l.Start();
+                l.Stop();
+                return true;
+            }
+            catch (SocketException)
+            {
+                return false;
+            }
         }
 
         /// <summary>Ask the OS for a port nobody is using.</summary>

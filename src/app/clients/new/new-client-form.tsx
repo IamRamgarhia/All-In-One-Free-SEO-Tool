@@ -75,6 +75,38 @@ const emptyState: FormState = {
   tiktok: "",
 };
 
+/**
+ * The label each field shows, for the error summary.
+ *
+ * A raw key like `gbpUrl` in front of someone who typed into a box
+ * called "Google Business profile" is the same problem one step
+ * smaller. Keys with no input on this form are listed too — `id` and
+ * `niche` can both fail validation, and an unexplained failure is worse
+ * than an oddly-named one. Unknown keys fall back to the key itself.
+ */
+const FIELD_LABELS: Record<string, string> = {
+  id: "Client",
+  name: "Client name",
+  url: "Website URL",
+  niche: "Niche",
+  description: "Description",
+  logoUrl: "Logo URL",
+  address: "Address",
+  phone: "Phone",
+  email: "Contact email",
+  gbpUrl: "Google Business profile",
+  localPath: "Local project folder",
+  githubRepo: "GitHub repository",
+  baseBranch: "Base branch",
+  prMode: "Pull request mode",
+  facebook: "Facebook",
+  twitter: "X / Twitter",
+  instagram: "Instagram",
+  linkedin: "LinkedIn",
+  youtube: "YouTube",
+  tiktok: "TikTok",
+};
+
 type GoogleStatus = {
   configured: boolean;
   connected: boolean;
@@ -483,6 +515,40 @@ export function NewClientForm({
             setGoogleEmail(email);
           }}
         />
+      )}
+
+      {/*
+        Everything that went wrong, where the button is.
+
+        WHY: the action has always returned an error per field, and this
+        form rendered two of them — `url` and `name`. The other
+        seventeen were computed, sent, and dropped. Issue #61 is what
+        that costs: a client with no GitHub repo failed on `githubRepo`,
+        the save did nothing at all, and the screen said nothing, so the
+        one field the user had just typed into looked like the broken
+        one.
+
+        Rendered from the error object itself rather than field by
+        field, so a key with no input on this form — or one added
+        later — still reaches the screen.
+      */}
+      {Object.keys(errors).length > 0 && (
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm"
+        >
+          <p className="font-medium text-destructive">
+            {isEdit ? "Nothing was saved." : "The client was not added."}
+          </p>
+          <ul className="mt-1 space-y-0.5 text-xs text-destructive/90">
+            {Object.entries(errors).map(([field, message]) => (
+              <li key={field}>
+                <span className="font-medium">{FIELD_LABELS[field] ?? field}:</span>{" "}
+                {message}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       <div className="flex items-center gap-3 pt-2">

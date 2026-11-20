@@ -353,6 +353,27 @@ GOOGLE_OAUTH_CLIENT_SECRET=GOCSPX-…`}</pre>
               When you click &ldquo;Create&rdquo;, Google shows you a Client ID
               and Client Secret. Copy both — you&apos;ll paste them in step 5.
             </p>
+            {/*
+              The port is part of the URL Google checks, and Google checks
+              it exactly — "the value must exactly match one of the
+              authorized redirect URIs", in their words. The desktop app
+              used to take a new port on every launch, which broke this
+              the next time anyone restarted it (issue #62). It now keeps
+              the same port, and this is the escape hatch for the case it
+              cannot: something else got there first.
+            */}
+            <p className="mt-2 text-xs text-muted-foreground/80">
+              Google matches this URL <strong>exactly</strong>, including the{" "}
+              <code className="rounded bg-muted px-1">
+                :{redirectUri.split(":")[2]?.split("/")[0] ?? "port"}
+              </code>{" "}
+              at the end. The app keeps the same port each time it starts, so
+              you only register this once. If it ever does change — another
+              program took the port — come back here, copy the new URL and add
+              it alongside the old one. To pin it for good, set{" "}
+              <code className="rounded bg-muted px-1">SEO_PORT</code> and the app
+              will always use that.
+            </p>
           </Step>
 
           <Step
