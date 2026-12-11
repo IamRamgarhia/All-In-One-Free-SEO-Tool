@@ -13,7 +13,7 @@
  * outright by Google and DuckDuckGo alike.
  */
 
-export type SerpProviderId = "searxng" | "brave";
+export type SerpProviderId = "searxng" | "brave" | "serpbase";
 
 export type SerpLookup =
   | {
