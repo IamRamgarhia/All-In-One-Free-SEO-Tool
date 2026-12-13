@@ -44,7 +44,18 @@ const ENDPOINT = "https://api.serpbase.dev/google/search";
  */
 const TIMEOUT_MS = 35_000;
 
-type OrganicItem = { link?: unknown };
+type OrganicItem = { link?: unknown; url?: unknown };
+
+/** Google's redirect wrapper, which carries no usable destination by itself. */
+function isGoogleRedirect(href: string): boolean {
+  try {
+    const u = new URL(href);
+    const host = u.hostname.replace(/^www\./i, "").toLowerCase();
+    return host === "google.com" && /^\/(goto|url)\/?$/.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Ordered result URLs from a SerpBase response.
@@ -53,9 +64,17 @@ type OrganicItem = { link?: unknown };
  * is that anything which does needs a fixture test — the shape can change
  * without notice and the failure would otherwise be silent.
  *
- * Pretends nothing: it reads `organic` and nothing else. A body that is
- * an error envelope, or a list of malformed rows, yields an empty list and
- * the caller decides what that means.
+ * Reads `link`, then `url`: the documented row carries both, identical on
+ * a normal result, and a row that only ships one of them is still a
+ * result. `source_url` is deliberately not a fallback — on organic rows it
+ * is a `google.com/goto?url=…` redirect whose payload is opaque, and using
+ * it would make every result look like it belongs to google.com. A row
+ * whose only address is such a wrapper is dropped rather than counted as
+ * the site itself.
+ *
+ * Pretends nothing: it reads those two fields and nothing else. A body that
+ * is an error envelope, or a list of malformed rows, yields an empty list
+ * and the caller decides what that means.
  */
 export function parseSerpBaseResults(body: unknown): string[] {
   const organic =
@@ -67,18 +86,25 @@ export function parseSerpBaseResults(body: unknown): string[] {
   const urls: string[] = [];
   const seen = new Set<string>();
   for (const row of organic as OrganicItem[]) {
-    if (typeof row?.link !== "string" || !row.link) continue;
+    const link =
+      typeof row?.link === "string" && row.link
+        ? row.link
+        : typeof row?.url === "string" && row.url
+          ? row.url
+          : "";
+    if (!link) continue;
     let key: string;
     try {
-      const u = new URL(row.link);
+      const u = new URL(link);
       if (u.protocol !== "http:" && u.protocol !== "https:") continue;
+      if (isGoogleRedirect(link)) continue;
       key = `${u.hostname.replace(/^www\./i, "").toLowerCase()}${u.pathname.replace(/\/+$/, "")}`;
     } catch {
       continue;
     }
     if (seen.has(key)) continue;
     seen.add(key);
-    urls.push(row.link);
+    urls.push(link);
   }
   return urls;
 }

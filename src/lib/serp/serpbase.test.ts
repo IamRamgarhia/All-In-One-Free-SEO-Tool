@@ -90,6 +90,37 @@ describe("parseSerpBaseResults", () => {
     };
     expect(parseSerpBaseResults(body)).toEqual(["https://example.com/ok"]);
   });
+
+  it("reads url when a row ships only that field", () => {
+    // The documented row carries both `link` and `url`; a row with one of
+    // them is still a result and must not silently disappear.
+    const body = {
+      organic: [
+        { url: "https://example.com/only-url" },
+        { link: "https://example.com/both", url: "https://example.com/both" },
+        { link: "", url: "https://example.com/empty-link" },
+      ],
+    };
+    expect(parseSerpBaseResults(body)).toEqual([
+      "https://example.com/only-url",
+      "https://example.com/both",
+      "https://example.com/empty-link",
+    ]);
+  });
+
+  it("does not count a Google redirect wrapper as a result", () => {
+    // `source_url` on organic rows is google.com/goto?url=…; if that ever
+    // reaches `link`, matching against a tracked domain would compare
+    // against google.com and report a false miss.
+    const body = {
+      organic: [
+        { link: "https://www.google.com/goto?url=CAESdAHrOzAVQPT8-1-RxOq" },
+        { url: "https://www.google.com/url?q=https://example.com/wrapped" },
+        { link: "https://example.com/real" },
+      ],
+    };
+    expect(parseSerpBaseResults(body)).toEqual(["https://example.com/real"]);
+  });
 });
 
 describe("describeSerpBaseStatus", () => {
