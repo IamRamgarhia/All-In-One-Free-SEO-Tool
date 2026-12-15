@@ -22,6 +22,16 @@
  * 2. `organic` is only present on success. A missing list is a failure to
  *    measure, not a short answer.
  *
+ * A live call also showed the result address is not where the docs say:
+ * every organic row's `link`, `url` and `source_url` came back as a
+ * `google.com/goto?url=…` redirect with an opaque payload, and only
+ * `display_url` / `display_link` carried the site
+ * (`www.reddit.com`, `https://github.com › towfiqi › serpbear`). Rows are
+ * therefore read from `link`/`url` when those are real addresses and
+ * otherwise from the display host. And `organic` can start at position 2
+ * when the first slot is an ad or a map pack, so the row's own `position`
+ * is used instead of the array index.
+ *
  * The failure codes are the product's, not HTTP's: 1000 bad parameters,
  * 1001 bad key, 1003 refused (paused product / expired key), 1020 out of
  * credits, 1029 rate-limited, and 1500/1502/1503/1504 upstream trouble.
@@ -31,7 +41,8 @@
  * has.
  */
 
-import { positionOf } from "./match";
+import { positionOfRanked } from "./match";
+import type { RankedResult } from "./match";
 import type { SerpLookup, SerpProvider } from "./types";
 
 const ENDPOINT = "https://api.serpbase.dev/google/search";
@@ -44,7 +55,13 @@ const ENDPOINT = "https://api.serpbase.dev/google/search";
  */
 const TIMEOUT_MS = 35_000;
 
-type OrganicItem = { link?: unknown; url?: unknown };
+type OrganicItem = {
+  link?: unknown;
+  url?: unknown;
+  display_url?: unknown;
+  display_link?: unknown;
+  position?: unknown;
+};
 
 /** Google's redirect wrapper, which carries no usable destination by itself. */
 function isGoogleRedirect(href: string): boolean {
@@ -57,56 +74,110 @@ function isGoogleRedirect(href: string): boolean {
   }
 }
 
+/** A direct http(s) address from `link` or `url`, or "". */
+function directAddress(row: OrganicItem): string {
+  for (const raw of [row.link, row.url]) {
+    if (typeof raw !== "string" || !raw.trim()) continue;
+    const href = raw.trim();
+    try {
+      const u = new URL(href);
+      if (u.protocol !== "http:" && u.protocol !== "https:") continue;
+      if (!u.hostname.includes(".")) continue;
+      if (isGoogleRedirect(href)) continue;
+      return href;
+    } catch {
+      // Not a URL — try the next field.
+    }
+  }
+  return "";
+}
+
 /**
- * Ordered result URLs from a SerpBase response.
+ * The site's host from `display_url` / `display_link`, or "".
+ *
+ * Live replies put the real destination only here, in one of three
+ * shapes: `www.reddit.com`, `https://openseo.so`, and a breadcrumb like
+ * `https://github.com › towfiqi › serpbear`. Everything from the first
+ * separator on is Google's display path, not a URL, so it is dropped and
+ * the origin kept.
+ */
+function displayHost(row: OrganicItem): string {
+  for (const raw of [row.display_url, row.display_link]) {
+    if (typeof raw !== "string") continue;
+    const head = raw.trim().split(/[\s\u203a]+/)[0] ?? "";
+    if (!head) continue;
+    const href = /^https?:\/\//i.test(head) ? head : `https://${head}`;
+    try {
+      const u = new URL(href);
+      if (u.protocol !== "http:" && u.protocol !== "https:") continue;
+      if (!u.hostname.includes(".")) continue;
+      return `${u.protocol}//${u.host}`;
+    } catch {
+      // Try the next field.
+    }
+  }
+  return "";
+}
+
+/** One organic row's result address: a direct URL, else the display host. */
+function resultAddress(row: OrganicItem): string {
+  return directAddress(row) || displayHost(row);
+}
+
+/**
+ * Ordered results from a SerpBase response, each with the rank the reply
+ * reported for it.
  *
  * Exported because it parses a third party's shape, and the standing rule
  * is that anything which does needs a fixture test — the shape can change
- * without notice and the failure would otherwise be silent.
+ * without notice and the failure would otherwise be silent. The fixtures
+ * in serpbase.test.ts come from two live calls (2026-12-15).
  *
- * Reads `link`, then `url`: the documented row carries both, identical on
- * a normal result, and a row that only ships one of them is still a
- * result. `source_url` is deliberately not a fallback — on organic rows it
- * is a `google.com/goto?url=…` redirect whose payload is opaque, and using
- * it would make every result look like it belongs to google.com. A row
- * whose only address is such a wrapper is dropped rather than counted as
- * the site itself.
- *
- * Pretends nothing: it reads those two fields and nothing else. A body that
- * is an error envelope, or a list of malformed rows, yields an empty list
- * and the caller decides what that means.
+ * A live reply had every `link`/`url`/`source_url` as a
+ * `google.com/goto?url=…` wrapper with an opaque payload and only
+ * `display_url` holding the site, so a parser that insisted on `link`
+ * dropped every row and reported "no results" for a working query. The
+ * wrapper is never decoded (its payload is not decodable); the display
+ * host is the fallback. `position` comes from the row: a reply can start
+ * at 2 when the first slot is an ad or a map pack, and using the array
+ * index would record a real #2 as #1.
  */
-export function parseSerpBaseResults(body: unknown): string[] {
+export function parseSerpBaseRanked(body: unknown): RankedResult[] {
   const organic =
     body && typeof body === "object"
       ? (body as { organic?: unknown }).organic
       : undefined;
   if (!Array.isArray(organic)) return [];
 
-  const urls: string[] = [];
+  const results: RankedResult[] = [];
   const seen = new Set<string>();
-  for (const row of organic as OrganicItem[]) {
-    const link =
-      typeof row?.link === "string" && row.link
-        ? row.link
-        : typeof row?.url === "string" && row.url
-          ? row.url
-          : "";
-    if (!link) continue;
+  for (const [index, row] of (organic as OrganicItem[]).entries()) {
+    if (!row || typeof row !== "object") continue;
+    const url = resultAddress(row);
+    if (!url) continue;
     let key: string;
     try {
-      const u = new URL(link);
-      if (u.protocol !== "http:" && u.protocol !== "https:") continue;
-      if (isGoogleRedirect(link)) continue;
+      const u = new URL(url);
       key = `${u.hostname.replace(/^www\./i, "").toLowerCase()}${u.pathname.replace(/\/+$/, "")}`;
     } catch {
       continue;
     }
     if (seen.has(key)) continue;
     seen.add(key);
-    urls.push(link);
+    const position =
+      typeof row.position === "number" &&
+      Number.isInteger(row.position) &&
+      row.position >= 1
+        ? row.position
+        : index + 1;
+    results.push({ url, position });
   }
-  return urls;
+  return results;
+}
+
+/** Just the result addresses, in order. */
+export function parseSerpBaseResults(body: unknown): string[] {
+  return parseSerpBaseRanked(body).map((result) => result.url);
 }
 
 /** The envelope's business status, when the body has one. */
@@ -215,8 +286,8 @@ export function createSerpBaseProvider(opts: {
         };
       }
 
-      const urls = parseSerpBaseResults(body);
-      if (urls.length === 0) {
+      const ranked = parseSerpBaseRanked(body);
+      if (ranked.length === 0) {
         // status 0 with no organic list is not "position 21+": there is
         // nothing to rank against, so it is no answer.
         return {
@@ -225,18 +296,19 @@ export function createSerpBaseProvider(opts: {
         };
       }
 
-      const hit = positionOf(urls, domain);
+      const hit = positionOfRanked(ranked, domain);
+      const last = ranked[ranked.length - 1]?.position ?? ranked.length;
       return {
         ok: true,
         position: hit?.position ?? null,
         url: hit?.url ?? null,
-        resultsScanned: urls.length,
+        resultsScanned: ranked.length,
         // Google's own organic list, so this is comparable with Search
         // Console and the browser scrape — unlike Brave. Which market it
         // describes has to travel with the number: one country, one
         // language, one moment, and the mobile layout (the API's default;
         // SerpQuery carries no device).
-        detail: `Google via SerpBase, top ${urls.length}${country ? `, gl=${country.toUpperCase()}` : ""}${language ? `, hl=${language}` : ""}`,
+        detail: `Google via SerpBase, ${ranked.length} results (positions ${ranked[0]?.position ?? 1}–${last})${country ? `, gl=${country.toUpperCase()}` : ""}${language ? `, hl=${language}` : ""}`,
       };
     },
   };

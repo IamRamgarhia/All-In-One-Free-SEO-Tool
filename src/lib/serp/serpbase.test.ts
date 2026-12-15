@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createSerpBaseProvider,
   describeSerpBaseStatus,
+  parseSerpBaseRanked,
   parseSerpBaseResults,
 } from "./serpbase";
 
@@ -16,11 +17,14 @@ import {
  * `organic` would record all three as "this domain is not ranking" — a
  * fabricated drop in history — while looking completely healthy.
  *
- * The fixtures below are written from the documented envelope plus one
- * live call made with an invalid key (HTTP 200, `status: 1001`,
- * `error: "invalid API key"`, `credits_charged: 0`), and say so: no
- * fixture here claims to be a captured success response, because there is
- * no key on this machine to capture one with.
+ * The success shape is captured from two live calls on 2026-12-15
+ * (HTTP 200, `status: 0`, `credits_charged: 1`, 8-9 organic rows). They
+ * showed two things the documented example does not: every `link`/`url`/
+ * `source_url` can be a google.com/goto wrapper with only `display_url`
+ * naming the site, and `organic` can start at position 2 when the first
+ * slot is an ad or a map pack. Both are fixtures below. The bad-key
+ * fixture is a verbatim live reply from an invalid key (HTTP 200,
+ * `status: 1001`, `error: "invalid API key"`, `credits_charged: 0`).
  */
 
 const json = (
@@ -120,6 +124,104 @@ describe("parseSerpBaseResults", () => {
       ],
     };
     expect(parseSerpBaseResults(body)).toEqual(["https://example.com/real"]);
+  });
+});
+
+
+/** Trimmed to the fields the parser reads; values from live replies (2026-12-15). */
+const LIVE_BODY = {
+  status: 0,
+  credits_charged: 1,
+  request_id: "r-48a8d638ea1c5fd76d1d5ccf",
+  elapsed_ms: 6707,
+  product_id: "google_web_search",
+  search_type: "search",
+  page: 1,
+  organic: [
+    {
+      position: 1,
+      rank: 1,
+      link: "https://www.google.com/goto?url=CAESTwHEIkXX9_NGYJY7FxNSHwjkNyOf2g4ZdCq5",
+      url: "https://www.google.com/goto?url=CAESTwHEIkXX9_NGYJY7FxNSHwjkNyOf2g4ZdCq5",
+      source_url: "https://www.google.com/goto?url=CAESTwHEIkXX9_NGYJY7FxNSHwjkNyOf2g4ZdCq5",
+      display_link: "https://openseo.so",
+      display_url: "https://openseo.so",
+      title: "OpenSEO - Open Source SEO Platform",
+    },
+    {
+      position: 2,
+      rank: 2,
+      link: "https://www.google.com/goto?url=CAESlwEBxCJF10DMWrSZBCC",
+      url: "https://www.google.com/goto?url=CAESlwEBxCJF10DMWrSZBCC",
+      source_url: "https://www.google.com/goto?url=CAESlwEBxCJF10DMWrSZBCC",
+      display_link: "www.reddit.com",
+      display_url: "www.reddit.com",
+      title: "Looking for open source rank tracking tool",
+    },
+    {
+      position: 3,
+      rank: 3,
+      link: "https://www.google.com/goto?url=CAESXwHEIkXXlExZD9LAuQ9",
+      url: "https://www.google.com/goto?url=CAESXwHEIkXXlExZD9LAuQ9",
+      source_url: "https://www.google.com/goto?url=CAESXwHEIkXXlExZD9LAuQ9",
+      display_link: "https://github.com › towfiqi › serpbear",
+      display_url: "https://github.com › towfiqi › serpbear",
+      title: "towfiqi/serpbear: Search Engine Position Rank Tracker",
+    },
+  ],
+};
+
+describe("live-reply shapes (2026-12-15)", () => {
+  it("falls back to display_url when link is a google.com/goto wrapper", () => {
+    expect(parseSerpBaseResults(LIVE_BODY)).toEqual([
+      "https://openseo.so",
+      "https://www.reddit.com",
+      "https://github.com",
+    ]);
+  });
+
+  it("keeps a direct link over the display host", () => {
+    const body = {
+      organic: [
+        {
+          position: 1,
+          link: "https://www.instagram.com/reel/C-fOkQXxzuu/",
+          display_url: "www.instagram.com",
+        },
+      ],
+    };
+    expect(parseSerpBaseResults(body)).toEqual([
+      "https://www.instagram.com/reel/C-fOkQXxzuu/",
+    ]);
+  });
+
+  it("carries the row's own position, not the array index", () => {
+    const ranked = parseSerpBaseRanked({
+      organic: [
+        { position: 2, display_url: "medium.com" },
+        { position: 4, display_url: "https://www.yelp.com › Coffee Shop" },
+      ],
+    });
+    expect(ranked).toEqual([
+      { url: "https://medium.com", position: 2 },
+      { url: "https://www.yelp.com", position: 4 },
+    ]);
+  });
+
+  it("reads a subreddit result at the position Google reported", async () => {
+    const body = {
+      status: 0,
+      organic: [
+        { position: 2, display_url: "medium.com" },
+        { position: 3, display_url: "www.reddit.com" },
+      ],
+    };
+    const p = createSerpBaseProvider({
+      apiKey: "k",
+      fetchImpl: (() => json(body)) as unknown as typeof fetch,
+    });
+    const r = await p.lookup({ query: "x", domain: "reddit.com" });
+    expect(r).toMatchObject({ ok: true, position: 3, resultsScanned: 2 });
   });
 });
 

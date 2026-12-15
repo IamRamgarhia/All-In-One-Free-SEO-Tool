@@ -32,6 +32,29 @@ export function urlMatchesDomain(href: string, domain: string): boolean {
   }
 }
 
+/** A result address with the rank the source itself reported for it. */
+export type RankedResult = { readonly url: string; readonly position: number };
+
+/**
+ * Position of the first result belonging to `domain`, or null.
+ *
+ * For sources that number their own results: Google's organic array can
+ * start at 2 when the first slot is an ad or a map pack, so the array
+ * index is not the rank. Using the source's own number keeps a genuine
+ * #2 from being recorded as #1.
+ */
+export function positionOfRanked(
+  results: readonly RankedResult[],
+  domain: string,
+): { position: number; url: string } | null {
+  for (const result of results) {
+    if (urlMatchesDomain(result.url, domain)) {
+      return { position: result.position, url: result.url };
+    }
+  }
+  return null;
+}
+
 /**
  * 1-indexed position of the first result belonging to `domain`, or null.
  *
@@ -45,10 +68,8 @@ export function positionOf(
   urls: readonly string[],
   domain: string,
 ): { position: number; url: string } | null {
-  for (let i = 0; i < urls.length; i++) {
-    if (urlMatchesDomain(urls[i], domain)) {
-      return { position: i + 1, url: urls[i] };
-    }
-  }
-  return null;
+  return positionOfRanked(
+    urls.map((url, i) => ({ url, position: i + 1 })),
+    domain,
+  );
 }
