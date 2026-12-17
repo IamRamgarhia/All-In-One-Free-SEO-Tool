@@ -21,6 +21,7 @@ export type RankSourcesState =
 export type RankSourcesSettings = {
   searxngUrl: string;
   braveKeySet: boolean;
+  serpbaseKeySet: boolean;
   cdpUrl: string;
 };
 
@@ -32,9 +33,11 @@ export async function loadRankSources(): Promise<RankSourcesSettings> {
   // the omission.
   await guardAction("settings");
   const key = await getSetting<string>("serp.brave_key");
+  const serpbase = await getSetting<string>("serp.serpbase_key");
   return {
     searxngUrl: (await getSetting<string>("serp.searxng_url")) ?? "",
     braveKeySet: Boolean(key && key.trim()),
+    serpbaseKeySet: Boolean(serpbase && serpbase.trim()),
     cdpUrl: (await getSetting<string>("browser.cdp_url")) ?? "",
   };
 }
@@ -77,6 +80,8 @@ export async function saveRankSources(
   // instruction to delete. Clearing is its own explicit checkbox.
   const braveRaw = String(formData.get("braveKey") ?? "").trim();
   const clearBrave = formData.get("clearBraveKey") === "on";
+  const serpbaseRaw = String(formData.get("serpbaseKey") ?? "").trim();
+  const clearSerpBase = formData.get("clearSerpBaseKey") === "on";
 
   await setSetting("serp.searxng_url", searxngUrl);
   await setSetting("browser.cdp_url", cdpRaw);
@@ -84,6 +89,11 @@ export async function saveRankSources(
     await setSetting("serp.brave_key", "");
   } else if (braveRaw) {
     await setSetting("serp.brave_key", braveRaw);
+  }
+  if (clearSerpBase) {
+    await setSetting("serp.serpbase_key", "");
+  } else if (serpbaseRaw) {
+    await setSetting("serp.serpbase_key", serpbaseRaw);
   }
 
   // The CDP endpoint decides which browser we attach to, so a change

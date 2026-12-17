@@ -35,6 +35,12 @@ export const RANK_SOURCES = {
       "Brave Search's own independent index — not Google's, so a page can sit far higher or lower here",
     ownSiteOnly: false,
   },
+  serpbase: {
+    label: "SerpBase",
+    provenance:
+      "SerpBase's Google search API — Google's own organic results for one query, one country and one language, at one moment",
+    ownSiteOnly: false,
+  },
   scrape: {
     label: "Live SERP check",
     provenance:

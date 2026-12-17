@@ -245,9 +245,10 @@ export type SettingKey =
   // trying to look like something we are not.
   | "browser.cdp_url"
   // Keyless rank sources, tried between Search Console and the browser.
-  // See lib/serp. Both optional; the tool works with neither.
+  // See lib/serp. All optional; the tool works with none of them.
   | "serp.searxng_url"
   | "serp.brave_key"
+  | "serp.serpbase_key"
   // Monthly USD cap for AI calls. When set, calls past the cap return null
   // (with a "cap reached" error), so a runaway workflow can't drain credits.
   | "ai.monthly_cap_usd"

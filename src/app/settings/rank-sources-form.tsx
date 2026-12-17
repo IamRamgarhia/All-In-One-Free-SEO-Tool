@@ -99,6 +99,38 @@ export function RankSourcesForm({ initial }: { initial: RankSourcesSettings }) {
       </Field>
 
       <Field
+        label="SerpBase API key"
+        hint={
+          <>
+            Returns Google&apos;s own organic results over an HTTP API, so it
+            gives a Google position without a browser — which is the one thing
+            SearXNG&apos;s merge and Brave&apos;s index cannot do. Metered per
+            request; a new account starts with 500 free credits.{" "}
+            {initial.serpbaseKeySet ? (
+              <span className="text-emerald-300">A key is saved.</span>
+            ) : (
+              <span>No key saved.</span>
+            )}{" "}
+            Leave blank to keep the current one.
+          </>
+        }
+      >
+        <input
+          name="serpbaseKey"
+          type="password"
+          autoComplete="off"
+          placeholder={initial.serpbaseKeySet ? "•••••••• (unchanged)" : "API key"}
+          className="w-full rounded-md bg-white/5 px-3 py-2 text-sm ring-1 ring-inset ring-white/10 focus:outline-none focus:ring-violet-400/50"
+        />
+        {initial.serpbaseKeySet && (
+          <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+            <input type="checkbox" name="clearSerpBaseKey" className="accent-rose-400" />
+            Remove the saved key
+          </label>
+        )}
+      </Field>
+
+      <Field
         label="Attach to a Chrome you started"
         hint={
           <>
@@ -155,9 +187,10 @@ export function RankSourcesForm({ initial }: { initial: RankSourcesSettings }) {
       </div>
 
       <p className="text-[11px] text-muted-foreground">
-        Order used: Search Console, then SearXNG, then Brave, then a headless
-        browser. A source that fails hands on to the next; a source that answers
-        &ldquo;not in these results&rdquo; does not, because that is an answer.
+        Order used: Search Console, then SearXNG, then Brave, then SerpBase,
+        then a headless browser. A source that fails hands on to the next; a
+        source that answers &ldquo;not in these results&rdquo; does not, because
+        that is an answer.
       </p>
     </form>
   );
