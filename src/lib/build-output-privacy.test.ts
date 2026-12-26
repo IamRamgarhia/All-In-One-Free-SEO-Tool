@@ -57,7 +57,7 @@ const FORBIDDEN: { path: string; why: string }[] = [
  * the artefact".
  */
 const FORBIDDEN_FILES =
-  /(^|\/)(data\.db($|[-.])|\.env($|\.)|CLAUDE\.md$|AGENTS\.md$|.*\.db(-wal|-shm)?$)/;
+  /(^|\/)(data\.db($|[-.])|\.seo-|\.env($|\.)|CLAUDE\.md$|AGENTS\.md$|.*\.db(-wal|-shm)?$)/;
 
 describe("the standalone build carries nothing private", () => {
   const built = existsSync(STANDALONE);
@@ -83,7 +83,7 @@ describe("the standalone build carries nothing private", () => {
     ).toEqual([]);
   });
 
-  it.runIf(built)("contains no database or env file at any depth", () => {
+  it.runIf(built)("contains no database, key or env file at any depth", () => {
     const hits: string[] = [];
     const walk = (dir: string, depth = 0) => {
       if (depth > 6 || hits.length > 20) return;

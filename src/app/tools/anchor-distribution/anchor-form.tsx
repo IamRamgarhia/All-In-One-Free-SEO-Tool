@@ -69,8 +69,8 @@ export function AnchorForm() {
         <>
           <div className="grid gap-3 sm:grid-cols-4">
             <Stat label="Total anchors" value={state.result.totalAnchors.toString()} />
-            <Stat label="Internal" value={state.result.internal.length.toString()} />
-            <Stat label="External" value={state.result.external.length.toString()} />
+            <Stat label="Internal" value={state.result.internalCount.toString()} />
+            <Stat label="External" value={state.result.externalCount.toString()} />
             <Stat
               label="Exact-match %"
               value={`${state.result.exactMatchPct.toFixed(1)}%`}

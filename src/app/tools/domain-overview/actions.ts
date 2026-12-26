@@ -299,6 +299,9 @@ async function estimateIndexedFromBing(host: string): Promise<number | null> {
     clearTimeout(t);
     if (!r.ok) return null;
     const html = await r.text();
+    // Bing often ignores site: and answers with other sites and their count
+    // (364,000 for a site of 400 pages), so the results must be this site's.
+    if (!bingResultsAreFor(html, host)) return null;
     const m = html.match(/([\d,]+)\s+results/i);
     if (!m) return null;
     const n = Number(m[1].replace(/,/g, ""));
@@ -306,6 +309,14 @@ async function estimateIndexedFromBing(host: string): Promise<number | null> {
   } catch {
     return null;
   }
+}
+
+function bingResultsAreFor(html: string, host: string): boolean {
+  const cites = [...html.matchAll(/<cite[^>]*>([\s\S]*?)<\/cite>/gi)].map((m) =>
+    m[1].replace(/<[^>]+>/g, "").toLowerCase(),
+  );
+  const bare = host.replace(/^www\./i, "").toLowerCase();
+  return cites.length > 0 && cites.every((c) => c.includes(bare));
 }
 
 function guessAgeHint(html: string): string | null {

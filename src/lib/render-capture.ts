@@ -178,7 +178,9 @@ export async function renderAndCapture(
           )) {
             try {
               const parsed = JSON.parse(s.textContent ?? "");
-              const items = Array.isArray(parsed) ? parsed : [parsed];
+              const items = (Array.isArray(parsed) ? parsed : [parsed]).flatMap(
+                (x) => (Array.isArray(x?.["@graph"]) ? x["@graph"] : [x]),
+              );
               for (const item of items) {
                 if (item && typeof item === "object") {
                   const t = (item as { "@type"?: string | string[] })["@type"];

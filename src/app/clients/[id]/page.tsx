@@ -626,7 +626,11 @@ export default async function ClientDetailPage({
                                 <span className="font-medium text-foreground/80 tabular-nums">
                                   {latestCompleted.issuesCount}
                                 </span>
-                                <span>issues found</span>
+                                <span>
+                                  issues found
+                                  {latestCompleted.pagesCrawled !== null &&
+                                    ` on the ${latestCompleted.pagesCrawled} page${latestCompleted.pagesCrawled === 1 ? "" : "s"} checked`}
+                                </span>
                                 <span
                                   aria-hidden
                                   className="text-muted-foreground/40"

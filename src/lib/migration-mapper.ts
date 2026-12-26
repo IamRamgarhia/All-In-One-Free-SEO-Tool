@@ -53,7 +53,9 @@ export function buildMigrationMap(opts: {
         oldUrl,
         newUrl: exact.url,
         confidence: 1.0,
-        reason: "Exact path match",
+        reason: isSameAddress(oldUrl, exact.url)
+          ? "Same address, no redirect needed"
+          : "Exact path match",
       });
       continue;
     }
@@ -104,6 +106,17 @@ export function buildMigrationMap(opts: {
     rows,
     summary: { total: rows.length, matched, review, avgConfidence: avg },
   };
+}
+
+/** Redirecting an address to itself sends visitors round in a loop. */
+export function isSameAddress(a: string, b: string): boolean {
+  try {
+    const ua = new URL(a);
+    const ub = new URL(b);
+    return ua.host === ub.host && ua.pathname === ub.pathname && ua.search === ub.search;
+  } catch {
+    return a === b;
+  }
 }
 
 function normalize(raw: string): string {
@@ -189,7 +202,7 @@ export function renderRedirectMap(map: MigrationMap): {
   apache: string;
   nextjs: string;
 } {
-  const usable = map.rows.filter((r) => r.newUrl);
+  const usable = map.rows.filter((r) => r.newUrl && !isSameAddress(r.oldUrl, r.newUrl));
 
   const nginxLines = usable
     .map((r) => `rewrite ^${escapeNginxPath(pathOnly(r.oldUrl))}$ ${r.newUrl} permanent;`)

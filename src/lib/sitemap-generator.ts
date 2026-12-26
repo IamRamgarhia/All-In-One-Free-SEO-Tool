@@ -8,6 +8,8 @@
  * predictable for large sites.
  */
 
+import { decodeEntities, metaContent } from "./html-text";
+
 const USER_AGENT =
   "Mozilla/5.0 (compatible; SeoToolBot/1.0; +https://example.com/bot)";
 
@@ -39,12 +41,14 @@ export type CrawlOptions = {
 export type CrawlPage = {
   url: string;
   depth: number;
-  /** Last-modified header, falls back to crawl time. ISO string. */
-  lastmod: string;
+  /** The Last-Modified header as an ISO string, or null when not sent. */
+  lastmod: string | null;
   /** HEAD/GET status. */
   status: number;
   /** Whether the page is HTML (text/html content-type). */
   isHtml: boolean;
+  /** The page asks not to be indexed, so it has no place in a sitemap. */
+  noindex?: boolean;
 };
 
 const DEFAULT_EXCLUDES = [
@@ -189,11 +193,14 @@ async function fetchPage(url: string, depth: number): Promise<FetchResult> {
     const page: CrawlPage = {
       url: res.url,
       depth,
-      lastmod: lastmod
-        ? new Date(lastmod).toISOString()
-        : new Date().toISOString(),
+      lastmod: Number.isNaN(Date.parse(lastmod))
+        ? null
+        : new Date(lastmod).toISOString(),
       status: res.status,
       isHtml,
+      noindex: /noindex/i.test(
+        `${res.headers.get("x-robots-tag") ?? ""} ${metaContent(html, "robots") ?? ""}`,
+      ),
     };
 
     if (!isHtml || !res.ok) {
@@ -212,7 +219,7 @@ function extractLinks(html: string, baseUrl: string): string[] {
   const out: string[] = [];
   const re = /<a\s[^>]*href\s*=\s*["']([^"']+)["']/gi;
   for (const m of html.matchAll(re)) {
-    const href = m[1];
+    const href = decodeEntities(m[1]);
     if (!href || href.startsWith("javascript:") || href.startsWith("mailto:") ||
         href.startsWith("tel:")) {
       continue;
@@ -302,25 +309,33 @@ export function buildSitemapXml(pages: CrawlPage[]): string {
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n';
   const tail = "</urlset>\n";
   const body = pages
-    .filter((p) => p.isHtml && p.status >= 200 && p.status < 400)
+    .filter(belongsInSitemap)
+    // No date rather than today's: Google ignores lastmod on a site whose
+    // dates are not true.
     .map(
       (p) =>
-        `  <url>\n    <loc>${escXml(p.url)}</loc>\n    <lastmod>${p.lastmod.slice(0, 10)}</lastmod>\n  </url>`,
+        `  <url>\n    <loc>${escXml(p.url)}</loc>\n` +
+        (p.lastmod ? `    <lastmod>${p.lastmod.slice(0, 10)}</lastmod>\n` : "") +
+        "  </url>",
     )
     .join("\n");
   return head + body + "\n" + tail;
 }
 
+export function belongsInSitemap(p: CrawlPage): boolean {
+  return p.isHtml && p.status >= 200 && p.status < 300 && !p.noindex;
+}
+
 export function buildSitemapTxt(pages: CrawlPage[]): string {
   return pages
-    .filter((p) => p.isHtml && p.status >= 200 && p.status < 400)
+    .filter(belongsInSitemap)
     .map((p) => p.url)
     .join("\n");
 }
 
 export function buildSitemapHtml(pages: CrawlPage[], hostLabel: string): string {
   const items = pages
-    .filter((p) => p.isHtml && p.status >= 200 && p.status < 400)
+    .filter(belongsInSitemap)
     .map(
       (p) =>
         `<li><a href="${escAttr(p.url)}">${escHtml(p.url.replace(/^https?:\/\/[^/]+/, ""))}</a></li>`,

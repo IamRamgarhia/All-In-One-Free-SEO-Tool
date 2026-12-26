@@ -14,6 +14,7 @@
  */
 
 import { REPO_UA_SUFFIX } from "./repo";
+import { decodeEntities } from "./html-text";
 
 const USER_AGENT =
   `Mozilla/5.0 (compatible; SEO-Tool-Extractor/1.0; ${REPO_UA_SUFFIX})`;
@@ -202,15 +203,3 @@ function htmlBlockToText(html: string): string {
   return decodeEntities(stripped).replace(/\s+/g, " ").trim();
 }
 
-function decodeEntities(s: string): string {
-  return s
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)));
-}

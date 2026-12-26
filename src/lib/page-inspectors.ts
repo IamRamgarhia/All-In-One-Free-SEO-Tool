@@ -9,6 +9,7 @@
  */
 
 import { guardedFetch } from "./url-guard";
+import { decodeEntities, jsonLdItems } from "./html-text";
 
 const USER_AGENT =
   "Mozilla/5.0 (compatible; SeoToolBot/1.0; +https://example.com/bot)";
@@ -97,7 +98,7 @@ export async function validateSchemaFromUrl(
       blocks.push({ raw, parsed: null, type: null, errors, warnings });
       continue;
     }
-    const items = Array.isArray(parsed) ? parsed : [parsed];
+    const items = jsonLdItems(parsed);
     let firstType: string | string[] | null = null;
     for (const item of items) {
       if (!item || typeof item !== "object") {
@@ -387,6 +388,9 @@ export type AnchorDistribution = {
   ok: boolean;
   url: string;
   totalAnchors: number;
+  internalCount: number;
+  externalCount: number;
+  /** The most repeated ones, not all of them. */
   internal: { anchor: string; href: string; count: number }[];
   external: { anchor: string; href: string; count: number }[];
   topAnchorTerms: { term: string; count: number }[];
@@ -407,6 +411,8 @@ export async function extractAnchorDistribution(opts: {
       ok: false,
       url: opts.url,
       totalAnchors: 0,
+      internalCount: 0,
+      externalCount: 0,
       internal: [],
       external: [],
       topAnchorTerms: [],
@@ -427,10 +433,9 @@ export async function extractAnchorDistribution(opts: {
   for (const m of html.matchAll(
     /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
   )) {
-    const href = m[1].trim();
+    const href = decodeEntities(m[1]).trim();
     if (!href || /^(javascript:|mailto:|tel:|#)/i.test(href)) continue;
-    const text = m[2]
-      .replace(/<[^>]+>/g, " ")
+    const text = decodeEntities(m[2].replace(/<[^>]+>/g, " "))
       .replace(/\s+/g, " ")
       .trim();
     if (!text) continue;
@@ -496,6 +501,8 @@ export async function extractAnchorDistribution(opts: {
     ok: true,
     url: opts.url,
     totalAnchors: total,
+    internalCount: anchors.filter((a) => a.isInternal).length,
+    externalCount: anchors.filter((a) => !a.isInternal).length,
     internal: Array.from(intMap.values())
       .sort((a, b) => b.count - a.count)
       .slice(0, 50),

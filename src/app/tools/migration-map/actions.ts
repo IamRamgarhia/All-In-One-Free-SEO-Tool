@@ -5,6 +5,7 @@ import { db } from "@/db/client";
 import { redirectRules } from "@/db/schema";
 import {
   buildMigrationMap,
+  isSameAddress,
   renderRedirectMap,
   type MigrationMap,
 } from "@/lib/migration-mapper";
@@ -50,7 +51,9 @@ export async function importToRedirectRules(
 
   try {
     const map = buildMigrationMap({ oldUrls: olds, newUrls: news });
-    const usable = map.rows.filter((r) => r.newUrl && r.confidence >= 0.85);
+    const usable = map.rows.filter(
+      (r) => r.newUrl && r.confidence >= 0.85 && !isSameAddress(r.oldUrl, r.newUrl),
+    );
     if (usable.length === 0)
       return {
         ok: false,

@@ -3,7 +3,7 @@
 // graph (see tool-capabilities.derive.ts) and by reading the tool copy out
 // of tools-grid.tsx. tool-capabilities.test.ts fails when this drifts.
 //
-// 227 routes · 100 need AI · 74 use a browser.
+// 227 routes · 100 need AI · 75 use a browser.
 // 92 are /tools/* · 33 need AI · 92 carry copy.
 
 export const TOOL_CAPABILITIES = [
@@ -223,7 +223,7 @@ export const TOOL_CAPABILITIES = [
   { route: "/tools/social-preview", needsAI: false, aiUsage: "none", usesBrowser: false, title: "OG / Twitter card preview", description: "Render OG + Twitter card visually. Catches missing og:image, relative URLs, missing twitter:card — the silent killers of social CTR." },
   { route: "/tools/soft-404", needsAI: false, aiUsage: "none", usesBrowser: false, title: "Soft 404 catcher", description: "Crawl + flag pages that return 200 but smell like 404s — thin content, '404' / 'page not found' text patterns, generic error titles. Silent indexation killers." },
   { route: "/tools/summarizer", needsAI: true, aiUsage: "required", usesBrowser: false, title: "AI content summarizer", description: "Long content → TL;DR + 5-7 takeaways + meta description + tweetable quote. Yoast Premium AI Summarize equivalent." },
-  { route: "/tools/sxo", needsAI: true, aiUsage: "required", usesBrowser: false, title: "SXO — Search Experience Optimization", description: "Audits user-experience signals Google now weights heavily: page promise, time-to-answer, next step, friction, Core Web Vitals. Persona-driven recommendations." },
+  { route: "/tools/sxo", needsAI: true, aiUsage: "required", usesBrowser: true, title: "SXO — Search Experience Optimization", description: "Audits user-experience signals Google now weights heavily: page promise, time-to-answer, next step, friction, Core Web Vitals. Persona-driven recommendations." },
   { route: "/tools/traffic-drop", needsAI: true, aiUsage: "optional", usesBrowser: false, title: "Why did my traffic drop?", description: "Pulls last 28 vs prev 28 days from GSC. Diffs queries + pages, cross-references curated Google algorithm-update timeline, AI ranks the most likely cause." },
   { route: "/tools/trending", needsAI: true, aiUsage: "required", usesBrowser: true, title: "Trending content ideas", description: "Mines Google Trends rising queries, autocomplete a-z expansion, People Also Ask, related searches, Reddit threads. AI synthesises 10-15 publish-ready ideas." },
   { route: "/tools/uptime", needsAI: false, aiUsage: "none", usesBrowser: false, title: "Uptime + TTFB monitor", description: "Add URLs to ping. Status code, latency, expected-text match. Self-hosted alternative to UptimeRobot." },

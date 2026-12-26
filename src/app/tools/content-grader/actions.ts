@@ -13,7 +13,7 @@ import { guardAction } from "@/lib/action-guard";
 const inputSchema = z.object({
   targetKeyword: z.string().trim().min(2).max(120),
   country: z.string().trim().min(2).max(8).default("US"),
-  content: z.string().trim().min(50).max(80_000),
+  content: z.string().trim().min(50, "Paste at least 50 characters of content.").max(80_000),
 });
 
 export type GradeContentState =

@@ -44,6 +44,8 @@ export type HackIoc = {
 export type HackScanReport = {
   domain: string;
   homepageReachable: boolean;
+  /** False when nothing on the homepage says WordPress. */
+  isWordPress: boolean;
   iocs: HackIoc[];
   riskScore: number;
   riskLevel: "clean" | "suspicious" | "compromised" | "critical";
@@ -156,6 +158,7 @@ export async function scanWordPressHack(
     return {
       domain: rawUrl,
       homepageReachable: false,
+      isWordPress: false,
       iocs: [],
       riskScore: 0,
       riskLevel: "clean",
@@ -175,6 +178,7 @@ export async function scanWordPressHack(
     return {
       domain,
       homepageReachable: false,
+      isWordPress: false,
       iocs,
       riskScore: 0,
       riskLevel: "clean",
@@ -189,16 +193,6 @@ export async function scanWordPressHack(
   // Is it WordPress?
   const isWp =
     /wp-content|wp-includes|wp-json|<meta[^>]+generator[^>]+wordpress/i.test(html);
-  if (!isWp) {
-    iocs.push({
-      id: "not-wordpress",
-      severity: "low",
-      category: "config",
-      title: "Site doesn't look like WordPress",
-      detail:
-        "Couldn't detect WordPress signatures on the homepage. Many checks below assume WordPress; results may be less reliable.",
-    });
-  }
 
   // 2. Cloaking detection — does Googlebot version differ significantly?
   if (bot && Math.abs(bot.html.length - html.length) > 50_000) {
@@ -535,12 +529,14 @@ export async function scanWordPressHack(
   return {
     domain,
     homepageReachable: true,
+    isWordPress: isWp,
     iocs,
     riskScore,
     riskLevel,
     containmentSteps,
     cleanupSteps,
-    preventionSteps,
+    // WordPress plugins and settings, so no use to any other site.
+    preventionSteps: isWp ? preventionSteps : [],
     cloudflareQuickFix,
   };
 }

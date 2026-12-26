@@ -71,7 +71,10 @@ const FORBIDDEN = [
  * artefact than to a repository.
  */
 const FORBIDDEN_FILE =
-  /^(data\.db($|[-.])|\.env($|\..+)|CLAUDE\.md$|AGENTS\.md$)/;
+  // .seo-* are this install's encryption key, session secret and port.
+  // Shipping the key would let anyone read the saved credentials of every
+  // install that started from the same copy.
+  /^(data\.db($|[-.])|\.env($|\..+)|\.seo-|CLAUDE\.md$|AGENTS\.md$|.*\.log$)/;
 
 if (!existsSync(STANDALONE)) {
   // Not a standalone build. Nothing to do, and not an error: `next build`

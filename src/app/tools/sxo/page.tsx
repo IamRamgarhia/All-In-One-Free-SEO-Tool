@@ -133,10 +133,17 @@ export default function SxoPage() {
                 </ul>
               )}
             </Card>
-            <Card title="Core Web Vitals (lab)" score={state.audit.cwv.score}>
-              LCP {state.audit.cwv.lcpMs ?? "?"}ms · CLS{" "}
-              {state.audit.cwv.cls?.toFixed(3) ?? "?"}
-            </Card>
+            {state.audit.cwv.score === null ? (
+              <Card title="Core Web Vitals (lab)">
+                Couldn&apos;t be measured this time, so it isn&apos;t part of the
+                score.
+              </Card>
+            ) : (
+              <Card title="Core Web Vitals (lab)" score={state.audit.cwv.score}>
+                LCP {state.audit.cwv.lcpMs ?? "?"}ms · CLS{" "}
+                {state.audit.cwv.cls?.toFixed(3) ?? "?"}
+              </Card>
+            )}
           </section>
 
           {/* Per-finding checklist with mark-complete + re-check.
@@ -203,9 +210,11 @@ function Card({
         : score >= 50
           ? "amber"
           : "rose"
-      : ok
-        ? "emerald"
-        : "rose";
+      : ok === undefined
+        ? "amber"
+        : ok
+          ? "emerald"
+          : "rose";
   const ring = {
     emerald: "border-emerald-500/20 bg-emerald-500/[0.04]",
     amber: "border-amber-500/20 bg-amber-500/[0.04]",

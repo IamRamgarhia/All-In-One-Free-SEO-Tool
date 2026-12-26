@@ -3,6 +3,7 @@ import {
   fetchRobotsPolicy,
   isAllowed,
 } from "./robots-policy";
+import { attr, decodeEntities, imgTags, isPrivatePage, lacksDimensions, metaContent } from "./html-text";
 import { guardedFetch, guardUrl } from "./url-guard";
 import { isInfrastructureUrl } from "./infrastructure-urls";
 
@@ -39,34 +40,21 @@ const USER_AGENT =
 // Helpers
 // ───────────────────────────────────────────────────────────────────────────
 
-function decodeEntities(str: string): string {
-  return str
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, " ");
-}
 
 function extractTitle(html: string): string | null {
   const m = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
   return m ? decodeEntities(m[1].trim()) : null;
 }
 
-function extractMeta(html: string, name: string, attr = "name"): string | null {
-  const re1 = new RegExp(
-    `<meta[^>]+${attr}=["']${name}["'][^>]*content=["']([^"']*)["']`,
-    "i",
-  );
-  const m1 = html.match(re1);
-  if (m1) return decodeEntities(m1[1].trim());
-  const re2 = new RegExp(
-    `<meta[^>]+content=["']([^"']*)["'][^>]*${attr}=["']${name}["']`,
-    "i",
-  );
-  const m2 = html.match(re2);
-  return m2 ? decodeEntities(m2[1].trim()) : null;
+function canonicalOf(html: string): string | null {
+  for (const [tag] of html.matchAll(/<link\b[^>]*>/gi)) {
+    if (attr(tag, "rel")?.toLowerCase() === "canonical") return attr(tag, "href") || null;
+  }
+  return null;
+}
+
+function extractMeta(html: string, name: string, attrName: "name" | "property" = "name"): string | null {
+  return metaContent(html, name, attrName);
 }
 
 function extractAll(html: string, tagPattern: RegExp): string[] {
@@ -99,7 +87,7 @@ function extractHrefs(html: string, baseUrl: string): string[] {
   let m: RegExpExecArray | null;
   while ((m = re.exec(html))) {
     try {
-      const abs = new URL(m[1], baseUrl);
+      const abs = new URL(decodeEntities(m[1]), baseUrl);
       // Infrastructure, not content. Dropped here rather than later so
       // it never reaches the crawl queue or the broken-link check.
       if (isInfrastructureUrl(abs.toString())) continue;
@@ -516,7 +504,7 @@ export function checkPage(page: FetchedPage): {
 
   // Robots / noindex
   const robots = extractMeta(html, "robots");
-  if (robots && /noindex/i.test(robots)) {
+  if (robots && /noindex/i.test(robots) && !isPrivatePage(page.finalUrl)) {
     findings.push({
       type: "noindex_set",
       severity: "critical",
@@ -567,11 +555,9 @@ export function checkPage(page: FetchedPage): {
   }
 
   // Image alt + lazy loading + format
-  const imgTags = html.match(/<img\s[^>]*>/gi) ?? [];
-  const sample = imgTags.slice(0, 30);
-  const missingAlt = sample.filter(
-    (t) => !/\salt\s*=\s*["'][^"']*["']/i.test(t),
-  ).length;
+  const sample = imgTags(html).slice(0, 30);
+  // alt="" is correct for a decorative image, so only a missing one counts.
+  const missingAlt = sample.filter((t) => attr(t, "alt") === null).length;
   if (missingAlt > 0) {
     findings.push({
       type: "missing_image_alt",
@@ -622,11 +608,7 @@ export function checkPage(page: FetchedPage): {
   // ──────────────────────────────────────────────────────────────────────
 
   // CLS prevention: <img> without explicit width/height attributes
-  const imgNoSize = sample.filter(
-    (t) =>
-      !/\swidth\s*=\s*["']?\d/i.test(t) ||
-      !/\sheight\s*=\s*["']?\d/i.test(t),
-  ).length;
+  const imgNoSize = sample.filter(lacksDimensions).length;
   if (sample.length >= 3 && imgNoSize >= 3) {
     findings.push({
       type: "image_missing_dimensions",
@@ -653,15 +635,17 @@ export function checkPage(page: FetchedPage): {
   }
 
   // Self-referencing canonical missing or wrong
-  const canonicalHref = html.match(
-    /<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i,
-  )?.[1];
+  const canonicalHref = canonicalOf(html);
   if (canonicalHref) {
     try {
       const canonAbs = new URL(canonicalHref, page.finalUrl).toString();
       // Allow trailing slash difference
       const norm = (u: string) => u.replace(/\/+$/, "").toLowerCase();
-      if (norm(canonAbs) !== norm(page.finalUrl)) {
+      // /contact?topic=x naming /contact is the canonical doing its job.
+      if (
+        norm(canonAbs) !== norm(page.finalUrl) &&
+        norm(canonAbs) !== norm(page.finalUrl.split("?")[0])
+      ) {
         findings.push({
           type: "non_self_canonical",
           severity: "low",
@@ -681,7 +665,7 @@ export function checkPage(page: FetchedPage): {
 
   // X-Robots-Tag header noindex
   const xRobots = page.headers.get("x-robots-tag") ?? "";
-  if (/\bnoindex\b/i.test(xRobots)) {
+  if (/\bnoindex\b/i.test(xRobots) && !isPrivatePage(page.finalUrl)) {
     findings.push({
       type: "xrobots_noindex",
       severity: "critical",
@@ -1023,7 +1007,27 @@ async function checkSiteWide(
   // Duplicate titles + descriptions
   const titleMap = new Map<string, string[]>();
   const descMap = new Map<string, string[]>();
+  // A page that hands over to another by its canonical, or stays out of
+  // search, is not competing with anything for its title.
+  const notCompeting = new Set(
+    pages
+      .filter((p) => {
+        if (/noindex/i.test(extractMeta(p.html, "robots") ?? "")) return true;
+        const canonical = canonicalOf(p.html);
+        try {
+          const clean = (u: string) => u.replace(/\/+$/, "").toLowerCase();
+          return (
+            !!canonical &&
+            clean(new URL(canonical, p.finalUrl).toString()) !== clean(p.finalUrl)
+          );
+        } catch {
+          return false;
+        }
+      })
+      .map((p) => p.finalUrl),
+  );
   for (const [u, m] of metaIndex.entries()) {
+    if (notCompeting.has(u)) continue;
     if (m.title) {
       const list = titleMap.get(m.title) ?? [];
       list.push(u);
@@ -1126,7 +1130,7 @@ async function checkSiteWide(
     let lm;
     while ((lm = linkRe.exec(p.html))) {
       try {
-        const target = new URL(lm[1], p.finalUrl).toString().split("#")[0];
+        const target = new URL(decodeEntities(lm[1]), p.finalUrl).toString().split("#")[0];
         incomingLinks.set(target, (incomingLinks.get(target) ?? 0) + 1);
       } catch {
         // ignore
@@ -1825,7 +1829,8 @@ export async function runAudit(
 
   const score = scoreFindings(findings, perPageFindings, pages.length);
 
-  const home = pages[0];
+  // Pages arrive in the order they finished, so the first is not always home.
+  const home = pages.find((p) => sameUrl(p.url, url)) ?? pages[0];
   return {
     url,
     finalUrl: home.finalUrl,

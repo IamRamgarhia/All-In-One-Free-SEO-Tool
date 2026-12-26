@@ -12,6 +12,7 @@
  */
 
 import { crawlSite } from "./sitemap-generator";
+import { decodeEntities } from "./html-text";
 
 const USER_AGENT =
   "Mozilla/5.0 (compatible; SeoToolBot/1.0; +https://example.com/bot)";
@@ -79,11 +80,11 @@ export async function simulatePageRank(opts: {
       const html = await fetchHtml(u);
       if (!html) return;
       const titleM = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-      titles.set(u, titleM ? stripTags(titleM[1]).slice(0, 200) : u);
+      titles.set(u, titleM ? decodeEntities(stripTags(titleM[1])).slice(0, 200) : u);
       for (const m of html.matchAll(
         /<a\s[^>]*href=["']([^"']+)["']/gi,
       )) {
-        const href = m[1];
+        const href = decodeEntities(m[1]);
         if (!href || /^(javascript:|mailto:|tel:|#)/i.test(href)) continue;
         try {
           const abs = new URL(href, u);

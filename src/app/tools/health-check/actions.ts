@@ -228,7 +228,9 @@ export async function runHealthCheck(
         message: `${oversize.length} image${oversize.length === 1 ? "" : "s"} > 200KB. Compress or convert to WebP.`,
       });
     }
-    if (noDims.length > 0) {
+    // The crawl already reports this for the same page.
+    const crawlSaysSo = findings.some((f) => f.type === "image_missing_dimensions");
+    if (noDims.length > 0 && !crawlSaysSo) {
       findings.push({
         category: "Images",
         severity: "low",

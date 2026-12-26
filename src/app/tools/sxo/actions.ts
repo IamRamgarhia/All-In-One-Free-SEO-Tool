@@ -1,6 +1,8 @@
 "use server";
 
 import { callAI } from "@/lib/ai-call";
+import { decodeEntities } from "@/lib/html-text";
+import { measureCwv } from "@/lib/local-cwv";
 import { scanCwv } from "@/lib/pagespeed";
 import { recordToolRun } from "@/lib/tool-findings";
 import { clientIdFrom } from "@/lib/client-id-field";
@@ -16,7 +18,8 @@ export type SxoAudit = {
   timeToAnswer: { score: number; note: string };
   nextStep: { ok: boolean; note: string };
   friction: { score: number; items: string[] };
-  cwv: { score: number; lcpMs: number | null; cls: number | null };
+  /** score is null when nothing could measure it. */
+  cwv: { score: number | null; lcpMs: number | null; cls: number | null };
   /** Composite 0-100. */
   sxoScore: number;
   recommendations: string[];
@@ -66,14 +69,27 @@ async function fetchHtml(url: string): Promise<string | null> {
   }
 }
 
+const ACTION_WORDS =
+  /\b(?:buy|sign\s*up|get started|download|book|contact|try|start|learn more|read more|explore|browse|shop|order|create|generate)\b/i;
+
+/** Links and buttons that name an action, however deeply the text is nested. */
+function countActionLinks(html: string): number {
+  return [...html.matchAll(/<(a|button)\b[^>]*>([\s\S]*?)<\/\1>/gi)].filter((m) => {
+    const text = m[2].replace(/<[^>]+>/g, " ").trim();
+    return text.length <= 80 && ACTION_WORDS.test(text);
+  }).length;
+}
+
 function detectFriction(html: string): string[] {
   const items: string[] = [];
   // Cookie banner
+  // Matched on the element, not the words: a privacy link in the footer
+  // mentions cookies too.
+  const markup = html.replace(/<script[\s\S]*?<\/script>/gi, "");
   if (
-    /cookie/i.test(html) &&
-    /(consent|banner|gdpr|accept[^<]{0,30}(all|cookies))/i.test(html)
+    /<(?:div|section|aside|dialog|form)\b[^>]*(?:id|class|aria-label)=["'][^"']*(?:cookie|consent|gdpr)/i.test(markup)
   ) {
-    items.push("Cookie banner likely covers initial viewport");
+    items.push("Cookie banner in the page — check it doesn't cover the first screen");
   }
   // Pop-up / modal
   if (/<div[^>]*class=["'][^"']*(popup|modal|overlay|lightbox)/i.test(html)) {
@@ -96,11 +112,7 @@ function detectFriction(html: string): string[] {
     items.push("Auto-playing video on the page");
   }
   // No clear CTA on the page (no buttons with action-y text)
-  const ctas = (
-    html.match(
-      /<(?:a|button)[^>]*>[^<]*(?:buy|sign\s*up|get started|download|book|contact|try|start|learn more)[^<]*<\/(?:a|button)>/gi,
-    ) ?? []
-  ).length;
+  const ctas = countActionLinks(html);
   if (ctas === 0) {
     items.push("No clear action button detected — users have no obvious next step");
   }
@@ -153,11 +165,13 @@ function detectFirstParagraphLength(html: string): number {
   const body =
     html.match(/<body[^>]*>([\s\S]*?)<\/body>/i)?.[1] ??
     html;
-  const firstPara = body.match(
-    /<(?:p|h2|h1)[^>]*>([\s\S]{20,600}?)<\/(?:p|h2|h1)>/i,
-  )?.[1];
-  if (!firstPara) return 0;
-  return firstPara.replace(/<[^>]+>/g, "").trim().length;
+  // The text under the heading. This used to accept the heading itself.
+  const afterH1 = body.split(/<\/h1>/i).slice(1).join("</h1>") || body;
+  for (const m of afterH1.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)) {
+    const length = m[1].replace(/<[^>]+>/g, "").trim().length;
+    if (length >= 20) return length;
+  }
+  return 0;
 }
 
 export async function runSxoAudit(
@@ -184,8 +198,10 @@ export async function runSxoAudit(
   const intent = detectIntent(url, html);
 
   // Page promise: H1 + first paragraph cohesion
-  const h1 = html.match(/<h1[^>]*>([\s\S]{2,200}?)<\/h1>/i)?.[1] ?? "";
-  const h1Text = h1.replace(/<[^>]+>/g, "").trim();
+  const h1 = html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] ?? "";
+  const h1Text = decodeEntities(h1.replace(/<[^>]+>/g, " "))
+    .replace(/\s+/g, " ")
+    .trim();
   const firstParaLen = detectFirstParagraphLength(html);
   const pagePromise = {
     ok: !!h1Text && firstParaLen >= 60,
@@ -216,11 +232,7 @@ export async function runSxoAudit(
   };
 
   // Next step
-  const ctaCount = (
-    html.match(
-      /<(?:a|button)[^>]*>[^<]*(?:buy|sign\s*up|get started|download|book|contact|try|start|learn more|read more|explore|browse|shop|order)[^<]*<\/(?:a|button)>/gi,
-    ) ?? []
-  ).length;
+  const ctaCount = countActionLinks(html);
   const nextStep = {
     ok: ctaCount >= 1,
     note: ctaCount > 0
@@ -232,19 +244,28 @@ export async function runSxoAudit(
   const frictionItems = detectFriction(html);
   const frictionScore = Math.max(0, 100 - frictionItems.length * 15);
 
-  // CWV (PSI lab score)
-  let cwvScore = 50;
+  // PageSpeed first, then our own browser. If neither can measure it, it
+  // stays null: this used to start at 50 and report that as the result.
+  let cwvScore: number | null = null;
   let lcpMs: number | null = null;
   let cls: number | null = null;
   try {
     const cwv = await scanCwv({ url });
     if (cwv.ok) {
-      cwvScore = cwv.performance ?? 50;
+      cwvScore = cwv.performance;
       lcpMs = cwv.lcpMs;
       cls = cwv.cls !== null ? cwv.cls / 100 : null;
     }
   } catch {
-    // fallback
+    // measured locally below
+  }
+  if (cwvScore === null) {
+    const local = await measureCwv(url).catch(() => null);
+    if (local?.ok) {
+      cwvScore = local.performanceScore;
+      lcpMs = local.lcpMs;
+      cls = local.cls;
+    }
   }
 
   // AI step — derive primary persona + recommendations
@@ -254,7 +275,7 @@ H1: ${h1Text}
 First content opens with definition: ${opensWithDef ? "yes" : "no"}
 CTA buttons: ${ctaCount}
 Friction items: ${frictionItems.join("; ") || "none"}
-PSI performance: ${cwvScore}/100
+Speed score: ${cwvScore === null ? "not measured" : `${cwvScore}/100`}
 
 Output a JSON object with: { "primaryPersona": "<one phrase>", "recommendations": ["<specific fix>", ...] }. 3-5 recommendations, each <120 chars. Prioritize SXO (search experience optimization) actions: opening clarity, removing friction, sharpening next step, satisfying intent.`;
 
@@ -293,13 +314,14 @@ Output a JSON object with: { "primaryPersona": "<one phrase>", "recommendations"
   }
 
   // SXO composite
-  const sxoScore = Math.round(
-    (pagePromise.ok ? 100 : 30) * 0.2 +
-      timeToAnswer.score * 0.2 +
-      (nextStep.ok ? 100 : 20) * 0.2 +
-      frictionScore * 0.2 +
-      cwvScore * 0.2,
-  );
+  const parts = [
+    pagePromise.ok ? 100 : 30,
+    timeToAnswer.score,
+    nextStep.ok ? 100 : 20,
+    frictionScore,
+    ...(cwvScore === null ? [] : [cwvScore]),
+  ];
+  const sxoScore = Math.round(parts.reduce((a, b) => a + b, 0) / parts.length);
 
   const audit: SxoAudit = {
     url,
@@ -321,9 +343,11 @@ Output a JSON object with: { "primaryPersona": "<one phrase>", "recommendations"
       signature: "sxo.page_promise",
       title: pagePromise.ok
         ? "Page promise is clear"
-        : "Page promise is unclear — missing or weak H1",
+        : h1Text
+          ? "Little under the heading says what the page offers"
+          : "Page promise is unclear — no H1",
       category: "Page promise",
-      severity: pagePromise.ok ? "pass" : "critical",
+      severity: pagePromise.ok ? "pass" : h1Text ? "medium" : "critical",
       details: pagePromise.note,
     },
     {
@@ -357,21 +381,25 @@ Output a JSON object with: { "primaryPersona": "<one phrase>", "recommendations"
       severity: "medium",
       details: "Detected on initial page render — verify it isn't blocking the above-the-fold experience.",
     })),
-    {
-      signature: "sxo.cwv",
-      title:
-        cwvScore >= 80
-          ? "Core Web Vitals look healthy"
-          : cwvScore >= 50
-            ? "Core Web Vitals need attention"
-            : "Poor Core Web Vitals — speed is hurting rankings",
-      category: "Core Web Vitals",
-      severity: cwvScore >= 80 ? "pass" : cwvScore >= 50 ? "medium" : "high",
-      details:
-        `PSI performance ${cwvScore}/100` +
-        (lcpMs !== null ? ` · LCP ${(lcpMs / 1000).toFixed(1)}s` : "") +
-        (cls !== null ? ` · CLS ${cls.toFixed(2)}` : ""),
-    },
+    ...(cwvScore === null
+      ? []
+      : [
+          {
+            signature: "sxo.cwv",
+            title:
+              cwvScore >= 80
+                ? "Core Web Vitals look healthy"
+                : cwvScore >= 50
+                  ? "Core Web Vitals need attention"
+                  : "Poor Core Web Vitals — speed is hurting rankings",
+            category: "Core Web Vitals",
+            severity: (cwvScore >= 80 ? "pass" : cwvScore >= 50 ? "medium" : "high") as RawFinding["severity"],
+            details:
+              `Speed score ${cwvScore}/100` +
+              (lcpMs !== null ? ` · LCP ${(lcpMs / 1000).toFixed(1)}s` : "") +
+              (cls !== null ? ` · CLS ${cls.toFixed(2)}` : ""),
+          },
+        ]),
   ];
 
   // Ask the AI for plain-English fix steps + optional copy-paste snippet

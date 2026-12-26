@@ -15,7 +15,7 @@ const inputSchema = z.object({
     .min(3)
     .transform((v) => (/^https?:\/\//i.test(v) ? v : `https://${v}`))
     .pipe(z.string().url()),
-  draft: z.string().trim().min(100).max(50_000),
+  draft: z.string().trim().min(100, "Paste at least 100 characters of your draft.").max(50_000),
   excludeUrl: z
     .string()
     .trim()

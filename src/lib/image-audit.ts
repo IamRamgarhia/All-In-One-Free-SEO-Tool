@@ -10,6 +10,8 @@
  *  - missing lazy loading attribute (below the fold images should have it)
  */
 
+import { attr, imgTags, lacksDimensions } from "./html-text";
+
 export type ImageIssue =
   | "missing_alt"
   | "empty_alt"
@@ -27,6 +29,8 @@ export type ImageEntry = {
   width: number | null;
   height: number | null;
   loading: string | null;
+  /** Has a size, or is placed so that it cannot push the page around. */
+  reservesSpace: boolean;
   format: string | null;
   sizeBytes: number | null;
   status: number | null;
@@ -91,14 +95,11 @@ async function fetchHtml(url: string) {
 function parseImages(
   html: string,
   baseUrl: string,
-): { src: string; alt: string | null; width: number | null; height: number | null; loading: string | null }[] {
+): { src: string; alt: string | null; width: number | null; height: number | null; loading: string | null; reservesSpace: boolean }[] {
   const images: ReturnType<typeof parseImages> = [];
-  const re = /<img\b([^>]*)>/gi;
-  let m: RegExpExecArray | null;
   const seen = new Set<string>();
-  while ((m = re.exec(html))) {
-    const attrs = m[1];
-    const src = attrs.match(/\bsrc=["']([^"']+)["']/i)?.[1];
+  for (const tag of imgTags(html)) {
+    const src = attr(tag, "src");
     if (!src) continue;
     if (src.startsWith("data:")) continue;
     let absSrc = src;
@@ -110,18 +111,18 @@ function parseImages(
     if (seen.has(absSrc)) continue;
     seen.add(absSrc);
 
-    const altMatch = attrs.match(/\balt=["']([^"']*)["']/i);
-    const alt = altMatch ? altMatch[1] : null;
-    const widthRaw = attrs.match(/\bwidth=["']?(\d+)["']?/i)?.[1];
-    const heightRaw = attrs.match(/\bheight=["']?(\d+)["']?/i)?.[1];
-    const loading = attrs.match(/\bloading=["']([^"']+)["']/i)?.[1] ?? null;
+    const num = (n: string) => {
+      const v = parseInt(attr(tag, n) ?? "", 10);
+      return Number.isFinite(v) ? v : null;
+    };
 
     images.push({
       src: absSrc,
-      alt,
-      width: widthRaw ? Number(widthRaw) : null,
-      height: heightRaw ? Number(heightRaw) : null,
-      loading,
+      alt: attr(tag, "alt"),
+      width: num("width"),
+      height: num("height"),
+      loading: attr(tag, "loading"),
+      reservesSpace: !lacksDimensions(tag),
     });
     if (images.length >= 100) break;
   }
@@ -184,7 +185,7 @@ function classifyIssues(
     if (img.alt.length > 125) issues.push("alt_too_long");
     if (FILENAME_RE.test(img.alt.trim())) issues.push("alt_is_filename");
   }
-  if (img.width === null || img.height === null) {
+  if (!img.reservesSpace) {
     issues.push("no_dimensions");
   }
   if (
@@ -249,6 +250,7 @@ export async function auditImages(
         width: img.width,
         height: img.height,
         loading: img.loading,
+        reservesSpace: img.reservesSpace,
         format: res.format,
         sizeBytes: res.sizeBytes,
         status: res.status,

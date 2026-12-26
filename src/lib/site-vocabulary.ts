@@ -27,6 +27,7 @@
  */
 
 import { guardedFetch } from "./url-guard";
+import { decodeEntities as decodeHtml } from "./html-text";
 import { isInfrastructureUrl } from "./infrastructure-urls";
 
 /** Where a term was found. Ranked by how deliberate the naming is. */
@@ -199,16 +200,7 @@ function isSkippablePath(pathname: string): boolean {
 const NOT_HTML = /\.(jpe?g|png|gif|svg|webp|avif|pdf|docx?|xlsx?|zip|mp4|mp3|css|js|xml|json|ico)$/i;
 
 function decodeEntities(s: string): string {
-  return s
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#0?39;/g, "'")
-    .replace(/&apos;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&#8211;|&ndash;/g, "-")
-    .replace(/&#8212;|&mdash;/g, "-");
+  return decodeHtml(s).replace(/[–—]/g, "-");
 }
 
 /** Tags out, entities decoded, whitespace collapsed. */

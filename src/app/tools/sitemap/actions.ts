@@ -5,6 +5,7 @@ import {
   buildSitemapHtml,
   buildSitemapTxt,
   buildSitemapXml,
+  belongsInSitemap,
   crawlSite,
 } from "@/lib/sitemap-generator";
 import { saveToolRun } from "@/lib/tool-runs";
@@ -18,9 +19,8 @@ const schema = z.object({
     .transform((v) => (/^https?:\/\//i.test(v) ? v : `https://${v}`))
     .pipe(z.string().url()),
   maxPages: z.coerce.number().int().min(10).max(1500).default(300),
-  respectRobots: z
-    .union([z.literal("on"), z.literal("off"), z.undefined()])
-    .transform((v) => v !== "off"),
+  // An unticked box is missing from FormData, and get() gives null for it.
+  respectRobots: z.unknown().transform((v) => v === "on"),
 });
 
 export type SitemapResult =
@@ -63,19 +63,20 @@ export async function generateSitemap(
     respectRobots: parsed.data.respectRobots,
   });
 
+  const listed = pages.filter(belongsInSitemap);
   const out: SitemapResult = {
     ok: true,
-    pageCount: pages.length,
+    pageCount: listed.length,
     errorCount: errors.length,
     hostLabel: host,
     xml: buildSitemapXml(pages),
     txt: buildSitemapTxt(pages),
     html: buildSitemapHtml(pages, host),
-    sample: pages.slice(0, 25).map((p) => p.url),
+    sample: listed.slice(0, 25).map((p) => p.url),
   };
   await saveToolRun({
     toolId: "sitemap",
-    label: `${host} · ${pages.length} pages · ${errors.length} errors`,
+    label: `${host} · ${listed.length} pages · ${errors.length} errors`,
     input: { url: parsed.data.url, maxPages: parsed.data.maxPages },
     result: out,
   }).catch(() => undefined);

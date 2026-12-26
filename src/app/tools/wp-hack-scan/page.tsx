@@ -119,6 +119,14 @@ export default function WpHackScanPage() {
                 </p>
               </div>
             </div>
+            {state.report.homepageReachable && !state.report.isWordPress && (
+              <p className="mt-4 text-xs text-muted-foreground">
+                This site doesn&apos;t look like WordPress, so the checks for
+                WordPress files and settings don&apos;t apply. The general ones
+                still ran: injected scripts, hidden frames, spam text, and
+                pages that change for Google.
+              </p>
+            )}
             {state.report.cloudflareQuickFix && (
               <div className="mt-4 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-xs">
                 <p className="font-semibold text-amber-200">
@@ -188,9 +196,11 @@ export default function WpHackScanPage() {
               {state.report.cleanupSteps}
             </Section>
           )}
-          <Section title="🛡 Prevention (build the wall back up)" tone="emerald">
-            {state.report.preventionSteps}
-          </Section>
+          {state.report.preventionSteps.length > 0 && (
+            <Section title="🛡 Prevention (build the wall back up)" tone="emerald">
+              {state.report.preventionSteps}
+            </Section>
+          )}
         </>
       )}
 

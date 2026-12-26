@@ -10,6 +10,8 @@
 
 import dns from "node:dns/promises";
 
+const CAA_TIMEOUT_MS = 4_000;
+
 export type DnsCheck = {
   ok: boolean;
   hostname: string;
@@ -22,7 +24,8 @@ export type DnsCheck = {
   spfPresent: boolean;
   dmarcPresent: boolean;
   dmarcValue: string | null;
-  caaPresent: boolean;
+  /** null when the lookup failed, which is not the same as "no record". */
+  caaPresent: boolean | null;
   /** Free RDAP fields. */
   registrar: string | null;
   created: string | null;
@@ -30,6 +33,8 @@ export type DnsCheck = {
   updated: string | null;
   status: string[];
   daysUntilExpiry: number | null;
+  /** False when the registry lookup failed, so the blanks mean "not known". */
+  registrationKnown: boolean;
   warnings: string[];
   error?: string;
 };
@@ -52,13 +57,14 @@ export async function checkDns(rawInput: string): Promise<DnsCheck> {
     spfPresent: false,
     dmarcPresent: false,
     dmarcValue: null,
-    caaPresent: false,
+    caaPresent: null,
     registrar: null,
     created: null,
     expires: null,
     updated: null,
     status: [],
     daysUntilExpiry: null,
+    registrationKnown: false,
     warnings: [],
   };
 
@@ -86,12 +92,15 @@ export async function checkDns(rawInput: string): Promise<DnsCheck> {
         }
       })
       .catch(() => {}),
-    dns
-      .resolve(hostname, "CAA")
-      .then(() => {
-        out.caaPresent = true;
-      })
-      .catch(() => {}),
+    // Some nameservers never answer a CAA query, and the default gives up
+    // only after half a minute.
+    Promise.race([
+      dns.resolve(hostname, "CAA").then(
+        () => true,
+        (e: NodeJS.ErrnoException) => (e.code === "ENODATA" ? false : null),
+      ),
+      new Promise<null>((r) => setTimeout(() => r(null), CAA_TIMEOUT_MS)),
+    ]).then((caa) => (out.caaPresent = caa)),
   ]);
 
   out.spfPresent = out.txt.some((t) => /^v=spf1\b/i.test(t));
@@ -100,6 +109,7 @@ export async function checkDns(rawInput: string): Promise<DnsCheck> {
   try {
     const rdap = await fetchRdap(hostname);
     if (rdap) {
+      out.registrationKnown = true;
       out.registrar = rdap.registrar;
       out.created = rdap.created;
       out.expires = rdap.expires;
@@ -127,7 +137,7 @@ export async function checkDns(rawInput: string): Promise<DnsCheck> {
   if (!out.dmarcPresent && out.mx.length > 0) {
     out.warnings.push("Missing DMARC record (_dmarc subdomain). Required by Gmail/Yahoo for senders.");
   }
-  if (!out.caaPresent) {
+  if (out.caaPresent === false) {
     out.warnings.push(
       "No CAA record — anyone can issue a cert for this domain. Best practice: pin to your CA.",
     );
@@ -165,13 +175,14 @@ function empty(host: string, error: string): DnsCheck {
     spfPresent: false,
     dmarcPresent: false,
     dmarcValue: null,
-    caaPresent: false,
+    caaPresent: null,
     registrar: null,
     created: null,
     expires: null,
     updated: null,
     status: [],
     daysUntilExpiry: null,
+    registrationKnown: false,
     warnings: [],
     error,
   };
@@ -189,7 +200,11 @@ async function fetchRdap(hostname: string): Promise<{
   const t = setTimeout(() => ac.abort(), 8_000);
   try {
     const res = await fetch(url, {
-      headers: { accept: "application/rdap+json,application/json" },
+      headers: {
+        accept: "application/rdap+json,application/json",
+        // rdap.org answers 403 to a request without one.
+        "user-agent": "Mozilla/5.0 (compatible; SeoToolBot/1.0)",
+      },
       signal: ac.signal,
     });
     if (!res.ok) return null;

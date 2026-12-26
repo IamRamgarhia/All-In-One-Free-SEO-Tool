@@ -27,6 +27,7 @@
  * to three internal pages — and the evidence always says so.
  */
 
+import { decodeEntities, isPrivatePage, metaContent as readMeta } from "./html-text";
 import { guardedFetch } from "./url-guard";
 
 const USER_AGENT =
@@ -112,7 +113,7 @@ export function internalLinks(html: string, origin: string): string[] {
   const re = /<a\b[^>]*\bhref=["']([^"']+)["']/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(html)) !== null) {
-    const href = m[1].trim();
+    const href = decodeEntities(m[1]).trim();
     if (!href || href.startsWith("#") || /^(mailto|tel|javascript):/i.test(href))
       continue;
     let abs: URL;
@@ -233,7 +234,10 @@ export async function readSiteFacts(rawUrl: string): Promise<SiteFacts | null> {
   ];
 
   const candidates = internalLinks(home.body, home.url)
+    // Sign-in pages, and one page under several query strings, say nothing
+    // about how the site's own pages are built.
     .filter((u) => u !== home.url && u !== `${home.url}/`)
+    .filter((u) => !isPrivatePage(u) && !new URL(u).search)
     .slice(0, MAX_SAMPLED_PAGES * 3);
 
   // Spread the sample across different path prefixes rather than taking
@@ -333,13 +337,7 @@ export function canonicalOf(html: string): string | null {
 }
 
 export function metaContent(html: string, key: string): string | null {
-  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const re = new RegExp(
-    `<meta\\b[^>]*\\b(?:name|property)=["']${escaped}["'][^>]*\\bcontent=["']([^"']*)["']`,
-    "i",
-  );
-  const m = re.exec(html);
-  return m ? m[1].trim() : null;
+  return readMeta(html, key) ?? readMeta(html, key, "property");
 }
 
 /** Every @type in every JSON-LD block, including @graph members. */
@@ -695,13 +693,40 @@ const CHECKS: Record<string, Check> = {
 
   "Replace <img> with next/image throughout": (f) => {
     if (!f.reachable) return null;
-    const all = f.pages.flatMap((p) => imageSrcs(p.html));
+    // next/image serves SVGs as they are, so a logo is not a miss.
+    const all = f.pages
+      .flatMap((p) => imageSrcs(p.html))
+      .filter((s) => !/\.svg(\?|$)/i.test(s));
     if (all.length < 3) return null;
     const optimized = all.filter((s) => s.includes("/_next/image"));
     if (optimized.length !== all.length) return null;
     return {
       done: true,
       evidence: `All ${all.length} images on ${sample(f)} are served through next/image`,
+    };
+  },
+
+  "Use generateMetadata in App Router for dynamic SEO": (f) => {
+    if (!f.reachable || f.pages.length < 3) return null;
+    const titles = f.pages.map(
+      (p) => p.html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1].trim() ?? "",
+    );
+    const descriptions = f.pages.map((p) => metaContent(p.html, "description") ?? "");
+    const allDiffer = (xs: string[]) => xs.every(Boolean) && new Set(xs).size === xs.length;
+    if (!allDiffer(titles) || !allDiffer(descriptions)) return null;
+    return {
+      done: true,
+      evidence: `Every one of the ${f.pages.length} pages checked has its own title and description`,
+    };
+  },
+
+  "Enable ISR (Incremental Static Regeneration) on content pages": (f) => {
+    if (!f.reachable) return null;
+    if (f.headers["x-nextjs-prerender"] !== "1") return null;
+    if (!/s-maxage=\d+/i.test(f.headers["cache-control"] ?? "")) return null;
+    return {
+      done: true,
+      evidence: `The homepage is prebuilt and refreshed on a timer (cache-control: ${f.headers["cache-control"]})`,
     };
   },
 

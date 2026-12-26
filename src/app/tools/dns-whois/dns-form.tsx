@@ -100,6 +100,12 @@ export function DnsForm() {
 
           <section className="glass-apple relative overflow-hidden rounded-2xl p-5 space-y-2">
             <h3 className="text-sm font-semibold">Registration (RDAP)</h3>
+            {!state.result.registrationKnown && (
+              <p className="text-xs text-muted-foreground">
+                The registry did not answer, so these are unknown rather than
+                empty. Try again in a minute.
+              </p>
+            )}
             <div className="grid gap-2 text-xs sm:grid-cols-2">
               <Field label="Registrar" value={state.result.registrar ?? "—"} />
               <Field label="Created" value={state.result.created ?? "—"} />

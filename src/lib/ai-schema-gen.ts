@@ -9,6 +9,7 @@
  */
 
 import { callAI, lastAiFailure } from "./ai-call";
+import { decodeEntities } from "./html-text";
 
 const USER_AGENT =
   "Mozilla/5.0 (compatible; SeoToolBot/1.0; +https://example.com/bot)";
@@ -228,13 +229,4 @@ function extractFacts(html: string): Facts {
 
 function stripTags(s: string): string {
   return s.replace(/<[^>]+>/g, " ");
-}
-function decodeEntities(s: string): string {
-  return s
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&nbsp;/g, " ");
 }

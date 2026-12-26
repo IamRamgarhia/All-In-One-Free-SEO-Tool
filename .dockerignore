@@ -18,6 +18,9 @@ data.db-*
 # built from a clean checkout were never affected; the person building
 # locally is exactly the self-hoster this project is for.
 backups
+# This install's encryption key, session secret and port.
+.seo-*
+CLAUDE.md
 *.db
 *.db-wal
 *.db-shm

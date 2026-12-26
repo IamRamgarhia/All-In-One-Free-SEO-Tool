@@ -15,6 +15,7 @@
  */
 
 import { crawlSite } from "./sitemap-generator";
+import { decodeEntities } from "./html-text";
 import { guardedFetch } from "./url-guard";
 
 const USER_AGENT =
@@ -123,6 +124,10 @@ export async function auditCanonicals(opts: {
       continue;
     }
     const canonical = p.canonicals[0];
+
+    // The same page with parameters on it, naming the clean address: that is
+    // what a canonical is for, not a mismatch and not a conflict.
+    if (p.url.includes("?") && sameUrl(p.url.split("?")[0], canonical)) continue;
 
     // noindex + canonical pointing elsewhere = conflicting signals
     if (p.metaRobots && /noindex/i.test(p.metaRobots) && !sameUrl(p.url, canonical)) {
@@ -251,7 +256,7 @@ async function fetchPageInfo(url: string): Promise<{
       /<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)/gi,
     )) {
       try {
-        canonicals.push(new URL(m[1], res.url).toString());
+        canonicals.push(new URL(decodeEntities(m[1]), res.url).toString());
       } catch {
         canonicals.push(m[1]);
       }

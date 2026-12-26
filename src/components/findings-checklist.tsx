@@ -63,14 +63,16 @@ export function FindingsChecklist({
   const [pending, startTransition] = useTransition();
   const [recheckBusy, setRecheckBusy] = useState(false);
 
-  const open = findings.filter(
+  // A check that passed is shown, but there is nothing to do about it.
+  const todo = findings.filter((f) => f.severity !== "pass");
+  const open = todo.filter(
     (f) => f.status === "new" || f.status === "in_progress",
   );
-  const resolved = findings.filter((f) => f.status === "resolved");
-  const ignored = findings.filter((f) => f.status === "ignored");
-  const total = findings.length;
+  const resolved = todo.filter((f) => f.status === "resolved");
+  const ignored = todo.filter((f) => f.status === "ignored");
+  const total = todo.length;
   const completedCount = resolved.length + ignored.length;
-  const percent = total === 0 ? 0 : Math.round((completedCount / total) * 100);
+  const percent = total === 0 ? 100 : Math.round((completedCount / total) * 100);
 
   async function setStatus(id: number, status: FindingStatus) {
     // Optimistic update
@@ -112,7 +114,7 @@ export function FindingsChecklist({
     }
   }
 
-  if (total === 0) {
+  if (findings.length === 0) {
     return (
       <div className="rounded-lg border border-border bg-card p-8 text-center">
         <CheckCircle2 className="mx-auto size-8 text-emerald-300" />

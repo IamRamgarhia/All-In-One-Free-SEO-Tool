@@ -18,6 +18,7 @@
  */
 
 import { callAI } from "./ai-call";
+import { attr, imgTags } from "./html-text";
 import { guardedFetch } from "./url-guard";
 
 const USER_AGENT =
@@ -204,12 +205,12 @@ function extractSignals(html: string, url: string): EeatSignals {
     );
 
   // Images
-  const imgMatches = Array.from(html.matchAll(/<img\b[^>]*>/gi));
-  const imageCount = imgMatches.length;
-  let describedImageCount = 0;
-  for (const m of imgMatches) {
-    if (/\salt=["'][^"']{3,}["']/i.test(m[0])) describedImageCount += 1;
-  }
+  // Decorative images (alt="") are left out: they have nothing to describe.
+  const alts = imgTags(html)
+    .map((t) => attr(t, "alt"))
+    .filter((alt) => alt !== "");
+  const imageCount = alts.length;
+  const describedImageCount = alts.filter((alt) => (alt ?? "").trim().length >= 3).length;
 
   return {
     hasAuthorByline,

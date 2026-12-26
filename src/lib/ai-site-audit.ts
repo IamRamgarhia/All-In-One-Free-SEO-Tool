@@ -10,6 +10,7 @@
  */
 
 import { eq } from "drizzle-orm";
+import { attr, decodeEntities, imgTags, isArticle, metaContent } from "./html-text";
 import { db } from "@/db/client";
 import { audits, auditIssues, type NewAuditIssue } from "@/db/schema";
 import { callAI } from "./ai-call";
@@ -114,7 +115,8 @@ export async function runAiSiteAudit(opts: {
       ...checkContent(pageData),
       ...checkSocial(social),
       ...checkSchema(schema),
-      ...checkEeat(eeat),
+      // A homepage or pricing page has no author to name or date to show.
+      ...(isArticle(url, pageData.html) ? checkEeat(eeat) : []),
       ...checkMobile(mobile),
       ...checkPerformance(cwv),
       ...checkAnchors(anchors),
@@ -161,7 +163,9 @@ export async function runAiSiteAudit(opts: {
       topIssues: failingChecks
         .filter((c) => c.severity === "critical" || c.severity === "high")
         .slice(0, 5)
-        .map((c) => c.title),
+        // The message says what is wrong. The title is what passing looks
+        // like ("Schema is valid"), and the model reported it as fact.
+        .map((c) => c.message),
     });
 
     // Insert all checks as audit_issues (passing ones marked resolved).
@@ -263,11 +267,10 @@ async function fetchPage(url: string): Promise<PageData | null> {
       headers[k] = v;
     });
 
-    const title = match(html, /<title[^>]*>([^<]+)<\/title>/i);
-    const metaDescription = match(
-      html,
-      /<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)/i,
-    );
+    const title = decodeEntities(
+      match(html, /<title[^>]*>([^<]+)<\/title>/i) ?? "",
+    ) || null;
+    const metaDescription = metaContent(html, "description");
     const canonical = match(
       html,
       /<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)/i,
@@ -282,10 +285,9 @@ async function fetchPage(url: string): Promise<PageData | null> {
       if (t) h1Texts.push(t);
     }
     const h2Count = (html.match(/<h2\b/gi) ?? []).length;
-    const imgs = Array.from(html.matchAll(/<img\b[^>]*>/gi));
-    const imagesWithAlt = imgs.filter((m) =>
-      /\salt=["'][^"']{2,}["']/i.test(m[0]),
-    ).length;
+    const imgs = imgTags(html);
+    // alt="" marks a decorative image, which is the right thing to do.
+    const imagesWithAlt = imgs.filter((t) => attr(t, "alt") !== null).length;
     const host = (() => {
       try {
         return new URL(finalUrl).hostname;
@@ -487,7 +489,7 @@ function checkContent(p: PageData): AuditCheck[] {
     message:
       p.imageCount === 0
         ? "No images on page."
-        : `${p.imagesWithAlt}/${p.imageCount} images have alt text (${Math.round(altCoverage * 100)}%).`,
+        : `${p.imagesWithAlt}/${p.imageCount} images have an alt attribute (${Math.round(altCoverage * 100)}%).`,
     evidence: `images: ${p.imageCount}, with alt: ${p.imagesWithAlt}`,
   });
   out.push({

@@ -55,6 +55,33 @@ describe("the check table matches the templates it claims to check", () => {
   });
 });
 
+describe("Next.js work a live site already does", () => {
+  const page = (n: number, title = `Page ${n}`) => ({
+    url: `https://example.com/${n}`,
+    status: 200,
+    html: `<title>${title}</title><meta name="description" content="About ${n}"><img src="/logo.svg?v=2"><img src="/_next/image?url=%2F${n}.webp&amp;w=640">`,
+  });
+  const done = (title: string, f: SiteFacts) => templateSatisfied(title, f)?.done === true;
+
+  it("sees per-page titles and descriptions", () => {
+    const title = "Use generateMetadata in App Router for dynamic SEO";
+    expect(done(title, facts({ pages: [page(1), page(2), page(3)] }))).toBe(true);
+    expect(done(title, facts({ pages: [page(1, "Same"), page(2, "Same"), page(3)] }))).toBe(false);
+  });
+
+  it("does not count an SVG logo against next/image", () => {
+    const title = "Replace <img> with next/image throughout";
+    expect(done(title, facts({ pages: [page(1), page(2), page(3)] }))).toBe(true);
+  });
+
+  it("sees a prebuilt page that refreshes on a timer", () => {
+    const title = "Enable ISR (Incremental Static Regeneration) on content pages";
+    const headers = { "x-nextjs-prerender": "1", "cache-control": "s-maxage=86400" };
+    expect(done(title, facts({ headers }))).toBe(true);
+    expect(done(title, facts())).toBe(false);
+  });
+});
+
 describe("unknown keeps the task", () => {
   it("keeps everything when the site could not be read", () => {
     const templates = [

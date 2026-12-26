@@ -153,7 +153,10 @@ async function checkOne(
     }
 
     // Thin content
-    if (wordCount < THIN_WORD_THRESHOLD) {
+    // A site map page is a list of links, usually inside the <nav> that
+    // extractMainText drops.
+    const isSiteMap = /\/(?:html-)?site-?map\/?$/i.test(new URL(url).pathname);
+    if (wordCount < THIN_WORD_THRESHOLD && !isSiteMap) {
       const h1Match = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
       const hasH1 = !!h1Match && stripTags(h1Match[1]).trim().length > 0;
       if (!hasH1) {

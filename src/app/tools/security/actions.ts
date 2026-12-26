@@ -80,11 +80,16 @@ function hostnameOf(rawUrl: string): string | null {
   }
 }
 
-async function fetchJson<T>(url: string, timeoutMs = 12_000): Promise<T | null> {
+async function fetchJson<T>(
+  url: string,
+  method: "GET" | "POST" = "GET",
+  timeoutMs = 12_000,
+): Promise<T | null> {
   const c = new AbortController();
   const t = setTimeout(() => c.abort(), timeoutMs);
   try {
     const res = await guardedFetch(url, {
+      method,
       signal: c.signal,
       headers: { accept: "application/json" },
     });
@@ -97,6 +102,7 @@ async function fetchJson<T>(url: string, timeoutMs = 12_000): Promise<T | null> 
   }
 }
 
+/** The MDN API starts a scan on POST. GET, which this used, is a 404. */
 async function checkObservatory(host: string): Promise<ObservatoryResult | null> {
   // Mozilla Observatory v2 API (free, no key)
   // https://observatory.mozilla.org/api/v2/scan?host=example.com
@@ -109,8 +115,9 @@ async function checkObservatory(host: string): Promise<ObservatoryResult | null>
   };
   const data = await fetchJson<ObsResp>(
     `https://observatory-api.mdn.mozilla.net/api/v2/scan?host=${encodeURIComponent(host)}`,
+    "POST",
   );
-  if (!data) return null;
+  if (!data?.grade) return null;
   return {
     grade: data.grade ?? null,
     score: data.score ?? null,

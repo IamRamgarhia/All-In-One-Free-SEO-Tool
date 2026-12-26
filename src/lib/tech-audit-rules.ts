@@ -32,6 +32,8 @@
  * findings tagged with the tech name so the UI can group them.
  */
 
+import { attr, imgTags } from "./html-text";
+
 export type Severity = "critical" | "high" | "medium" | "low";
 
 export type TechFinding = {
@@ -459,10 +461,12 @@ function reactStackChecks(
 
   // 4. <Image> usage check — if site uses Next.js, raw <img> is a missed optimization
   if (tech.isNextJs) {
-    const rawImgCount = (html.match(/<img\s[^>]+>/gi) ?? []).length;
-    const nextImageCount = (
-      html.match(/<img[^>]+srcset=["'][^"']*\/_next\/image/gi) ?? []
-    ).length;
+    // SVGs are left out: next/image serves them unchanged.
+    const photos = imgTags(html).filter(
+      (t) => !/\.svg(?:[?#]|$)/i.test(attr(t, "src") ?? ""),
+    );
+    const rawImgCount = photos.length;
+    const nextImageCount = photos.filter((t) => t.includes("/_next/image")).length;
     if (rawImgCount >= 5 && nextImageCount < rawImgCount / 2) {
       out.push({
         type: "next_raw_img_tags",

@@ -10,9 +10,10 @@ import { guardAction } from "@/lib/action-guard";
 
 const inputSchema = z.object({
   targetDomain: z.string().trim().min(3).max(255),
-  skipVerify: z
-    .union([z.literal("on"), z.literal("off"), z.undefined()])
-    .transform((v) => v === "on"),
+  // An unticked box is missing from FormData, and get() gives null for it.
+  // This accepted undefined only, so every search with it unticked, the
+  // default, ended in "Invalid input".
+  skipVerify: z.unknown().transform((v) => v === "on"),
 });
 
 export type DiscoveryState =

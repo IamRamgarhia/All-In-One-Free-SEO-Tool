@@ -14,6 +14,7 @@
  */
 
 import { crawlSite } from "./sitemap-generator";
+import { decodeEntities } from "./html-text";
 
 const USER_AGENT =
   "Mozilla/5.0 (compatible; SeoToolBot/1.0; +https://example.com/bot)";
@@ -288,7 +289,9 @@ async function fetchPageContent(
     const html = (await res.text()).slice(0, 800_000);
 
     const title =
-      (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").trim();
+      decodeEntities(
+        html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "",
+      ).trim();
     const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
     const body = bodyMatch ? bodyMatch[1] : html;
     const text = body
@@ -304,7 +307,7 @@ async function fetchPageContent(
     const outboundUrls: string[] = [];
     const linkRe = /<a\s[^>]*href\s*=\s*["']([^"']+)["']/gi;
     for (const m of html.matchAll(linkRe)) {
-      const href = m[1];
+      const href = decodeEntities(m[1]);
       if (
         !href ||
         href.startsWith("#") ||
