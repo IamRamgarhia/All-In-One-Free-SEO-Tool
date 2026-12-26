@@ -139,14 +139,15 @@ async function main() {
     bad("drafts with no PDF attached", String(withoutPdf.length));
   }
 
-  const sizes = succeeded
-    .map((r) => r.pdfBytes ?? 0)
-    .sort((a, b) => a - b);
-  if (sizes.length && sizes[0] > 5_000) {
-    ok("PDFs are a plausible size", `${(sizes[0] / 1024).toFixed(0)}-${(sizes[sizes.length - 1] / 1024).toFixed(0)} KB`);
-  } else if (sizes.length) {
-    bad("a PDF is suspiciously small", `${sizes[0]} bytes`);
-  }
+  // Structure, not size: a size floor failed the day the reports stopped
+  // carrying near-empty pages, on a report with nothing missing.
+  const broken = succeeded.filter((r) => {
+    const pdf = Buffer.from(r.pdfBase64 ?? "", "base64").toString("latin1");
+    const pages = pdf.match(/\/Type \/Page\b/g)?.length ?? 0;
+    return !pdf.startsWith("%PDF-") || !pdf.trimEnd().endsWith("%%EOF") || pages < 2;
+  });
+  if (broken.length === 0) ok("every PDF is whole", "header, end marker, cover and body");
+  else bad("a PDF is broken or missing its body", `${broken.length} of ${succeeded.length}`);
 
   const failures = rows.filter((r) => r.status === "failed");
   const silentFailures = failures.filter((r) => !r.error);

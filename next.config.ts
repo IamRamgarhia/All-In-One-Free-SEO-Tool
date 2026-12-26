@@ -62,6 +62,11 @@ const nextConfig: NextConfig = {
    * before anything private can leave the folder.
    */
   outputFileTracingRoot: path.join(__dirname),
+  // Playwright reads this by a path the tracer cannot see. Without it no
+  // browser starts in the Docker image: no rank checks, no rendering.
+  outputFileTracingIncludes: {
+    "/*": ["./node_modules/.pnpm/playwright-core@*/node_modules/playwright-core/browsers.json"],
+  },
   outputFileTracingExcludes: {
     /**
      * ROOT-ANCHORED ONLY. Never `**` + a directory name.

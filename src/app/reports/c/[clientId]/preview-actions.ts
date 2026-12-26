@@ -3,7 +3,8 @@
 import { eq, desc, and } from "drizzle-orm";
 import { db } from "@/db/client";
 import { audits, auditIssues, clients, tasks } from "@/db/schema";
-import { generateExecSummary, type ExecSummaryDataPoint } from "@/lib/ai-summary";
+import { generateExecSummary, staleAuditDate, type ExecSummaryDataPoint } from "@/lib/ai-summary";
+import { groupIssues } from "@/lib/report-generator";
 import {
   getGa4OrganicTraffic,
   getGscQuickWins,
@@ -58,7 +59,8 @@ export async function previewExecSummary(
     .where(and(eq(audits.clientId, clientId), eq(audits.status, "completed"), eq(audits.kind, "crawler")))
     .orderBy(desc(audits.completedAt));
   const latest = completedAudits[0] ?? null;
-  const previous = completedAudits[1] ?? null;
+  const staleDate = staleAuditDate(latest?.completedAt);
+  const previous = staleDate ? null : (completedAudits[1] ?? null);
 
   const allIssues = latest
     ? await db
@@ -79,8 +81,7 @@ export async function previewExecSummary(
   );
   const openTasks = allTasks.filter((t) => isOpenTask(t.status));
 
-  const topIssues = allIssues
-    .slice()
+  const topIssues = groupIssues(allIssues)
     .sort((a, b) => severityRank(b.severity) - severityRank(a.severity))
     .slice(0, 5)
     .map((i) => ({ type: i.type, severity: i.severity, message: i.message }));
@@ -122,6 +123,7 @@ export async function previewExecSummary(
     clientUrl: client.url,
     score: latest?.score ?? null,
     prevScore: previous?.score ?? null,
+    staleAuditDate: staleDate,
     totalTasks: doneTasks.length + openTasks.length,
     doneTasks: doneTasks.length,
     openTasks: openTasks.length,

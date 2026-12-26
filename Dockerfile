@@ -17,19 +17,10 @@
 FROM mcr.microsoft.com/playwright:v1.65.2-noble AS deps
 WORKDIR /app
 
-# pnpm via corepack.
-#
-# NOT `pnpm@latest`. That floated the Docker build onto whatever pnpm
-# shipped most recently — which is how a build that worked locally on
-# pnpm 10 failed in Docker on pnpm 11, with a lockfile written by
-# neither. `corepack enable` alone honours the `packageManager` field in
-# package.json, so the image uses exactly the pnpm the lockfile was
-# resolved with.
-# COREPACK_ENABLE_DOWNLOAD_PROMPT=0 — corepack otherwise asks for
-# confirmation before fetching a pnpm version it hasn't cached, which
-# hangs a non-interactive Docker build until it times out.
-ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-RUN corepack enable
+# The pnpm in package.json's "packageManager" field, the one the lockfile was
+# written by. Installed with npm because the Playwright image no longer ships
+# corepack. docker-quickstart.test.ts keeps the two versions equal.
+RUN npm install -g pnpm@10.34.5
 
 # pnpm-workspace.yaml MUST be here. pnpm 11 stopped reading
 # `pnpm.onlyBuiltDependencies` from package.json and reads it from this
@@ -89,11 +80,9 @@ ENV RUNNING_IN_DOCKER=1
 # expose 3000 to the host as they choose in docker-compose.yml.
 ENV HOSTNAME=0.0.0.0
 
-# Same pinning as the deps stage — see the note there. The runtime image
-# barely uses pnpm (the CMD calls node directly), but leaving `@latest`
-# here would still download an arbitrary pnpm into every image build.
-ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-RUN corepack enable
+# For `docker compose exec seo pnpm ...`, as the docs suggest. The server
+# itself is started with node.
+RUN npm install -g pnpm@10.34.5
 
 # Create /data and hand it to pwuser BEFORE dropping privileges.
 #

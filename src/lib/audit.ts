@@ -390,6 +390,9 @@ export function checkPage(page: FetchedPage): {
       url,
       message: `Server returned HTTP ${page.status} on ${url}.`,
     });
+    // The body is the server's error page. Checking it reported a missing
+    // description and "only 5 words" about a firewall's block notice.
+    return { findings, meta: { title: null, description: null } };
   }
 
   if (!page.finalUrl.startsWith("https://")) {
@@ -1731,6 +1734,32 @@ export async function runAudit(
     };
   }
 
+  // Every page was an error, so there is nothing to grade. A real site whose
+  // firewall blocked the crawler once was scored 40/100 on its block page.
+  const working = pages.filter((p) => p.status < 400);
+  if (working.length === 0) {
+    const { status, finalUrl } = pages[0];
+    return {
+      url,
+      finalUrl,
+      status,
+      fetchedAt,
+      pagesCrawled: 0,
+      findings: [
+        {
+          type: "fetch_failed",
+          severity: "critical",
+          url,
+          message:
+            status === 401 || status === 403 || status === 429
+              ? `The site refused our crawler (HTTP ${status}), so it could not be checked. It may still work in a browser: a firewall or security plugin often blocks crawlers. Try again later, or allow "SeoToolBot".`
+              : `The site answered with an error (HTTP ${status}), so it could not be checked.`,
+        },
+      ],
+      score: 0,
+    };
+  }
+
   // Per-page checks
   const findings: AuditFinding[] = [];
   const metaIndex = new Map<
@@ -1764,6 +1793,7 @@ export async function runAudit(
   for (const page of checkable) {
     const r = checkPage(page);
     findings.push(...r.findings);
+    if (page.status >= 400) continue;
     metaIndex.set(page.finalUrl, r.meta);
     // Per-tech checks
     const techFindings = runTechSpecificChecks({
@@ -1812,7 +1842,7 @@ export async function runAudit(
   // Site-wide checks
   const siteFindings = await checkSiteWide(
     url,
-    pages,
+    working,
     metaIndex,
     options.allowPrivateHosts === true,
   );

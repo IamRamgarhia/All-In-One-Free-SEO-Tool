@@ -86,4 +86,15 @@ describe("the documented Docker install matches what the container requires", ()
     const compose = read("docker-compose.yml");
     expect(compose).toContain("${SEO_BIND_ADDR:-127.0.0.1}");
   });
+
+  it("installs the pnpm package.json names, without corepack", () => {
+    // The Playwright image dropped corepack and the build failed on its
+    // first command.
+    const { packageManager } = JSON.parse(read("package.json"));
+    const dockerfile = read("Dockerfile");
+    const installs = dockerfile.match(/^RUN npm install -g (\S+)$/gm) ?? [];
+    expect(installs).toHaveLength(2);
+    for (const line of installs) expect(line).toContain(packageManager.split("+")[0]);
+    expect(dockerfile).not.toMatch(/^RUN corepack/m);
+  });
 });

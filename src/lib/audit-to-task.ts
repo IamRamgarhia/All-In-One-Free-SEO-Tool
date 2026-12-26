@@ -191,7 +191,7 @@ export function findingsToTasks(findings: AuditFinding[]): GeneratedTask[] {
       const note = list.length > 1 ? ` (affects ${list.length} pages)` : "";
       return {
         type,
-        title: (worst.message.split(".")[0] ?? type) + note,
+        title: (worst.message.split(/\.(?:\s|$)/)[0] || type) + note,
         description,
         whyItMatters: worst.message,
         priority: severityToPriority[worst.severity],

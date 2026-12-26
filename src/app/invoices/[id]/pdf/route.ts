@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import PDFDocument from "pdfkit";
-import { drawInBottomMargin, makeTextPrintable } from "@/lib/pdf-text";
+import { drawInBottomMargin, makeTextPrintable, pdfText } from "@/lib/pdf-text";
 import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { clients, invoices } from "@/db/schema";
@@ -105,7 +105,7 @@ export async function GET(
   const COL_BILL_X = LEFT;
   const COL_META_X = 380;
   const TABLE_QTY_X = 340;
-  const TABLE_RATE_X = 400;
+  const TABLE_RATE_X = 375;
   const TABLE_AMT_X = 470;
 
   // Header band: logo (left) + brand name (right). Fixed height 60px.
@@ -212,12 +212,12 @@ export async function GET(
   doc.fontSize(8).fillColor(mute).font("Helvetica-Bold");
   doc.text("DESCRIPTION", LEFT, tableTop, { characterSpacing: 1 });
   doc.text("QTY", TABLE_QTY_X, tableTop, {
-    width: 50,
+    width: 30,
     align: "right",
     characterSpacing: 1,
   });
   doc.text("RATE", TABLE_RATE_X, tableTop, {
-    width: 60,
+    width: 85,
     align: "right",
     characterSpacing: 1,
   });
@@ -234,26 +234,42 @@ export async function GET(
     .lineTo(RIGHT, tableTop + 12)
     .stroke();
 
-  // Line item row height: 16px (was 22). Comfortable but compact.
+  // A row is as tall as its tallest cell. A fixed height printed the second
+  // line of a long description over the next item.
+  const pageBottom = doc.page.height - 70;
+  const roomFor = (y: number, height: number) => {
+    if (y + height <= pageBottom) return y;
+    doc.addPage();
+    return doc.page.margins.top;
+  };
   doc.font("Helvetica").fillColor(ink).fontSize(10);
   let y = tableTop + 18;
   for (const item of invoice.items) {
+    const rate = formatMoney(item.rate, invoice.currency);
+    const amount = formatMoney(lineAmount(item), invoice.currency);
+    const height = Math.max(
+      doc.heightOfString(pdfText(item.description), { width: 290 }),
+      doc.heightOfString(pdfText(rate), { width: 85 }),
+      doc.heightOfString(pdfText(amount), { width: 85 }),
+    );
+    y = roomFor(y, height);
     doc.text(item.description, LEFT, y, { width: 290 });
     doc.text(String(item.quantity), TABLE_QTY_X, y, {
-      width: 50,
+      width: 30,
       align: "right",
     });
-    doc.text(formatMoney(item.rate, invoice.currency), TABLE_RATE_X, y, {
-      width: 60,
-      align: "right",
-    });
-    doc.text(formatMoney(lineAmount(item), invoice.currency), TABLE_AMT_X, y, {
+    doc.text(rate, TABLE_RATE_X, y, {
       width: 85,
       align: "right",
     });
-    y += 16;
+    doc.text(amount, TABLE_AMT_X, y, {
+      width: 85,
+      align: "right",
+    });
+    y += height + 5;
   }
 
+  y = roomFor(y, 70);
   doc
     .strokeColor(rule)
     .lineWidth(0.5)
@@ -286,18 +302,22 @@ export async function GET(
   }
 
   y += 20;
-  doc
-    .font("Helvetica-Bold")
-    .fontSize(12)
-    .fillColor(accent)
-    .text("Total", TABLE_QTY_X, y, { width: 120, align: "right" });
-  doc.text(formatMoney(total, invoice.currency), TABLE_AMT_X, y, {
-    width: 85,
+  const totalText = formatMoney(total, invoice.currency);
+  doc.font("Helvetica-Bold").fontSize(12).fillColor(accent);
+  // Lined up with the labels above, moving left only for a wide amount.
+  const labelRight = Math.min(
+    TABLE_QTY_X + 120,
+    RIGHT - doc.widthOfString(pdfText(totalText)) - 12,
+  );
+  doc.text("Total", LEFT, y, { width: labelRight - LEFT, align: "right" });
+  doc.text(totalText, TABLE_QTY_X, y, {
+    width: RIGHT - TABLE_QTY_X,
     align: "right",
   });
 
   // Notes — compact gap, not the 60px of before
   if (invoice.notes) {
+    y = roomFor(y + 40, 60) - 40;
     doc.font("Helvetica-Bold").fontSize(9).fillColor(mute);
     doc.text("NOTES", LEFT, y + 40, { characterSpacing: 1.5 });
     doc.font("Helvetica").fillColor(ink).fontSize(10).text(

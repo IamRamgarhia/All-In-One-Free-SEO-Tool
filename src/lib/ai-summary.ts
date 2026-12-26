@@ -54,6 +54,8 @@ export type ExecSummaryInput = {
   clientUrl: string;
   score: number | null;
   prevScore: number | null;
+  /** Set when the latest audit is older than the period being reported. */
+  staleAuditDate?: string | null;
   totalTasks: number;
   doneTasks: number;
   openTasks: number;
@@ -66,6 +68,15 @@ export type ExecSummaryInput = {
   topQueries?: { query: string; clicks: number; position: number }[];
   quickWinsCount?: number;
 };
+
+/**
+ * The date of the latest audit when it is older than the 30-day period being
+ * reported, else null. Nothing was measured, so nothing "held steady".
+ */
+export function staleAuditDate(completedAt: Date | null | undefined, now = new Date()): string | null {
+  if (!completedAt || now.getTime() - completedAt.getTime() < 30 * 24 * 60 * 60 * 1000) return null;
+  return completedAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+}
 
 const SYSTEM_PROMPT = `You write SEO executive summaries for monthly reports.
 
@@ -120,7 +131,12 @@ function collectDataPoints(input: ExecSummaryInput): ExecSummaryDataPoint[] {
   const out: ExecSummaryDataPoint[] = [];
 
   if (input.score !== null) {
-    if (input.prevScore !== null) {
+    if (input.staleAuditDate) {
+      out.push({
+        label: "Health score",
+        value: `${input.score} / 100 (last audit ${input.staleAuditDate}, none this period)`,
+      });
+    } else if (input.prevScore !== null) {
       const delta = input.score - input.prevScore;
       const sign = delta > 0 ? "+" : "";
       out.push({
@@ -201,7 +217,11 @@ function buildUserPrompt(input: ExecSummaryInput): string {
   if (input.techStack?.length)
     lines.push(`Tech stack: ${input.techStack.join(", ")}`);
 
-  if (input.score !== null && input.prevScore !== null) {
+  if (input.score !== null && input.staleAuditDate) {
+    lines.push(
+      `Health score: ${input.score}/100, measured on ${input.staleAuditDate}. No audit ran this period, so do not say the score held, rose or fell.`,
+    );
+  } else if (input.score !== null && input.prevScore !== null) {
     const delta = input.score - input.prevScore;
     lines.push(
       `Health score: ${input.score}/100 (${delta > 0 ? "+" : ""}${delta} vs last audit, was ${input.prevScore})`,
@@ -260,7 +280,11 @@ function buildUserPrompt(input: ExecSummaryInput): string {
 function templateSummary(input: ExecSummaryInput): string {
   const parts: string[] = [];
 
-  if (input.score !== null && input.prevScore !== null) {
+  if (input.score !== null && input.staleAuditDate) {
+    parts.push(
+      `No audit ran for ${input.clientName} this period. The last one, on ${input.staleAuditDate}, scored ${input.score}/100.`,
+    );
+  } else if (input.score !== null && input.prevScore !== null) {
     const delta = input.score - input.prevScore;
     if (Math.abs(delta) < 2) {
       parts.push(
@@ -295,7 +319,7 @@ function templateSummary(input: ExecSummaryInput): string {
 
   const top = input.topIssues[0];
   if (top) {
-    parts.push(`Next focus: ${top.message.toLowerCase()}`);
+    parts.push(`Next focus: ${top.message}`);
   }
 
   return parts.join(" ");

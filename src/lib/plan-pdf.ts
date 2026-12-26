@@ -42,7 +42,7 @@
  */
 
 import PDFDocument from "pdfkit";
-import { makeTextPrintable } from "@/lib/pdf-text";
+import { drawInBottomMargin, makeTextPrintable } from "@/lib/pdf-text";
 import { accentColor, isWhiteLabelled, loadBrand, type Brand } from "./brand";
 import { groupPlanByWeek, type PlanItem, type PlanTaskRow } from "./plan-view";
 
@@ -379,20 +379,22 @@ function drawFooters(
       .strokeColor(HAIRLINE)
       .stroke();
 
-    doc
-      .font(REGULAR)
-      .fillColor(FAINT)
-      .fontSize(8)
-      .text(left, MARGIN, y, { width, lineBreak: false });
-    doc
-      .font(REGULAR)
-      .fillColor(accent)
-      .fontSize(8)
-      .text(`${i - range.start + 1} / ${range.count}`, MARGIN, y, {
-        width,
-        align: "right",
-        lineBreak: false,
-      });
+    drawInBottomMargin(doc, () => {
+      doc
+        .font(REGULAR)
+        .fillColor(FAINT)
+        .fontSize(8)
+        .text(left, MARGIN, y, { width, lineBreak: false });
+      doc
+        .font(REGULAR)
+        .fillColor(accent)
+        .fontSize(8)
+        .text(`${i - range.start + 1} / ${range.count}`, MARGIN, y, {
+          width,
+          align: "right",
+          lineBreak: false,
+        });
+    });
   }
   doc.flushPages();
 }

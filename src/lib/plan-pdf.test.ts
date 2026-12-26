@@ -76,6 +76,13 @@ async function build() {
 }
 
 describe("what the reader will actually see", () => {
+  it("puts the footer on the page, not on two more pages after it", async () => {
+    // Every real page used to add two: one holding the date, one holding
+    // the page number. A 3-page plan was a 9-page file.
+    const { raw } = await build();
+    expect(raw.match(/\/Type \/Page\b/g)).toHaveLength(1);
+  });
+
   it("uses a bold face as well as a regular one", async () => {
     // Without this the title, every week heading and all thirty task
     // names are the same weight as the body text, and the document reads

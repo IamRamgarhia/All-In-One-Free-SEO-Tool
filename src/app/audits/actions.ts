@@ -113,7 +113,11 @@ export async function runAuditForClient(clientId: number) {
           .catch(() => {});
       },
     });
-  } catch {
+    // Nothing was checked, so there is no score to record.
+    if (result.pagesCrawled === 0) throw new Error(result.findings[0]?.message);
+  } catch (err) {
+    const reason =
+      (err instanceof Error && err.message) || `Couldn't reach ${client.url}.`;
     await db
       .update(audits)
       .set({
@@ -126,14 +130,14 @@ export async function runAuditForClient(clientId: number) {
     // Fire-and-forget — don't block the UI on a webhook failure
     notify({
       title: `Audit failed for ${client.name}`,
-      body: `Couldn't reach ${client.url}. Try running the audit again, or check the site is online.`,
+      body: reason,
       level: "error",
       fields: [{ label: "Client", value: client.name }],
     }).catch(() => {});
 
     await logActivity({
       kind: "audit.failed",
-      message: `Audit failed for ${client.name} — site unreachable.`,
+      message: `Audit failed for ${client.name}: ${reason}`,
       level: "error",
       clientId,
       entityType: "audit",

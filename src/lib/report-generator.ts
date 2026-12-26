@@ -17,7 +17,7 @@ import {
   seoResources,
   tasks,
 } from "@/db/schema";
-import { generateExecSummary } from "./ai-summary";
+import { generateExecSummary, staleAuditDate } from "./ai-summary";
 import { comparePeriodHalves } from "./period-compare";
 import { openToolFindings } from "./tool-findings";
 import { planProgress } from "./plan-tasks";
@@ -116,57 +116,22 @@ function scoreColor(score: number | null): Color {
   return palette.bad;
 }
 
-function severityRank(s: string): number {
-  return { critical: 4, high: 3, medium: 2, low: 1 }[s] ?? 0;
+/** One entry per kind of issue, with every page it is on. */
+export function groupIssues<T extends { type: string; severity: string; url: string }>(
+  issues: readonly T[],
+): (T & { urls: string[] })[] {
+  const groups = new Map<string, T & { urls: string[] }>();
+  for (const issue of issues) {
+    const key = `${issue.severity} ${issue.type}`;
+    const group = groups.get(key);
+    if (!group) groups.set(key, { ...issue, urls: [issue.url] });
+    else if (!group.urls.includes(issue.url)) group.urls.push(issue.url);
+  }
+  return [...groups.values()];
 }
 
-function aiExecutiveSummary(opts: {
-  clientName: string;
-  score: number | null;
-  prevScore: number | null;
-  totalTasks: number;
-  doneTasks: number;
-  topIssue: string | null;
-}): string {
-  const { clientName, score, prevScore, totalTasks, doneTasks, topIssue } = opts;
-
-  // Formula from CLAUDE.md: [Direction] + [Win] + [Priority]
-  const parts: string[] = [];
-
-  if (score !== null && prevScore !== null) {
-    const delta = score - prevScore;
-    if (Math.abs(delta) < 2) {
-      parts.push(`${clientName}'s health score held steady at ${score}/100 this period.`);
-    } else if (delta > 0) {
-      parts.push(
-        `${clientName}'s health score improved by ${delta} points this period to ${score}/100.`,
-      );
-    } else {
-      parts.push(
-        `${clientName}'s health score dropped ${Math.abs(delta)} points this period to ${score}/100.`,
-      );
-    }
-  } else if (score !== null) {
-    parts.push(
-      `${clientName} now has a baseline health score of ${score}/100 — first measurement.`,
-    );
-  } else {
-    parts.push(`${clientName} has no completed audit yet.`);
-  }
-
-  if (doneTasks > 0) {
-    parts.push(`We closed ${doneTasks} of ${totalTasks} open SEO tasks.`);
-  } else if (totalTasks > 0) {
-    parts.push(
-      `${totalTasks} SEO tasks are queued — no completions logged yet.`,
-    );
-  }
-
-  if (topIssue) {
-    parts.push(`Next focus: ${topIssue.toLowerCase()}.`);
-  }
-
-  return parts.join(" ");
+function severityRank(s: string): number {
+  return { critical: 4, high: 3, medium: 2, low: 1 }[s] ?? 0;
 }
 
 export type ReportTemplate =
@@ -294,7 +259,8 @@ export async function generateReportPdf(
     .orderBy(desc(audits.completedAt));
 
   const latest = completedAudits[0] ?? null;
-  const previous = completedAudits[1] ?? null;
+  const staleDate = staleAuditDate(latest?.completedAt);
+  const previous = staleDate ? null : (completedAudits[1] ?? null);
 
   const allIssues = latest
     ? await db
@@ -555,13 +521,7 @@ export async function generateReportPdf(
     .orderBy(desc(aiSuggestions.updatedAt))
     .limit(40);
 
-  const topIssue =
-    allIssues.find((i) => i.severity === "critical")?.message ??
-    allIssues.find((i) => i.severity === "high")?.message ??
-    null;
-
-  const topIssues = allIssues
-    .slice()
+  const topIssues = groupIssues(allIssues)
     .sort((a, b) => severityRank(b.severity) - severityRank(a.severity))
     .slice(0, 5)
     .map((i) => ({
@@ -617,6 +577,7 @@ export async function generateReportPdf(
     clientUrl: client.url,
     score: latest?.score ?? null,
     prevScore: previous?.score ?? null,
+    staleAuditDate: staleDate,
     totalTasks: doneTasks.length + openTasks.length,
     doneTasks: doneTasks.length,
     openTasks: openTasks.length,
@@ -632,8 +593,6 @@ export async function generateReportPdf(
     })),
     quickWinsCount: gscQuickWins.length,
   });
-  void topIssue;
-  void aiExecutiveSummary;
 
   const buffers: Buffer[] = [];
   const doc = new PDFDocument({
@@ -818,13 +777,6 @@ export async function generateReportPdf(
     doc.font("Helvetica").fontSize(9).fillColor(palette.mute);
     for (const dp of exec.dataPoints) {
       doc.text(`• ${dp.label}: ${dp.value}`, { lineGap: 1 });
-    }
-    if (exec.source === "template") {
-      doc.moveDown(0.3);
-      doc.text(
-        "(Summary generated from template — no AI provider configured.)",
-        { lineGap: 1 },
-      );
     }
   }
 
@@ -1031,34 +983,41 @@ export async function generateReportPdf(
         .text(`${sev.toUpperCase()} · ${list.length}`);
       doc.moveDown(0.3);
       doc.fillColor(palette.ink).font("Helvetica").fontSize(10);
-      for (const issue of list.slice(0, perSevCap)) {
+      const groups = groupIssues(list);
+      for (const issue of groups.slice(0, perSevCap)) {
         ensureSpace(doc, 40);
         doc
           .font("Helvetica-Bold")
           .fillColor(palette.ink)
-          .text(issue.type.replace(/_/g, " "), { continued: false });
+          .text(
+            issue.type.replace(/_/g, " ") +
+              (issue.urls.length > 1 ? ` (${issue.urls.length} pages)` : ""),
+            { continued: false },
+          );
         doc
           .font("Helvetica")
           .fillColor(palette.mute)
           .fontSize(9)
           .text(issue.message, { lineGap: 2 });
-        // Technical template: include the URL too
-        if (isTechnical(template)) {
+        // Which pages, or the reader cannot act on it.
+        if (!isExecutive(template)) {
+          const shown = issue.urls.slice(0, isTechnical(template) ? 25 : 3);
+          const more = issue.urls.length - shown.length;
           doc
             .font("Helvetica-Oblique")
             .fillColor(palette.mute)
             .fontSize(8)
-            .text(issue.url);
+            .text(shown.join("\n") + (more > 0 ? `\nand ${more} more` : ""));
         }
         doc.moveDown(0.5);
         doc.fontSize(10);
       }
-      if (list.length > perSevCap) {
+      if (groups.length > perSevCap) {
         doc
           .font("Helvetica-Oblique")
           .fillColor(palette.mute)
           .fontSize(9)
-          .text(`+ ${list.length - perSevCap} more`);
+          .text(`+ ${groups.length - perSevCap} more`);
       }
       doc.moveDown(0.5);
     }
