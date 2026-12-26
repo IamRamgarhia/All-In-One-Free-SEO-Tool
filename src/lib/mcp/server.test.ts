@@ -29,6 +29,8 @@ const WRITERS = new Set([
   "reply_to_review",
   "log_client_research",
   "update_task",
+  "wait_for_ai_requests",
+  "answer_ai_request",
 ]);
 
 describe("tool annotations", () => {

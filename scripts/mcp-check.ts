@@ -490,6 +490,9 @@ async function main() {
     // Ticks a task off in this install's own task list. The work itself
     // happens in the client's project folder, outside this server.
     "update_task",
+    // Move text between this app's own pages and the chat app.
+    "wait_for_ai_requests",
+    "answer_ai_request",
   ]);
 
   // Publishes to a public surface that is NOT the customer's website,

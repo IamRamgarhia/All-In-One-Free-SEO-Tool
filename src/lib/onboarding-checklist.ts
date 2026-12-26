@@ -54,20 +54,17 @@ export async function getOnboardingChecklist(): Promise<{
   const steps: ChecklistItem[] = [
     {
       id: "ai-provider",
-      title: "Add an AI key",
-      // Explains why a connected chat app does not tick this.
-      //
-      // It briefly counted a connected subscription and that was wrong:
-      // MCP does not let this app call a model, so the AI pages here
-      // still fail. Ticking it would have meant the checklist said
-      // "done" about features that do not run. Saying plainly that the
-      // subscription is connected but powers a different thing is the
-      // honest version, and stops the step reading as a bug.
+      title: "Connect an AI",
+      // A connected chat app ticks this: it writes for the pages in here.
+      // It has to be started each time, so the text says how.
       description: aiAvailability.hasSubscription
-        ? `Your chat app (${aiAvailability.client}) is connected and can read your SEO data — but that works inside Claude, not in here. This app's own AI pages (assistant, summaries, content writer) call a model directly, so they need a key or Ollama.`
-        : "Paste a free-tier key (Gemini / Groq / DeepSeek) or run Ollama locally. Unlocks the AI assistant, executive summaries, content writer and code generator.",
-      done: aiAvailability.available,
-      cta: aiAvailability.available ? "Manage AI" : "Add a key",
+        ? `Your chat app (${aiAvailability.client}) is connected. Say "Be the AI behind my SEO tool" in it whenever you want the AI pages in here to work.`
+        : "Connect your own Claude app, paste a free-tier key (Gemini / Groq), or run Ollama locally. Unlocks the AI assistant, executive summaries, content writer and code generator.",
+      done: aiAvailability.available || aiAvailability.hasSubscription,
+      cta:
+        aiAvailability.available || aiAvailability.hasSubscription
+          ? "Manage AI"
+          : "Connect AI",
       href: "/settings#ai",
     },
     {

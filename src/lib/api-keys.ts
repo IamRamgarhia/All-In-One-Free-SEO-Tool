@@ -89,9 +89,13 @@ export async function hasExplicitOllamaUrl(): Promise<boolean> {
   return (process.env.OLLAMA_URL ?? "").trim().length > 0;
 }
 
-export type ActiveProvider = Provider | "ollama";
+/** `mcp` is the chat app connected over MCP, answering through lib/mcp-ai. */
+export type ActiveProvider = Provider | "ollama" | "mcp";
 
 /**
+ * The connected chat app is the main provider: a session that is waiting
+ * for work is used ahead of any key nobody explicitly picked.
+ *
  * Returns the user's chosen "active" AI provider — used by every single-LLM
  * feature (exec summary, chatbot, OCR extraction). If they haven't picked one
  * explicitly, picks the first configured provider in catalog priority order.
@@ -100,14 +104,41 @@ export type ActiveProvider = Provider | "ollama";
  */
 export async function getActiveProvider(): Promise<ActiveProvider | null> {
   const explicit = await getSetting<string>("ai.active_provider");
+  if (explicit === "mcp") return "mcp";
   if (explicit) {
     // Validate it's still a configured provider
     const { byId } = await configuredProviders();
     if (byId[explicit]) return explicit as ActiveProvider;
   }
   // Fall back to first configured in priority order
+  const { workerListening } = await import("./mcp-ai/queue");
+  if (await workerListening().catch(() => false)) return "mcp";
   const { ids } = await configuredProviders();
-  return (ids[0] as ActiveProvider | undefined) ?? null;
+  if (ids[0]) return ids[0];
+  // No key, but a chat app has connected before: say "start it" rather
+  // than "you have no AI".
+  return (await getSetting<string>("mcp.last_seen_at")) ? "mcp" : null;
+}
+
+/**
+ * The provider a call made right now should go to.
+ *
+ * Differs from the active one in a single case: the chat app is the
+ * choice, nobody is at it, and a key is saved. The key is the backup, so
+ * overnight work still runs.
+ */
+export async function getCallableProvider(): Promise<ActiveProvider | null> {
+  const active = await getActiveProvider();
+  if (active !== "mcp") return active;
+  const { workerListening } = await import("./mcp-ai/queue");
+  if (await workerListening().catch(() => false)) return "mcp";
+  return (await backupProvider()) ?? "mcp";
+}
+
+/** The first saved key (or Ollama), used when the chat app is not there. */
+export async function backupProvider(): Promise<ActiveProvider | null> {
+  const { ids } = await configuredProviders();
+  return ids[0] ?? null;
 }
 
 /**

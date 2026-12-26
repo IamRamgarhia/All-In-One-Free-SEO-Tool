@@ -137,11 +137,9 @@ export function ToolsGrid({ mode = "none" }: { mode?: ConnectionMode }) {
   //
   // This comment used to say "connect a subscription OR a key and nothing
   // hides". That was true of an earlier worksIn(), which returned true
-  // for mode "mcp". It was wrong: MCP runs the other way round — your
-  // chat app calls into this one — so a subscription gives these pages
-  // nothing to call. worksIn() was fixed and this comment was not, so it
-  // sat here describing the bug as if it were the behaviour. A key (or
-  // Ollama) is the only thing that unhides them.
+  // for mode "mcp", which is wrong: a chat app that is connected but not
+  // waiting for work gives these pages nothing to call. A key, Ollama, or
+  // a chat app that is waiting (mode "both") unhides them.
   //
   // The count below keeps it honest instead of letting the grid quietly
   // look smaller than the product is.

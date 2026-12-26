@@ -6,7 +6,8 @@ import {
   setSetting,
   type SettingKey,
 } from "@/lib/settings-store";
-import { type Provider } from "@/lib/api-providers";
+import { PROVIDER_CATALOG, type Provider } from "@/lib/api-providers";
+import type { ActiveProvider } from "@/lib/api-keys";
 import { encrypt } from "@/lib/crypto";
 import { guardAction } from "@/lib/action-guard";
 
@@ -55,18 +56,12 @@ export async function saveOllamaUrl(formData: FormData): Promise<void> {
 }
 
 export async function setActiveProvider(
-  provider: Provider | "ollama",
+  provider: ActiveProvider,
 ): Promise<void> {
   await guardAction("settings");
-  const allowed: (Provider | "ollama")[] = [
-    "openai",
-    "anthropic",
-    "gemini",
-    "perplexity",
-    "openrouter",
-    "groq",
-    "ollama",
-  ];
+  // From the catalog. A hand-written list here had missed five providers,
+  // and picking one of them did nothing.
+  const allowed: ActiveProvider[] = ["mcp", ...PROVIDER_CATALOG.map((p) => p.id)];
   if (!allowed.includes(provider)) return;
   await setSetting("ai.active_provider", provider);
   revalidatePath("/settings");

@@ -1,5 +1,6 @@
 "use server";
 
+import { lastAiFailure } from "@/lib/ai-call";
 import { callAIVision, type VisionMessage } from "@/lib/ai-vision";
 import {
   findSkill,
@@ -243,6 +244,7 @@ export async function seoChat(
     return {
       ok: false,
       error:
+        lastAiFailure()?.message ??
         "AI provider didn't respond. Open Settings → AI provider → click Test next to your provider to see the exact error.",
     };
   }

@@ -317,22 +317,20 @@ export function badgeFor(
       : {
           label: "Partly needs a key",
           detail:
-            "The main check here runs without a model. One feature on this page needs an API key or Ollama, and that feature alone is unavailable — a connected chat subscription does not supply it, because MCP runs the other way round.",
+            "The main check here runs without a model. One feature on this page needs AI, and that feature alone is unavailable until you add a key or your connected chat app is waiting for work.",
           tone: "partial",
         };
   }
 
   // "mcp" deliberately falls through to the same answer as "none".
   //
-  // It said "Uses your chat", which implied this page would work with a
-  // subscription connected. It does not: the page calls a model directly
-  // and a subscription gives it nothing to call. Describing a page that
-  // will fail as one that works is worse than saying nothing.
+  // "mcp" means connected but not waiting for work, and this app cannot
+  // wake a chat app up. Once one is waiting, the mode is "both".
   if (mode === "none" || mode === "mcp") {
     return {
       label: "Needs a key",
       detail:
-        "This page calls a model directly, so it needs an API key or Ollama. A connected chat subscription does not drive it — that works the other way round, inside your chat app.",
+        "This page needs AI to write text: an API key, Ollama, or your connected chat app waiting for work.",
       tone: "key",
     };
   }

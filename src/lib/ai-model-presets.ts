@@ -254,6 +254,15 @@ export const MODEL_PRESETS: Record<ActiveProvider, ModelPreset[]> = {
       outputPer1M: null,
     },
   ],
+  mcp: [
+    {
+      id: "connected-chat-app",
+      label: "Whatever your chat app uses",
+      hint: "Your own Claude or ChatGPT plan · no key",
+      inputPer1M: null,
+      outputPer1M: null,
+    },
+  ],
   mistral: [
     {
       id: "mistral-small-latest",
@@ -384,6 +393,7 @@ export const PROVIDER_LABEL: Record<ActiveProvider, string> = {
   openrouter: "OpenRouter",
   perplexity: "Perplexity",
   ollama: "Ollama (local)",
+  mcp: "Your connected chat app",
   mistral: "Mistral AI",
   deepseek: "DeepSeek",
   cerebras: "Cerebras",

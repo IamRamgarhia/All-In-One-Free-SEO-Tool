@@ -7,7 +7,7 @@ import { db } from "@/db/client";
 import { clients, aiSuggestions } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
 import { ClientToolHeader } from "@/components/shell/client-tool-grid";
-import { configuredProviders, getActiveProvider } from "@/lib/api-keys";
+import { getAiAvailability } from "@/lib/ai-availability";
 import { clientScope } from "@/lib/client-scope";
 import {
   SuggestionsList,
@@ -66,9 +66,7 @@ export default async function PerClientAgentPage({
       return b.createdAt.getTime() - a.createdAt.getTime();
     });
 
-  const active = await getActiveProvider();
-  const { byId } = await configuredProviders();
-  const aiReady = Boolean(active && byId[active]);
+  const aiReady = (await getAiAvailability()).available;
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">

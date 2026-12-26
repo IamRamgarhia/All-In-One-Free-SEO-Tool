@@ -25,19 +25,18 @@ import { capabilityOf } from "@/lib/tool-capabilities";
  * /blog, /reports and the assistant too, not only /tools/*.
  */
 export function NeedsKeyBanner({
-  hasKey,
+  aiReady,
   hasSubscription,
   client,
 }: {
-  hasKey: boolean;
+  aiReady: boolean;
   hasSubscription: boolean;
   client: string | null;
 }) {
   const pathname = usePathname();
 
-  // A key is the only thing that makes these pages run, so once one
-  // exists there is nothing to say.
-  if (hasKey) return null;
+  // A key, Ollama, or a chat app that is waiting for work.
+  if (aiReady) return null;
 
   const cap = capabilityOf(pathname);
   if (!cap?.needsAI) return null;
@@ -60,11 +59,11 @@ export function NeedsKeyBanner({
         <KeyRound className="mt-0.5 size-4 shrink-0 text-amber-500 dark:text-amber-300" />
         <div className="min-w-0 flex-1 space-y-1.5">
           <p className="text-sm font-medium text-amber-900 dark:text-amber-100">
-            This one needs an AI key
+            {hasSubscription ? "Start your chat app to use this one" : "This one needs AI"}
           </p>
           <p className="text-xs leading-relaxed text-amber-900/80 dark:text-amber-100/80">
-            It writes text, so it calls a model directly. Gemini and Groq
-            have free tiers — about two minutes to set up.
+            It writes text. Your own Claude app can do the writing, or you can
+            add a key: Gemini and Groq have free tiers.
           </p>
 
           {/* Said here because it is the exact moment the question comes
@@ -74,9 +73,10 @@ export function NeedsKeyBanner({
             <p className="flex flex-wrap items-center gap-1.5 text-xs leading-relaxed text-amber-900/80 dark:text-amber-100/80">
               <MessageSquare className="size-3 shrink-0" />
               <span>
-                {client ?? "Your chat app"} is connected, but it works the
-                other way round — it calls into this app. You can ask it to do
-                this instead, or add a key to do it here.
+                {client ?? "Your chat app"} is connected but not waiting for
+                work. Open it and say{" "}
+                <strong>&ldquo;Be the AI behind my SEO tool&rdquo;</strong>, then
+                reload this page.
               </span>
             </p>
           )}
@@ -85,7 +85,7 @@ export function NeedsKeyBanner({
             href="/settings#ai"
             className="inline-flex h-8 items-center rounded-lg bg-amber-500/20 px-3 text-xs font-medium text-amber-900 ring-1 ring-inset ring-amber-500/40 hover:bg-amber-500/30 dark:text-amber-100"
           >
-            Connect a key
+            Set up AI
           </Link>
         </div>
       </div>

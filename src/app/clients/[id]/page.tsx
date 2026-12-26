@@ -326,9 +326,8 @@ export default async function ClientDetailPage({
     .orderBy(desc(proposals.id))
     .limit(1);
 
-  // Drives the ready/blocked dots in the per-client tool rail. `hasKey`,
-  // not `available` — the rail is asking whether the tool page you are
-  // about to open can call a model itself.
+  // Drives the ready/blocked dots in the per-client tool rail: can the
+  // tool page you are about to open get text written right now?
   const ai = await getAiAvailability();
   // Ranked work for this client alone. The Start-here strip above covers
   // setup; this covers everything after it, and says which half the agent
@@ -381,7 +380,7 @@ export default async function ClientDetailPage({
             ga4PropertyId: client.ga4PropertyId,
             wpEndpoint: client.wpEndpoint,
           }}
-          hasAiKey={ai.hasKey}
+          hasAiKey={ai.available}
           surfaces={surfacesFor(client.surfacesJson, client.niche)}
         />
 

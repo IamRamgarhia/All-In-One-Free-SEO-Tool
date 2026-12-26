@@ -8,7 +8,7 @@
  * usage meter is consistent.
  */
 
-import { getActiveProvider, getApiKey, getOllamaUrl } from "./api-keys";
+import { getApiKey, getCallableProvider, getOllamaUrl } from "./api-keys";
 import { logAiCall, checkMonthlyCap } from "./ai-usage";
 import { callGemini as sharedCallGemini } from "./providers/gemini";
 import { callAnthropic as sharedCallAnthropic } from "./providers/anthropic";
@@ -38,7 +38,9 @@ export async function callAIVision(opts: VisionCallOpts): Promise<string | null>
   // Per-call provider override (only honored if user has a key for it)
   let provider: import("./api-keys").ActiveProvider | null = null;
   if (opts.providerOverride) {
-    if (opts.providerOverride === "ollama") {
+    if (opts.providerOverride === "mcp") {
+      provider = "mcp";
+    } else if (opts.providerOverride === "ollama") {
       const url = await getOllamaUrl();
       if (url) provider = "ollama";
     } else {
@@ -46,8 +48,25 @@ export async function callAIVision(opts: VisionCallOpts): Promise<string | null>
       if (k) provider = opts.providerOverride;
     }
   }
-  if (!provider) provider = await getActiveProvider();
+  if (!provider) provider = await getCallableProvider();
   if (!provider) return null;
+
+  if (provider === "mcp") {
+    const { callAI } = await import("./ai-call");
+    return callAI({
+      system: opts.system,
+      user: opts.messages
+        .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`)
+        .join("\n\n"),
+      images: opts.messages.flatMap((m) => ("image" in m && m.image ? [m.image] : [])),
+      maxTokens: opts.maxTokens ?? 1500,
+      timeoutMs: opts.timeoutMs,
+      feature: opts.feature as never,
+      clientId: opts.clientId ?? null,
+      ignoreCreditSaver: true,
+      providerOverride: "mcp",
+    });
+  }
 
   const cap = await checkMonthlyCap();
   if (cap.capped) {

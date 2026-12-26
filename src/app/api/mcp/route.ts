@@ -83,7 +83,8 @@ async function authorize(req: Request): Promise<Response | Allowed> {
 
   const full = (await getSetting<string>("mcp.access_token")) ?? "";
   const readOnly = (await getSetting<string>("mcp.readonly_token")) ?? "";
-  if (!full && !readOnly) {
+  const local = (await getSetting<string>("mcp.local_token")) ?? "";
+  if (!full && !readOnly && !local) {
     return NextResponse.json(
       {
         error:
@@ -98,7 +99,9 @@ async function authorize(req: Request): Promise<Response | Allowed> {
   // Which token it is decides what the connection may do. Both are
   // compared even once one matches, so a wrong token cannot be told
   // apart from a read-only one by how long the answer took.
-  const isFull = Boolean(token) && Boolean(full) && tokensMatch(token, full);
+  const matchesFull = Boolean(token) && Boolean(full) && tokensMatch(token, full);
+  const matchesLocal = Boolean(token) && Boolean(local) && tokensMatch(token, local);
+  const isFull = matchesFull || matchesLocal;
   const isReadOnly =
     Boolean(token) && Boolean(readOnly) && tokensMatch(token, readOnly);
   if (!isFull && !isReadOnly) {
@@ -165,6 +168,11 @@ async function handle(req: Request): Promise<Response> {
     allowed.scope,
   );
   await server.connect(transport);
+  // Cancels a wait_for_ai_requests nobody is listening to any more, so it
+  // does not take work and drop it.
+  req.signal.addEventListener("abort", () => void server.close().catch(() => {}), {
+    once: true,
+  });
 
   try {
     return await transport.handleRequest(req);

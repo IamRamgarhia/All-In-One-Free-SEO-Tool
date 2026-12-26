@@ -72,8 +72,8 @@ export async function extractScreenshotText(
 }
 
 async function tryLlmExtraction(text: string): Promise<ExtractedFields | null> {
-  const { getActiveProvider, getApiKey } = await import("@/lib/api-keys");
-  const active = await getActiveProvider();
+  const { getCallableProvider, getApiKey } = await import("@/lib/api-keys");
+  const active = await getCallableProvider();
   if (!active) return null;
 
   // Single-provider mode — only fetch the key for the active one.
@@ -82,7 +82,6 @@ async function tryLlmExtraction(text: string): Promise<ExtractedFields | null> {
   const anthropic =
     active === "anthropic" ? await getApiKey("anthropic") : null;
   const openai = active === "openai" ? await getApiKey("openai") : null;
-  if (!gemini && !groq && !anthropic && !openai) return null;
 
   const prompt = `You are extracting SEO data from text that was OCR'd from a screenshot.
 The user pasted a screenshot from an SEO dashboard (GSC, GA4, Ahrefs, Semrush, etc.).
@@ -159,6 +158,17 @@ Reply with just the JSON object, no preamble.`;
         temperature: 0.1,
         timeoutMs: 25_000,
         caller: "import-actions",
+      });
+    }
+
+    if (!raw && !gemini && !groq && !anthropic && !openai) {
+      const { callAI } = await import("@/lib/ai-call");
+      raw = await callAI({
+        system: "You extract structured data and reply with JSON only.",
+        user: prompt,
+        maxTokens: 1500,
+        temperature: 0.1,
+        ignoreCreditSaver: true,
       });
     }
 

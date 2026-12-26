@@ -150,7 +150,7 @@ export function ModePreview({
     label: `The ${NEEDS_KEY_COUNT} tools that call a model directly`,
     detail:
       mode === "mcp"
-        ? "A subscription connects the other way round — your chat app calls in — so it cannot drive these. They need an API key or Ollama."
+        ? "Your chat app is connected but not waiting for work. Tell it \"Be the AI behind my SEO tool\" and these run through it."
         : "Anything that writes text needs an API key or Ollama.",
     tools: needsKey,
     openLabel: `Show which ${NEEDS_KEY_COUNT}`,
@@ -185,7 +185,7 @@ export function ModePreview({
             {
               ok: false,
               label: "The SEO assistant in this app",
-              detail: "Ask your chat app instead; it can see the same data.",
+              detail: "Runs once your chat app is waiting for work.",
             },
           ]
         : [

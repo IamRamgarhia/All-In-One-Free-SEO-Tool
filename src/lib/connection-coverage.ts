@@ -252,9 +252,8 @@ export function shortfallOf(mode: ConnectionMode): string | null {
   const n = missing.length;
   if (mode === "mcp") {
     return (
-      `${n} tool${n === 1 ? "" : "s"} here still need an API key or Ollama. ` +
-      `A connected chat app does not drive them — it calls into this app, ` +
-      `so these pages have no model to call.`
+      `${n} tool${n === 1 ? "" : "s"} here need AI. Your chat app is connected but not ` +
+      `waiting for work: tell it "Be the AI behind my SEO tool", or add a key.`
     );
   }
   return `${n} tool${n === 1 ? "" : "s"} need an API key or Ollama to run.`;

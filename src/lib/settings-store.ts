@@ -213,6 +213,10 @@ export type SettingKey =
   | "mcp.last_seen_at"
   /** What the last caller said it was, for display. */
   | "mcp.last_client"
+  /** When a chat app last waited for this app's AI work, in ms. See mcp-ai/queue.ts. */
+  | "mcp.worker_seen_at"
+  /** Full-access token the local bridge uses. See mcp/local-endpoint.ts. */
+  | "mcp.local_token"
   | "outreach.sender_name"
   | "indexnow.key"
   | "bing.api_key"

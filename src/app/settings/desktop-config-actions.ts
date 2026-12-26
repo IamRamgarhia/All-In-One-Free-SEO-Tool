@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { guardAction } from "@/lib/action-guard";
+import { enableLocalEndpoint, localServerEntry } from "@/lib/mcp/local-endpoint";
 
 /**
  * Writes the Claude Desktop config for the user instead of asking them
@@ -98,33 +99,31 @@ function resolveConfigPath(): string {
 export async function installDesktopConfig(): Promise<InstallResult> {
   await guardAction("settings");
   try {
-    const root = process.cwd();
-
-    // Every path absolute, and tsconfig and the database named outright.
-    // Claude Desktop does not run the server in the cwd the config asks
-    // for, and both tsx's alias resolution and the database location are
-    // cwd-relative — so leaving either implicit means the server starts
-    // on this machine and dies under Claude Desktop.
-    const entry = {
-      command: process.execPath,
-      args: [
-        path.join(root, "node_modules", "tsx", "dist", "cli.mjs"),
-        "--tsconfig",
-        path.join(root, "tsconfig.json"),
-        path.join(root, "scripts", "mcp-server.ts"),
-      ],
-      cwd: root,
-      env: { SEO_DB_PATH: path.join(root, "data.db") },
-    };
-
-    for (const p of [entry.args[0], entry.args[2], entry.args[3], entry.command]) {
-      if (!fs.existsSync(p)) {
-        return {
-          ok: false,
-          error: `Can't write the config: ${p} does not exist. Run the install once (pnpm install) and try again.`,
-        };
-      }
+    // Inside a container this would write to the container's own home,
+    // where no chat app will ever look, and report success.
+    if (fs.existsSync("/.dockerenv")) {
+      return {
+        ok: false,
+        error:
+          "This runs in Docker, which can't reach Claude Desktop's settings. Use the Claude Code tab instead, or paste the address and token above into your app.",
+      };
     }
+
+    const local = localServerEntry();
+    if (!local) {
+      return {
+        ok: false,
+        error:
+          "This copy is missing the files a chat app needs to start. Update or reinstall the tool, then try again.",
+      };
+    }
+    if (local.kind === "bridge") await enableLocalEndpoint();
+    const entry = {
+      command: local.command,
+      args: local.args,
+      cwd: local.cwd,
+      env: local.env,
+    };
 
     const configPath = resolveConfigPath();
     fs.mkdirSync(path.dirname(configPath), { recursive: true });
@@ -176,4 +175,10 @@ export async function installDesktopConfig(): Promise<InstallResult> {
   } catch (err) {
     return { ok: false, error: (err as Error).message };
   }
+}
+
+/** For apps set up by hand on an installed copy, such as Cursor. */
+export async function allowLocalApps(): Promise<void> {
+  await guardAction("settings");
+  await enableLocalEndpoint();
 }

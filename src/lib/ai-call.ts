@@ -7,7 +7,12 @@ import {
   mentionsExampleBrand,
   scrubExampleBrand,
 } from "./example-brand-guard";
-import { getActiveProvider, getApiKey, getOllamaUrl } from "./api-keys";
+import {
+  backupProvider,
+  getApiKey,
+  getCallableProvider,
+  getOllamaUrl,
+} from "./api-keys";
 import { getSetting } from "./settings-store";
 import { checkMonthlyCap, logAiCall } from "./ai-usage";
 
@@ -75,6 +80,8 @@ export type AiCallOptions = {
   providerOverride?: import("./api-keys").ActiveProvider;
   /** Per-call model override paired with providerOverride (or active). */
   modelOverride?: string;
+  /** Sent only to a connected chat app; callAIVision handles the rest. */
+  images?: { mimeType: string; base64: string }[];
 };
 
 /**
@@ -162,7 +169,9 @@ export async function callAIResult(opts: AiCallOptions): Promise<AiResult> {
   // for it. Otherwise fall back to the workspace active provider.
   let active: import("./api-keys").ActiveProvider | null = null;
   if (opts.providerOverride) {
-    if (opts.providerOverride === "ollama") {
+    if (opts.providerOverride === "mcp") {
+      active = "mcp";
+    } else if (opts.providerOverride === "ollama") {
       const url = await getOllamaUrl();
       if (url) active = "ollama";
     } else {
@@ -170,12 +179,13 @@ export async function callAIResult(opts: AiCallOptions): Promise<AiResult> {
       if (k) active = opts.providerOverride;
     }
   }
-  if (!active) active = await getActiveProvider();
+  if (!active) active = await getCallableProvider();
   if (!active) return { ok: false, failure: noProviderFailure() };
 
-  // Enforce monthly cap if set
+  // Enforce monthly cap if set. The chat app runs on the user's own plan
+  // and costs this install nothing, so the cap does not apply to it.
   const cap = await checkMonthlyCap();
-  if (cap.capped) {
+  if (cap.capped && active !== "mcp") {
     void logAiCall({
       feature: opts.feature ?? "general",
       provider: active,
@@ -261,7 +271,12 @@ export async function callAIResult(opts: AiCallOptions): Promise<AiResult> {
   // the provider's rate limit and break a manual user action that
   // happens to fire at the same moment. Permits are auto-released
   // in finally even when the dispatch throws.
-  await withAiPermit(async () => {
+  //
+  // The chat app takes no permit: it answers in minutes, not seconds, and
+  // two waiting pages would lock every other AI feature out.
+  const permit =
+    active === "mcp" ? (fn: () => Promise<void>) => fn() : withAiPermit<void>;
+  await permit(async () => {
     try {
       // Single dispatch call — every provider (gemini, anthropic, openai,
       // groq, openrouter, perplexity, ollama, mistral, deepseek, cerebras,
@@ -276,6 +291,9 @@ export async function callAIResult(opts: AiCallOptions): Promise<AiResult> {
         temperature,
         timeoutMs,
         caller: "ai-call",
+        feature: opts.feature,
+        clientId: opts.clientId,
+        images: opts.images,
         onFailure: (status, body) => {
           providerError = { status, body };
         },
@@ -310,6 +328,15 @@ export async function callAIResult(opts: AiCallOptions): Promise<AiResult> {
             model: pickedModel,
           })
         : emptyResponseFailure(active, pickedModel);
+
+  // The chat app left between choosing it and asking it. Same rule as
+  // getCallableProvider: a saved key is the backup.
+  if (failure?.reason === "mcp_not_listening") {
+    const backup = await backupProvider();
+    if (backup) {
+      return callAIResult({ ...opts, providerOverride: backup, modelOverride: undefined });
+    }
+  }
 
   // Log every call (success or failure) — async-fire, never block.
   //

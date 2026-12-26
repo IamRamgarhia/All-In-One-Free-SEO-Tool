@@ -9,7 +9,7 @@ import {
   ClientToolGrid,
   type ClientToolCard,
 } from "@/components/shell/client-tool-grid";
-import { configuredProviders, getActiveProvider } from "@/lib/api-keys";
+import { getAiAvailability } from "@/lib/ai-availability";
 import { markSectionSeen } from "@/lib/unread-counts";
 import { clientScope } from "@/lib/client-scope";
 
@@ -21,9 +21,7 @@ export default async function AgentIndexPage() {
     .where(await clientScope())
     .orderBy(desc(clients.createdAt))
     .limit(500);
-  const active = await getActiveProvider();
-  const { byId } = await configuredProviders();
-  const aiReady = Boolean(active && byId[active]);
+  const aiReady = (await getAiAvailability()).available;
 
   const cards: ClientToolCard[] = await Promise.all(
     all.map(async (c) => {

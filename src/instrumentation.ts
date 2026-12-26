@@ -35,6 +35,13 @@ export async function register() {
   }
 
   try {
+    const { refreshLocalEndpoint } = await import("./lib/mcp/local-endpoint");
+    await refreshLocalEndpoint();
+  } catch (err) {
+    console.warn("[instrumentation] could not refresh the chat app address:", err);
+  }
+
+  try {
     const { startScheduler } = await import("./lib/scheduler");
     startScheduler();
   } catch (err) {

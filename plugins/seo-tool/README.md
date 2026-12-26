@@ -1,6 +1,6 @@
 # seo-tool skills
 
-Five skills that drive this tool's MCP server from Claude Code, Claude
+Six skills that drive this tool's MCP server from Claude Code, Claude
 Desktop or Cursor.
 
 ## Connect the server first
@@ -23,6 +23,7 @@ connected.
 | `seo-audit-report` | Somebody needs a readable account of where a site stands |
 | `seo-keyword-plan` | Deciding what to target, grounded in what the site sells |
 | `seo-task-runner` | Doing a task from the to-do list inside the client's own project folder |
+| `seo-ai-backend` | You want the AI pages in the tool written by this chat, with no API key |
 
 Start with `seo-client-setup` on any client you have not used before.
 The other three read what it writes, and all of them get worse without

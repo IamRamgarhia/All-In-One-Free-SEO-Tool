@@ -18,5 +18,7 @@ export async function listConfiguredProviders(): Promise<ProviderListing> {
   await guardAction("settings");
   const cfg = await configuredProviders();
   const active = await getActiveProvider();
-  return { configured: cfg.ids as ActiveProvider[], active };
+  const configured: ActiveProvider[] = [...cfg.ids];
+  if (active === "mcp") configured.unshift("mcp");
+  return { configured, active };
 }

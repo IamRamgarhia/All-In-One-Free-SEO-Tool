@@ -12,6 +12,8 @@ import {
   WORKS_ANYWAY_COUNT,
 } from "@/lib/connection-coverage";
 import { clientToTab } from "@/lib/mcp-clients";
+import type { LocalServerEntry } from "@/lib/mcp/local-endpoint";
+import { WorkerStatus } from "./worker-status";
 import type { AiConnectionStatus, McpStatus } from "./connection-mode-actions";
 import {
   generateMcpReadOnlyToken,
@@ -26,10 +28,9 @@ import { ModePreview } from "./mode-preview";
  * Two things you can connect, not three options to pick between.
  *
  * They were a radio group, which said something untrue: that choosing one
- * ruled out the other. They are independent and do different jobs — a key
- * makes the AI pages in this app run, a connected chat app lets Claude or
- * ChatGPT work with your SEO data — and having both is the complete
- * setup. Nothing is selected here now; the state is simply what is
+ * ruled out the other. The chat app is the main one: while it is waiting
+ * for work it writes for the pages in here, on the plan you already pay
+ * for. A key covers the hours when no chat app is open. Nothing is selected here now; the state is simply what is
  * connected, so the screen cannot disagree with reality.
  */
 
@@ -98,10 +99,11 @@ export function ConnectionModePicker({
   mode,
   status,
   mcp,
+  listening,
   origin,
-  installPath,
+  mcpEntry,
+  localAllowed,
   platform,
-  nodePath,
   mcpToolCount,
   mcpToolNames,
 }: {
@@ -110,16 +112,18 @@ export function ConnectionModePicker({
   status: { api: AiConnectionStatus; mcp: AiConnectionStatus };
   mcp: McpStatus;
   origin: string;
-  installPath: string;
+  /** A chat app is waiting for work right now. */
+  listening: boolean;
+  mcpEntry: LocalServerEntry | null;
+  localAllowed: boolean;
   platform: string;
-  nodePath: string;
   mcpToolCount: number;
   mcpToolNames: string[];
 }) {
   const [pending, start] = useTransition();
   // Open by default only when there is something left to finish: a token
   // exists but nothing has connected with it yet.
-  const [openChat, setOpenChat] = useState(mcp.enabled && !mcp.connected);
+  const [openChat, setOpenChat] = useState(!mcp.connected);
 
   const remoteUrl = `${origin}/api/mcp`;
   const isLocalUrl =
@@ -133,18 +137,20 @@ export function ConnectionModePicker({
         <h3 className="text-sm font-medium">AI connection</h3>
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
           {WORKS_ANYWAY_COUNT} of the {LISTED_TOOL_COUNT} tools need no AI and
-          already work. A key covers the other {NEEDS_KEY_COUNT}. They do
-          different jobs — you can have either, or both.
+          already work. Your own Claude app can write for the other{" "}
+          {NEEDS_KEY_COUNT}, and a key covers them when it is closed.
         </p>
       </div>
 
       {mode === "both" && (
         <p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-2 text-[11px] leading-relaxed text-emerald-900 dark:text-emerald-100/90">
-          <strong>Both connected — nothing is missing.</strong> The AI tools in
-          here run on your key, and your chat app can work with your SEO data
-          directly.
+          <strong>Both connected — nothing is missing.</strong> Your chat app
+          does the writing while it is waiting for work, and your key is the
+          backup.
         </p>
       )}
+
+      <WorkerStatus listening={listening} connected={mcp.connected} />
 
       <ModePreview
         mode={mode}
@@ -177,8 +183,8 @@ export function ConnectionModePicker({
           </div>
           <p className="text-xs leading-relaxed text-muted-foreground">
             Lets Claude or ChatGPT read and act on your SEO data through{" "}
-            {mcpToolCount} tools, using the subscription you already pay for.
-            It works in that app, not in this one.
+            {mcpToolCount} tools, and write for the AI pages in here, using the
+            subscription you already pay for.
           </p>
           {mcp.connected && mcp.lastSeenLabel && (
             <p className="text-[11px] text-muted-foreground">
@@ -211,9 +217,9 @@ export function ConnectionModePicker({
         <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-4">
           <p className="text-xs leading-relaxed text-muted-foreground">
             <strong className="text-foreground">How this one works.</strong>{" "}
-            Your chat app connects to this tool and calls it, so it answers in
-            that app while you&apos;re at the keyboard. It does not power the
-            AI pages in here, and nothing is charged per use.
+            Your chat app connects to this tool. You can ask it about your SEO
+            data, or leave it waiting for work so it writes for the AI pages in
+            here. That needs the chat to stay open; overnight jobs need a key.
           </p>
 
           <div className="space-y-2 rounded-lg border border-border bg-card/60 p-3">
@@ -231,7 +237,8 @@ export function ConnectionModePicker({
                 />
                 <p className="text-[11px] leading-relaxed text-muted-foreground">
                   Reads everything, changes nothing — it cannot run the agent or
-                  apply a fix. This is the one to give a chat app.
+                  apply a fix. Enough for asking questions; writing for the AI pages needs
+                  the full-access token.
                 </p>
                 <button
                   type="button"
@@ -281,9 +288,9 @@ export function ConnectionModePicker({
             ) : (
               <>
                 <p className="text-[11px] leading-relaxed text-muted-foreground">
-                  A full-access token also lets a connected app run the agent
-                  and apply fixes, within your autonomy setting. Only generate
-                  one if you want that from a chat.
+                  A full-access token lets a connected app write for the AI
+                  pages in here. It can also run the agent and apply fixes,
+                  within your autonomy setting.
                 </p>
                 <button
                   type="button"
@@ -306,9 +313,10 @@ export function ConnectionModePicker({
           <McpSetup
             token={mcp.token}
             origin={origin}
-            installPath={installPath}
+            entry={mcpEntry}
+            localAllowed={localAllowed}
+            toolCount={mcpToolCount}
             platform={platform}
-            nodePath={nodePath}
             connectedTab={mcp.connected ? clientToTab(mcp.lastClient) : null}
             connectedClient={mcp.connected ? mcp.lastClient : null}
           />

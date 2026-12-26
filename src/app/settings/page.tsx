@@ -1,5 +1,7 @@
 export const dynamic = "force-dynamic";
 
+import { workerListening } from "@/lib/mcp-ai/queue";
+import { localEndpointEnabled, localServerEntry } from "@/lib/mcp/local-endpoint";
 import path from "node:path";
 import { headers } from "next/headers";
 import { count } from "drizzle-orm";
@@ -103,6 +105,7 @@ export default async function SettingsPage() {
   );
   const defaultModel = (await getSetting<string>("ai.default_model")) ?? null;
   const connectionMode = await getConnectionMode();
+  const chatAppListening = await workerListening().catch(() => false);
   const aiStatus = await getAiConnectionStatus();
   const mcpStatus = await getMcpStatus();
   // Read here rather than from window.location in the client component:
@@ -577,9 +580,9 @@ export default async function SettingsPage() {
             AI connection
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Connect the AI subscription you already pay for, or a provider key
-            — either one drives the same tools. Most of the tool grid needs
-            neither.
+            Your own Claude app can do the writing in here, on the plan you
+            already pay for. A provider key is the backup for when it is
+            closed. Most of the tool grid needs neither.
           </p>
         </header>
         <div className="relative space-y-5 p-5">
@@ -587,10 +590,11 @@ export default async function SettingsPage() {
             mode={connectionMode}
             status={aiStatus}
             mcp={mcpStatus}
+            listening={chatAppListening}
             origin={appOrigin}
-            installPath={process.cwd()}
+            mcpEntry={localServerEntry()}
+            localAllowed={localEndpointEnabled()}
             platform={process.platform}
-            nodePath={process.execPath}
             mcpToolCount={MCP_TOOL_LIST.length}
             mcpToolNames={MCP_TOOL_LIST.map((t) => t.name)}
           />

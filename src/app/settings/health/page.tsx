@@ -30,6 +30,7 @@ import { getSetting } from "@/lib/settings-store";
 import { InstallHealthSection } from "./install-health-section";
 import { NightlyJobs } from "./nightly-jobs";
 import { configuredProviders, getActiveProvider } from "@/lib/api-keys";
+import { PROVIDER_LABEL } from "@/lib/ai-model-presets";
 import { listGscProperties } from "@/lib/google-oauth";
 import {
   diagnoseGscProperties,
@@ -200,7 +201,7 @@ export default async function HealthPage() {
         <Card
           icon={Bot}
           title="AI active"
-          value={activeProvider ?? "Not set"}
+          value={activeProvider ? PROVIDER_LABEL[activeProvider] : "Not set"}
           subtitle={`${configuredProviderIds.length} provider${configuredProviderIds.length === 1 ? "" : "s"} configured`}
           tone={activeProvider ? "ok" : "warn"}
           href="/settings#ai"

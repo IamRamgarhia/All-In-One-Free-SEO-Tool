@@ -124,6 +124,8 @@ const COPY = [
   // it reads every .sql in filename order.
   { from: "scripts/migrate.cjs", to: "scripts/migrate.cjs", required: true },
   { from: "src/db/migrations", to: "src/db/migrations", required: true },
+  // What Claude Desktop and Cursor launch on an installed copy.
+  { from: "scripts/mcp-bridge.mjs", to: "scripts/mcp-bridge.mjs", required: true },
 ];
 
 /** Never allowed in the payload, at any depth. */

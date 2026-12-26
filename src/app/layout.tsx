@@ -138,7 +138,7 @@ export default async function RootLayout({
                   <Sidebar
                     unreadByHref={unreadByHref}
                     uiMode={uiMode}
-                    hasAiKey={aiAvailability.hasKey}
+                    hasAiKey={aiAvailability.available}
                   />
                   <div className="flex h-full min-w-0 flex-1 flex-col">
                     <TopBar unreadByHref={unreadByHref} theme={theme} />
@@ -147,7 +147,7 @@ export default async function RootLayout({
                           — and /agent, /blog and the assistant too, not
                           only /tools/*. */}
                       <NeedsKeyBanner
-                        hasKey={aiAvailability.hasKey}
+                        aiReady={aiAvailability.available}
                         hasSubscription={aiAvailability.hasSubscription}
                         client={aiAvailability.client}
                       />

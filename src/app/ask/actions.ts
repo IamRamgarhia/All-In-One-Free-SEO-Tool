@@ -9,7 +9,7 @@ import {
   keywordRankings,
   tasks,
 } from "@/db/schema";
-import { callAI } from "@/lib/ai-call";
+import { callAI, lastAiFailure } from "@/lib/ai-call";
 import { guardAction } from "@/lib/action-guard";
 
 export type AskResult =
@@ -153,7 +153,8 @@ Be specific, action-oriented, and concise. Cite which data point you're reasonin
     return {
       ok: false,
       error:
-        "No AI provider responded. Configure an API key in Settings → AI.",
+        lastAiFailure()?.message ??
+        "No AI provider responded. Check Settings → AI.",
     };
   }
 

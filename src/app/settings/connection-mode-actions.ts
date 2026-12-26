@@ -25,7 +25,8 @@ export async function getConnectionMode(): Promise<ConnectionMode> {
   const { getAiAvailability } = await import("@/lib/ai-availability");
   const ai = await getAiAvailability().catch(() => null);
   if (!ai) return "none";
-  if (ai.hasKey && ai.hasSubscription) return "both";
+  // Waiting for work, it runs everything a key does.
+  if (ai.listening || (ai.hasKey && ai.hasSubscription)) return "both";
   if (ai.hasKey) return "api";
   if (ai.hasSubscription) return "mcp";
   return "none";
@@ -87,7 +88,6 @@ export async function getMcpStatus(): Promise<McpStatus> {
 
   const seenMs = lastSeenAt ? Date.parse(lastSeenAt) : NaN;
   const connected =
-    Boolean(token || readOnlyToken) &&
     Number.isFinite(seenMs) &&
     Date.now() - seenMs < CONNECTED_WINDOW_MS;
 
@@ -185,7 +185,7 @@ export async function getAiConnectionStatus(): Promise<{
       ok: apiOk,
       label: apiOk ? "Connected" : keyCount > 0 ? "Pick a model" : "Not connected",
       detail: apiOk
-        ? `${keyCount} provider${keyCount === 1 ? "" : "s"} configured, using ${active}.`
+        ? `${keyCount} provider${keyCount === 1 ? "" : "s"} configured, ${active === "mcp" ? "used when your chat app is not waiting for work" : `using ${active}`}.`
         : keyCount > 0
           ? "Keys are saved but no active model is selected, so AI features have nothing to call."
           : "No provider key saved yet.",
@@ -203,7 +203,7 @@ export async function getAiConnectionStatus(): Promise<{
           }.`
         : mcp.enabled
           ? "Token generated, but nothing has connected yet. Add the config to your chat app and restart it."
-          : "Generate a token to let your Claude or ChatGPT subscription connect.",
+          : "Open the setup below to connect your Claude or ChatGPT app.",
     },
   };
 }

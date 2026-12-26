@@ -3,9 +3,11 @@
 import { useState } from "react";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import {
+  allowLocalApps,
   installDesktopConfig,
   type InstallResult,
 } from "./desktop-config-actions";
+import type { LocalServerEntry } from "@/lib/mcp/local-endpoint";
 
 /**
  * Per-client setup instructions for connecting a chat app to this tool.
@@ -89,19 +91,22 @@ function DocLink({ href, children }: { href: string; children: string }) {
 export function McpSetup({
   token,
   origin,
-  installPath,
+  entry,
+  localAllowed,
+  toolCount,
   platform,
-  nodePath,
   connectedTab,
   connectedClient,
 }: {
   token: string | null;
   origin: string;
-  installPath: string;
+  /** What a chat app on this computer should launch. */
+  entry: LocalServerEntry | null;
+  /** Installed copies only: has a local app been let in yet? */
+  localAllowed: boolean;
+  toolCount: number;
   /** process.platform from the server — picks the right paths. */
   platform: string;
-  /** process.execPath — the node binary already running this app. */
-  nodePath: string;
   /** Which tab is actually connected, from the client name it sent. */
   connectedTab: ClientId | null;
   /** That client, verbatim, e.g. "claude-ai 0.1.0". */
@@ -110,52 +115,20 @@ export function McpSetup({
   const [tab, setTab] = useState<ClientId>("claude-code");
   const [installing, setInstalling] = useState(false);
   const [installed, setInstalled] = useState<InstallResult | null>(null);
+  const [allowed, setAllowed] = useState(localAllowed);
   const url = `${origin}/api/mcp`;
   const tok = token ?? "<generate a token above first>";
 
-  // Windows paths contain backslashes, which are escapes inside a JSON
-  // string. Emitting the raw path produced a config file the client
-  // refused to parse.
-  const jsonPath = JSON.stringify(installPath);
-
-  // Absolute paths to node and to the local tsx, not "npx".
-  //
-  // "npx" is what the docs use and it fails on Windows in a way that
-  // reads as a bug in this app: a desktop app does not inherit the PATH
-  // your shell has, and on Windows npx resolves to npx.ps1 — a
-  // PowerShell script a packaged (Store) build often cannot execute. The
-  // result is "Server disconnected" with no useful message. Naming the
-  // node binary and the tsx entry point outright removes every lookup,
-  // and also stops npx reaching for the network to resolve tsx.
-  const sep = platform === "win32" ? "\\" : "/";
-  const join = (...parts: string[]) => parts.join(sep);
-  const tsxCli = join(installPath, "node_modules", "tsx", "dist", "cli.mjs");
-  const serverScript = join(installPath, "scripts", "mcp-server.ts");
-  const tsconfig = join(installPath, "tsconfig.json");
-  const dbPath = join(installPath, "data.db");
-
-  // --tsconfig and SEO_DB_PATH are not optional extras. Claude Desktop
-  // does not run the server in the `cwd` the config asks for, and both
-  // of these resolve relative to the working directory:
-  //
-  //   tsx finds tsconfig from cwd, so "@/db/client" failed to resolve
-  //   and the process died with MODULE_NOT_FOUND;
-  //   the database path defaults to cwd, so it then tried to open
-  //   C:\data.db and died with "unable to open database file".
-  //
-  // Both were reproduced by launching with cwd set elsewhere, and the
-  // pair of them together makes the server start regardless of cwd.
-  const serverEntry = `    "seo-tool": {
-      "command": ${JSON.stringify(nodePath)},
-      "args": [
-        ${JSON.stringify(tsxCli)},
-        "--tsconfig",
-        ${JSON.stringify(tsconfig)},
-        ${JSON.stringify(serverScript)}
-      ],
-      "cwd": ${jsonPath},
-      "env": { "SEO_DB_PATH": ${JSON.stringify(dbPath)} }
-    }`;
+  // Worked out on the server by localServerEntry(), because an installed
+  // copy and a source checkout launch different things. JSON.stringify
+  // escapes the backslashes in Windows paths.
+  const serverEntry = `    "seo-tool": ${JSON.stringify(
+    entry
+      ? { command: entry.command, args: entry.args, cwd: entry.cwd, env: entry.env }
+      : {},
+    null,
+    2,
+  ).replace(/\n/g, "\n    ")}`;
 
   const desktopConfig = `{
   "mcpServers": {
@@ -271,7 +244,8 @@ ${serverEntry}
           <p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-2 text-[11px] leading-relaxed text-emerald-900 dark:text-emerald-100/90">
             <strong>No tunnel, no Cloudflare, no network.</strong> This launches
             the server as a child process and talks to it over stdin/stdout.
-            Nothing is exposed, and the token above is not used.
+            Nothing is exposed to the internet, and you don&apos;t need the
+            tokens above.
           </p>
 
           {/* Offered before the manual steps, because hand-editing this
@@ -327,6 +301,20 @@ ${serverEntry}
                   {installed.error}
                 </p>
               )}
+            </div>
+          )}
+          {entry?.kind === "bridge" && !allowed && !installed?.ok && (
+            <div className="space-y-2 rounded-lg border border-border bg-card/60 p-3">
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                Setting it up by hand? Let apps on this computer connect first.
+              </p>
+              <button
+                type="button"
+                onClick={() => void allowLocalApps().then(() => setAllowed(true))}
+                className="inline-flex h-8 items-center rounded-lg border border-border px-3 text-xs font-medium hover:border-foreground/25"
+              >
+                Allow apps on this computer
+              </button>
             </div>
           )}
           <Steps
@@ -398,7 +386,7 @@ ${serverEntry}
                     <strong>Add files, connectors, and more</strong> at the
                     bottom-left of the message box, then{" "}
                     <strong>Connectors → Manage connectors</strong>. You should
-                    see <code>seo-tool</code> and its 12 tools.
+                    see <code>seo-tool</code> and its {toolCount} tools.
                   </p>
                 ) : (
                   <p>

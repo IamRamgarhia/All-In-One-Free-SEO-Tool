@@ -353,3 +353,38 @@ begin
       Result := False;
   end;
 end;
+
+/// Close the copies of OUR node.exe that a chat app started.
+///
+/// Claude Desktop and Cursor launch {app}\node\node.exe to talk to this
+/// tool and keep it running for as long as they are open, so it is not a
+/// child of SEO Tool.exe and StopRunningApp does not reach it. Matched on
+/// the full path: any other Node on this machine is left alone.
+procedure StopChatAppBridges();
+var
+  Code: Integer;
+  Node: String;
+begin
+  Node := ExpandConstant('{app}\node\node.exe');
+  if not FileExists(Node) then
+    exit;
+  StringChangeEx(Node, '''', '''''', True);
+  Exec(
+    ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -Command "Get-Process node -ErrorAction SilentlyContinue'
+      + ' | Where-Object { $_.Path -eq ''' + Node + ''' } | Stop-Process -Force"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Sleep(500);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  StopChatAppBridges();
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  Result := True;
+  StopChatAppBridges();
+end;

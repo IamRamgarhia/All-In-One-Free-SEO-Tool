@@ -18,7 +18,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { clients } from "@/db/schema";
 import { getClientWpCreds, pingWpBridge } from "../wp-bridge";
-import { configuredProviders } from "../api-keys";
+import { getAiAvailability } from "../ai-availability";
 
 export type CapabilityId =
   | "write_title"
@@ -205,11 +205,11 @@ export async function detectCapabilities(
   // Everything above is mechanical. Anything that produces new wording
   // needs a model, and without one the agent can still find problems but
   // cannot propose replacements.
-  const { ids } = await configuredProviders();
+  const ai = await getAiAvailability();
   set(
     "generate_text",
-    ids.length > 0,
-    "No AI provider is set up, so the agent can find problems but can't write replacement titles or descriptions. A free Gemini or Groq key is enough.",
+    ai.available,
+    "No AI provider is set up, so the agent can find problems but can't write replacement titles or descriptions. Connect your Claude app, or add a free Gemini or Groq key.",
   );
 
   const gaps = [

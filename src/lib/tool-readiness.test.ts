@@ -87,9 +87,9 @@ describe("a connected chat subscription is not a key", () => {
     // The signature takes hasAiKey and nothing else, deliberately. The
     // bug this replaces was worksIn() returning true for mode "mcp",
     // which put "all 96 tools work" on screen while the AI pages
-    // answered "No active AI provider". MCP runs the other way round:
-    // the chat app calls into this one, so these pages still have
-    // nothing to call.
+    // answered "No active AI provider". A chat app that is connected but
+    // not waiting for work gives these pages nothing to call. The caller
+    // passes `available`, which already counts one that is waiting.
     const src = readFileSync(join(process.cwd(), "src/lib/tool-readiness.ts"), "utf8");
     expect(src).not.toMatch(/hasSubscription|mode === "mcp"|"both"/);
   });

@@ -15,11 +15,9 @@ export type AiAvailability = {
   /**
    * Can THIS APP call a model?
    *
-   * Only a key or Ollama does that. A connected chat subscription does
-   * not: MCP runs the other way, with the chat app calling into this
-   * one, so the AI pages here still have nothing to call. Treating the
-   * two as interchangeable is what made the SEO assistant report "No
-   * active AI provider" on a screen that claimed AI was connected.
+   * A key or Ollama does that, and so does a chat app that is waiting
+   * for work right now (`listening`). One that is merely connected does
+   * not: MCP cannot wake it up, so a page would wait on nobody.
    */
   available: boolean;
   /** A provider key is saved. */
@@ -28,6 +26,8 @@ export type AiAvailability = {
   hasSubscription: boolean;
   /** What connected, in its own words — e.g. "claude-ai 0.1.0". */
   client: string | null;
+  /** A chat app is waiting for work, so AI pages run through it now. */
+  listening?: boolean;
 };
 
 /** Matches the window used by the Settings badge. */
@@ -46,9 +46,12 @@ export async function getAiAvailability(): Promise<AiAvailability> {
   const hasSubscription =
     Number.isFinite(seenMs) && Date.now() - seenMs < CONNECTED_WINDOW_MS;
 
+  const { workerListening } = await import("./mcp-ai/queue");
+  const listening = await workerListening().catch(() => false);
+
   return {
-    // Keys only. See the note on `available` above.
-    available: ids.length > 0,
+    available: ids.length > 0 || listening,
+    listening,
     hasKey: ids.length > 0,
     hasSubscription,
     client: hasSubscription ? client : null,

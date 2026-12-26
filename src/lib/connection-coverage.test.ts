@@ -142,7 +142,7 @@ describe("the one-way asymmetry the whole framing rests on", () => {
   it("the shortfall sentence appears when something is missing, and not otherwise", () => {
     expect(shortfallOf("api")).toBeNull();
     expect(shortfallOf("both")).toBeNull();
-    // The MCP wording has to carry the "other way round" explanation,
+    // Connected is not enough: the wording has to say how to start it,
     // or someone reads it as a bug in their setup.
     //
     // Asserted non-null first, deliberately: toContain() on a null gives
@@ -154,7 +154,7 @@ describe("the one-way asymmetry the whole framing rests on", () => {
     const none = shortfallOf("none");
     expect(mcp, "mcp must report a shortfall").not.toBeNull();
     expect(none, "none must report a shortfall").not.toBeNull();
-    expect(mcp!).toContain("calls into this app");
+    expect(mcp!).toContain("Be the AI behind my SEO tool");
     expect(none!).toContain("API key");
     expect(mcp!).toContain(String(NEEDS_KEY_COUNT));
   });

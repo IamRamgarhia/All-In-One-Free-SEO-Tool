@@ -17,6 +17,8 @@ export type AiFailureReason =
   | "no_provider"
   | "no_key"
   | "no_ollama_url"
+  | "mcp_not_listening"
+  | "mcp_no_answer"
   | "bad_key"
   | "unknown_model"
   | "rate_limited"
@@ -66,6 +68,8 @@ export type AiResult =
  */
 export const NO_KEY_STATUS = -1;
 export const NO_OLLAMA_URL_STATUS = -2;
+export const MCP_NOT_LISTENING_STATUS = -3;
+export const MCP_NO_ANSWER_STATUS = -4;
 
 /**
  * Map an HTTP status + response body to a reason and a fix.
@@ -90,6 +94,23 @@ export function classifyProviderError(
   }
   if (status === NO_OLLAMA_URL_STATUS) {
     return { ...base, ...noOllamaUrlFailure() };
+  }
+  if (status === MCP_NOT_LISTENING_STATUS) {
+    return {
+      ...base,
+      reason: "mcp_not_listening",
+      message:
+        "Your chat app isn't waiting for work right now. Open Claude (or whichever app you connected), say \"Be the AI behind my SEO tool\", then try again here. A free Gemini or Groq key in Settings → AI works as a backup for when it's closed.",
+      fixHref: "/settings#ai",
+    };
+  }
+  if (status === MCP_NO_ANSWER_STATUS) {
+    return {
+      ...base,
+      reason: "mcp_no_answer",
+      message:
+        "Your chat app took too long to answer. Check whether it is asking you for permission. If it finishes later, pressing the button again shows that answer.",
+    };
   }
 
   // Gemini surfaces its failures as a single aggregated string rather
@@ -190,7 +211,7 @@ export function noProviderFailure(): AiFailure {
   return {
     reason: "no_provider",
     message:
-      "No AI provider is set up yet. Add a free Gemini or Groq key in Settings → AI to turn this on.",
+      "No AI is set up yet. Connect your Claude app or add a free Gemini or Groq key in Settings → AI to turn this on.",
     fixHref: "/settings#ai",
   };
 }

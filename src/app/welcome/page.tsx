@@ -26,7 +26,7 @@ import {
 } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
 import { Stepper, type StepperStep } from "@/components/ui/stepper";
-import { configuredProviders } from "@/lib/api-keys";
+import { getAiAvailability } from "@/lib/ai-availability";
 import { getGoogleConnectionStatus } from "@/lib/google-oauth";
 import { setSetting } from "@/lib/settings-store";
 import { redirect } from "next/navigation";
@@ -49,7 +49,7 @@ export default async function WelcomePage() {
     [{ value: keywordCount }],
     [{ value: reportCount }],
   ] = await Promise.all([
-    configuredProviders().catch(() => ({ ids: [], byId: {} })),
+    getAiAvailability().catch(() => null),
     db.select({ value: count() }).from(clients),
     getGoogleConnectionStatus().catch(() => ({
       configured: false,
@@ -126,7 +126,7 @@ export default async function WelcomePage() {
   ];
 
   const isDone: Record<string, boolean> = {
-    ai: providers.ids.length > 0,
+    ai: Boolean(providers?.available || providers?.hasSubscription),
     client: clientCount > 0,
     google: gStatus.configured,
     audit: auditCount > 0,

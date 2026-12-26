@@ -2,10 +2,7 @@
 
 import { useTransition } from "react";
 import { Loader2, Sparkles, Check } from "lucide-react";
-import {
-  PROVIDER_CATALOG,
-  type Provider,
-} from "@/lib/api-providers";
+import { PROVIDER_CATALOG } from "@/lib/api-providers";
 import { setActiveProvider } from "./key-actions";
 import { DefaultModelForm } from "./default-model-form";
 import type { ActiveProvider } from "@/lib/api-keys";
@@ -30,7 +27,7 @@ export function ActiveProviderCard({
 
   const configuredCount = Object.values(configured).filter(Boolean).length;
 
-  if (configuredCount === 0) {
+  if (configuredCount === 0 && active !== "mcp") {
     return (
       <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-xs text-amber-200">
         Configure at least one provider below — then you can pick one as the
@@ -49,7 +46,7 @@ export function ActiveProviderCard({
         <div>
           <div className="text-sm font-semibold">Active AI provider</div>
           <p className="text-[11px] text-muted-foreground">
-            All AI features in this app use this one model — exec summaries,
+            All AI features in this app use this one — exec summaries,
             the AI assistant, and OCR extraction. AI visibility tracking is
             the exception (it intentionally calls every configured provider).
           </p>
@@ -59,6 +56,28 @@ export function ActiveProviderCard({
         )}
       </header>
       <div className="grid gap-2 p-3 md:grid-cols-2 lg:grid-cols-3">
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => startTransition(() => setActiveProvider("mcp"))}
+          title="Uses your own Claude or ChatGPT plan while that app is waiting for work. A saved key is the backup."
+          className={
+            active === "mcp"
+              ? "flex items-center gap-2 rounded-xl border border-violet-500/40 bg-violet-500/15 px-3 py-2.5 text-left text-sm ring-1 ring-inset ring-violet-500/30"
+              : "flex items-center gap-2 rounded-xl border border-white/5 bg-black/30 px-3 py-2.5 text-left text-sm transition-colors hover:border-violet-500/30 hover:bg-white/[0.04]"
+          }
+        >
+          <span
+            className={
+              active === "mcp"
+                ? "grid size-4 shrink-0 place-items-center rounded-full bg-violet-500 text-violet-50"
+                : "size-4 shrink-0 rounded-full border border-white/15"
+            }
+          >
+            {active === "mcp" && <Check className="size-3" />}
+          </span>
+          <span className="flex-1 font-medium">Your connected chat app</span>
+        </button>
         {PROVIDER_CATALOG.map((p) => {
           const isOn = configured[p.id];
           const isActive = active === p.id;
@@ -71,7 +90,7 @@ export function ActiveProviderCard({
                 if (isOn) {
                   // Configured → switch active provider.
                   startTransition(() =>
-                    setActiveProvider(p.id as Provider | "ollama"),
+                    setActiveProvider(p.id as ActiveProvider),
                   );
                 } else {
                   // Not configured → scroll to its key input + focus it
@@ -137,7 +156,7 @@ export function ActiveProviderCard({
 
       {/* The answer to "how do I set which model to use". It sits with
           the provider because the two only make sense together. */}
-      {active && (
+      {active && active !== "mcp" && (
         <DefaultModelForm
           provider={active as ActiveProvider}
           initial={defaultModel ?? null}

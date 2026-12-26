@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { RANK_SOURCE_IDS } from "@/lib/serp/sources";
 
 const timestamps = {
@@ -2611,3 +2611,44 @@ export const gbpReviews = sqliteTable(
   ],
 );
 export type GbpReviewRow = typeof gbpReviews.$inferSelect;
+
+/**
+ * AI work waiting for the chat app connected over MCP (lib/mcp-ai/queue.ts).
+ *
+ * A table rather than memory because a stdio MCP server is a separate
+ * process: the database is the only thing it shares with the app. Rows
+ * hold full prompts, so they are deleted as soon as the answer is used
+ * and after a day regardless. Times are milliseconds.
+ */
+export const aiRequests = sqliteTable(
+  "ai_requests",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    /** Of the prompt, so asking again can find an answer that came late. */
+    hash: text("hash").notNull(),
+    feature: text("feature").notNull(),
+    clientId: integer("client_id"),
+    system: text("system").notNull(),
+    user: text("user").notNull(),
+    images: text("images", { mode: "json" }).$type<
+      { mimeType: string; base64: string }[]
+    >(),
+    maxTokens: integer("max_tokens").notNull(),
+    /** `abandoned`: claimed, but the page gave up. `late`: answered after that. */
+    status: text("status", {
+      enum: ["pending", "claimed", "answered", "abandoned", "late"],
+    })
+      .notNull()
+      .default("pending"),
+    answer: text("answer"),
+    answeredBy: text("answered_by"),
+    createdAt: integer("created_at").notNull(),
+    claimedAt: integer("claimed_at"),
+    expiresAt: integer("expires_at").notNull(),
+  },
+  (t) => [
+    index("ai_requests_status_idx").on(t.status, t.createdAt),
+    index("ai_requests_hash_idx").on(t.hash),
+  ],
+);
+export type AiRequestRow = typeof aiRequests.$inferSelect;

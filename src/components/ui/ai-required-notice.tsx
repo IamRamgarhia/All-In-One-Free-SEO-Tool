@@ -1,4 +1,4 @@
-import { configuredProviders } from "@/lib/api-keys";
+import { getAiAvailability } from "@/lib/ai-availability";
 import { NeedsConnection } from "./needs-connection";
 
 /**
@@ -36,7 +36,7 @@ export async function AiRequiredNotice({
 }) {
   let hasProvider = false;
   try {
-    hasProvider = (await configuredProviders()).ids.length > 0;
+    hasProvider = (await getAiAvailability()).available;
   } catch {
     // If we can't tell, say nothing rather than nag someone who is
     // already set up.

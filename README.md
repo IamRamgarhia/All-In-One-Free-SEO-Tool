@@ -469,12 +469,13 @@ The home view when you log in. Multi-client overview, today's priorities, and wh
 
 ### 🧩 Use it from Claude, Cursor, or any MCP client
 ✅ **Built-in MCP server** — point Claude Code, Claude Desktop or Cursor at your install and ask questions in plain English against your own data ([setup](docs/mcp-server.md))  
-✅ **29 tools**, backed by the joined history — crawl findings, rank movements, AI citations, Search Console indexing and every change the agent made, in one place. Most SEO MCP servers wrap a single API; "why did this page drop last month" needs all of it  
+✅ **31 tools**, backed by the joined history — crawl findings, rank movements, AI citations, Search Console indexing and every change the agent made, in one place. Most SEO MCP servers wrap a single API; "why did this page drop last month" needs all of it  
 ✅ **It can act, and undo** — `run_agent` respects your autonomy setting exactly as the scheduler does, so at the default nothing is written to a live site  
 ✅ **Numbers arrive with their provenance.** A Search Console average and a browser scrape are different measurements, so movement between them is reported as *not comparable* rather than as a confident "up 6 places" that never happened  
 ✅ **stdio by default** — no port, nothing listening, runs as whoever owns the database file. A remote endpoint (`/api/mcp`, Streamable HTTP) exists for connectors and stays off until you generate a token  
 ✅ **Read-only tokens for chat apps** — the remote endpoint issues a token that can read everything and change nothing, so a connector cannot edit a live site. Requests are capped per token
-✅ **Five Claude Code skills** ([`plugins/seo-tool`](plugins/seo-tool/)) — audit report, client setup, fix pass, keyword plan, and a task runner that picks a task off the list and finishes it inside the client's own repo (Astro, Next.js, plain HTML). Written as multi-step workflows over the MCP tools rather than one call each. A test fails the build if a skill names a tool the server does not serve  
+✅ **Your Claude app can be the AI inside this tool** — connect it, say "Be the AI behind my SEO tool", and the briefs, rewrites, summaries and assistant in here are written on the plan you already pay for. No API key; keep that chat open while you work  
+✅ **Six Claude Code skills** ([`plugins/seo-tool`](plugins/seo-tool/)) — audit report, client setup, fix pass, keyword plan, an AI backend loop that writes for the app's own pages, and a task runner that picks a task off the list and finishes it inside the client's own repo (Astro, Next.js, plain HTML). Written as multi-step workflows over the MCP tools rather than one call each. A test fails the build if a skill names a tool the server does not serve  
 
 ### 🔌 Integrations
 ✅ **One setup page** (`/connect`) — every connection in one place, with what each one gets you, what you lose without it, how long it takes, and step-by-step instructions written for someone who's never seen that vendor's console  
@@ -621,11 +622,11 @@ Yes. Charging clients for your SEO services using this tool is completely allowe
 <details>
 <summary><strong>Can I use my ChatGPT Plus or Claude Pro subscription instead of pasting an API key?</strong></summary>
 
-Not for the app's own AI features, and this is a billing fact rather than something this tool could work around. ChatGPT Plus and Pro do not include OpenAI API access — they are separate products on separate billing. Claude Pro is the same, and so is Gemini's consumer subscription. Any tool claiming to borrow your chat subscription for its own API calls is misdescribing what it does.
+Yes. Connect your chat app to this tool over MCP, then say **"Be the AI behind my SEO tool"** in it. When a page in here needs something written, your chat app picks it up, writes it, and the result appears on the page. Claude Code, Claude Desktop and Cursor connect directly on the same computer.
 
-**What you actually want works, pointed the other way round.** Connect your chat app *to* this tool over MCP and your subscription does the thinking while this app supplies the data and performs the actions — no API key from you at all. Claude Code, Claude Desktop and Cursor connect over stdio; the remote endpoint (`/api/mcp`) exists for browser-based connectors and stays off until you generate a token. See [docs/mcp-server.md](docs/mcp-server.md).
+Two limits worth knowing. The chat has to stay open and waiting, because a chat app cannot be woken from outside, and it uses your plan's normal message limits. For work that runs overnight, add a free Gemini or Groq key, or run Ollama; it takes over whenever the chat app is closed.
 
-For the AI features *inside* the app (blog writer, chat, executive summaries), use a free key — Gemini and Groq both have free tiers — or run Ollama locally and stay fully offline.
+Your subscription is not turned into an API key, which no tool can do: your own app does the writing. Setup is in Settings → AI connection, and the details are in [docs/mcp-server.md](docs/mcp-server.md#be-the-ai-inside-the-app).
 </details>
 
 <details>

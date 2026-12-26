@@ -5,7 +5,7 @@ import { db } from "@/db/client";
 import { clients } from "@/db/schema";
 import { isNotNull } from "drizzle-orm";
 import { PageHeader } from "@/components/shell/page-header";
-import { configuredProviders } from "@/lib/api-keys";
+import { getAiAvailability } from "@/lib/ai-availability";
 import { getBingApiKey } from "@/lib/bing-webmaster";
 import { getGoogleConnectionStatus } from "@/lib/google-oauth";
 import { getSetting } from "@/lib/settings-store";
@@ -70,7 +70,7 @@ async function currentStatus(): Promise<Record<string, IntegrationStatus>> {
   };
 
   await Promise.all([
-    safe("ai", async () => (await configuredProviders()).ids.length > 0),
+    safe("ai", async () => (await getAiAvailability()).available),
     safe("google", async () => (await getGoogleConnectionStatus()).connected),
     safe("bing", async () => (await getBingApiKey()) !== null),
     safe("pagespeed", async () => {

@@ -222,7 +222,8 @@ export async function POST(req: Request) {
   } | null;
   const provider = body?.provider as ActiveProvider | undefined;
 
-  if (!provider || !VALID.has(provider)) {
+  // The chat app has no key to test; Settings shows whether it is waiting.
+  if (!provider || provider === "mcp" || !VALID.has(provider)) {
     return Response.json(
       { ok: false, error: "Invalid provider" },
       { status: 400 },

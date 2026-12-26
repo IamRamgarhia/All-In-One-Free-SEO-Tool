@@ -15,6 +15,8 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import {
   CallToolRequestSchema,
+  GetPromptRequestSchema,
+  ListPromptsRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 
@@ -50,6 +52,16 @@ import {
   getAiUsage,
   type McpToolResult,
 } from "./tools";
+import {
+  answerAiRequest,
+  waitForAiRequests,
+  WORKER_PROMPT,
+  WORKER_PROMPT_NAME,
+} from "../mcp-ai/tools";
+import { duringToolCall } from "../mcp-ai/queue";
+
+/** What a handler may need beyond its arguments. */
+type CallContext = { client: string; signal?: AbortSignal };
 const clientIdArg = {
   type: "object" as const,
   properties: {
@@ -521,17 +533,54 @@ const TOOLS = [
     },
     handler: (a: { windowDays?: number }) => getAiUsage(a),
   },
+  {
+    name: "wait_for_ai_requests",
+    description:
+      "Be the AI behind this app. Its pages (content briefs, title rewrites, summaries, the assistant) queue their writing here; this waits for some and returns it. Do each request, send the result with answer_ai_request, then call this again, and keep going until the user says stop. Use it when the user asks you to power, run or be the AI for the SEO tool.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        waitSeconds: {
+          type: "number",
+          description: "How long to wait when nothing is queued. Default 50, max 240.",
+        },
+        max: { type: "number", description: "Most requests to take at once. Default 3, max 5." },
+      },
+    },
+    // Takes work off the queue, so it is not a lookup, and a read-only
+    // connection could not answer what it took.
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    handler: (a: { waitSeconds?: number; max?: number }, ctx: CallContext) =>
+      waitForAiRequests(a, ctx.signal),
+  },
+  {
+    name: "answer_ai_request",
+    description:
+      "Send back the finished text for one request from wait_for_ai_requests. It appears on the page that asked. Only the text the instructions asked for, with no preamble.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        id: { type: "number", description: "From wait_for_ai_requests." },
+        text: { type: "string", description: "The finished text, exactly as it should be used." },
+      },
+      required: ["id", "text"],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    handler: (a: { id: number; text: string }, ctx: CallContext) =>
+      answerAiRequest(a, ctx.client),
+  },
 ];
 
 /**
  * What each tool does to the world, for clients that gate on it.
  *
  * Everything here reads unless it says otherwise, so a tool that omits
- * `annotations` is declaring itself a lookup. Seven do say otherwise:
+ * `annotations` is declaring itself a lookup. Several say otherwise:
  * `run_agent` and `apply_fix` change a live website,
  * `revert_agent_action` changes it back and `reply_to_review` posts in
- * public; `update_client_knowledge`, `save_review_draft` and
- * `log_client_research` write to this install. An assistant deciding whether
+ * public; `update_client_knowledge`, `save_review_draft`,
+ * `log_client_research`, `update_task` and the two AI-request tools write
+ * to this install. An assistant deciding whether
  * to ask permission has no way to tell those from a lookup unless we say
  * so, and "rewrote the homepage title without asking" is not a mistake
  * worth finding out about afterwards.
@@ -611,7 +660,7 @@ async function noteContact(source: string): Promise<void> {
 export function createMcpServer(source = "unknown", scope: McpScope = "full"): Server {
   const server = new Server(
     { name: "seo-tool", version: "0.1.0" },
-    { capabilities: { tools: {} } },
+    { capabilities: { tools: {}, prompts: {} } },
   );
   const visibleTools = scope === "read_only" ? READ_ONLY_TOOLS : MCP_TOOL_LIST;
 
@@ -637,7 +686,31 @@ export function createMcpServer(source = "unknown", scope: McpScope = "full"): S
     return { tools: visibleTools };
   });
 
-  server.setRequestHandler(CallToolRequestSchema, async (req) => {
+  // One-click start for apps that show prompts in a menu. A read-only
+  // connection cannot do the work, so it is not offered there.
+  server.setRequestHandler(ListPromptsRequestSchema, async () => ({
+    prompts:
+      scope === "read_only"
+        ? []
+        : [
+            {
+              name: WORKER_PROMPT_NAME,
+              description: "Do the writing for the SEO tool's own pages.",
+            },
+          ],
+  }));
+  server.setRequestHandler(GetPromptRequestSchema, async (req) => {
+    if (req.params.name !== WORKER_PROMPT_NAME) {
+      throw new Error(`No such prompt: ${req.params.name}`);
+    }
+    return {
+      messages: [
+        { role: "user" as const, content: { type: "text" as const, text: WORKER_PROMPT } },
+      ],
+    };
+  });
+
+  server.setRequestHandler(CallToolRequestSchema, async (req, extra) => {
     void noteContact(who());
     // Checked on the call as well as hidden from the list: a client that
     // remembers a tool name from a full connection, or guesses one, must
@@ -663,9 +736,16 @@ export function createMcpServer(source = "unknown", scope: McpScope = "full"): S
       };
     }
 
-    let result: McpToolResult;
+    let result: McpToolResult & {
+      images?: { mimeType: string; base64: string }[];
+    };
     try {
-      result = await tool.handler((req.params.arguments ?? {}) as never);
+      result = await duringToolCall(() =>
+        tool.handler((req.params.arguments ?? {}) as never, {
+          client: who(),
+          signal: extra.signal,
+        }),
+      );
     } catch (err) {
       // A thrown error must come back as a readable message, not as a
       // dead connection. The commonest cause is an unmigrated or missing
@@ -693,6 +773,11 @@ If this mentions a missing table, run "pnpm db:migrate" in the tool's directory.
     return {
       content: [
         { type: "text" as const, text: JSON.stringify(result.data, null, 2) },
+        ...(result.images ?? []).map((i) => ({
+          type: "image" as const,
+          data: i.base64,
+          mimeType: i.mimeType,
+        })),
       ],
     };
   });

@@ -28,7 +28,12 @@
 import type { ActiveProvider, Provider } from "./api-keys";
 import { getApiKey, getOllamaUrl } from "./api-keys";
 import { defaultModelFor } from "./ai-model-presets";
-import { NO_KEY_STATUS, NO_OLLAMA_URL_STATUS } from "./ai-error";
+import {
+  MCP_NO_ANSWER_STATUS,
+  MCP_NOT_LISTENING_STATUS,
+  NO_KEY_STATUS,
+  NO_OLLAMA_URL_STATUS,
+} from "./ai-error";
 import { callGemini as sharedCallGemini } from "./providers/gemini";
 import { callAnthropic as sharedCallAnthropic } from "./providers/anthropic";
 import { callOpenAICompat as sharedCallOpenAICompat } from "./providers/openai-compat";
@@ -38,7 +43,7 @@ import { callOpenAICompat as sharedCallOpenAICompat } from "./providers/openai-c
  * caller (callGemini / callAnthropic / callOpenAICompat / direct Ollama
  * fetch) handles the request.
  */
-export type ProviderKind = "openai-compat" | "gemini" | "anthropic" | "ollama";
+export type ProviderKind = "openai-compat" | "gemini" | "anthropic" | "ollama" | "mcp";
 
 export type ProviderSpec = {
   id: ActiveProvider;
@@ -83,6 +88,10 @@ export const PROVIDER_DISPATCH: Record<ActiveProvider, ProviderSpec> = {
     id: "ollama",
     kind: "ollama",
   },
+  mcp: {
+    id: "mcp",
+    kind: "mcp",
+  },
   mistral: {
     id: "mistral",
     kind: "openai-compat",
@@ -117,6 +126,10 @@ export type DispatchArgs = {
   maxTokens: number;
   temperature: number;
   timeoutMs: number;
+  /** Only the connected chat app uses these three. */
+  feature?: string;
+  clientId?: number | null;
+  images?: { mimeType: string; base64: string }[];
   /** For logging / error attribution. Passed through to the shared callers. */
   caller?: string;
   /**
@@ -217,6 +230,24 @@ export async function dispatchProviderCall(
         caller,
         onFailure: args.onFailure,
       });
+    }
+    case "mcp": {
+      const { askConnectedApp } = await import("./mcp-ai/queue");
+      const r = await askConnectedApp({
+        system: args.system,
+        user: args.user,
+        maxTokens: args.maxTokens,
+        timeoutMs: args.timeoutMs,
+        feature: args.feature,
+        clientId: args.clientId,
+        images: args.images,
+      });
+      if (r.ok) return r.text;
+      args.onFailure?.(
+        r.reason === "not_listening" ? MCP_NOT_LISTENING_STATUS : MCP_NO_ANSWER_STATUS,
+        r.reason,
+      );
+      return null;
     }
     case "ollama": {
       const url = await getOllamaUrl();

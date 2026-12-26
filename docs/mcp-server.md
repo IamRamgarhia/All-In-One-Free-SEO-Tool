@@ -48,7 +48,10 @@ from there, or adapt:
 }
 ```
 
-SEO_DB_PATH is optional if you use the default location. Restart the
+SEO_DB_PATH is optional if you use the default location. An installed copy
+(the Windows installer or the prebuilt download) uses
+`scripts/mcp-bridge.mjs` instead, which passes calls to the running app, so
+the app has to be open. Settings shows the right one. Restart the
 client afterwards; MCP servers are read at startup.
 
 Check it with `pnpm test:mcp`, which spawns the server and speaks the
@@ -127,6 +130,32 @@ For work done in a client's own project folder (Astro, Next.js, any local repo).
 | `log_client_research` | Notes what has already been looked into, so the next session does not repeat it. |
 | `save_review_draft` | Stores a reply for a person to approve. Sends nothing. |
 | `reply_to_review` | Publishes a reply on Google, under the business's name. Public, and cannot be withdrawn — only replaced. |
+
+**Writing for the app**
+
+| Tool | Does |
+|---|---|
+| `wait_for_ai_requests` | Waits for a page in the app to need something written, and returns the request. |
+| `answer_ai_request` | Sends the finished text back to that page. |
+
+## Be the AI inside the app
+
+The content briefs, title rewrites, summaries and assistant inside the app
+need a model. Your chat app can be that model:
+
+1. Connect it as above. A remote connection needs the full-access token.
+2. Say "Be the AI behind my SEO tool" in it, or pick the
+   `power-the-seo-tool` prompt. If it asks permission for the two tools
+   above, choose to always allow them, or every answer waits for a click.
+3. Use the app. A page that needs text waits while the chat writes it.
+
+MCP only lets a chat app call this tool, never the reverse, so the chat has
+to be open and waiting. If it is not, a saved key or Ollama is used, and
+without one the page says how to start it. If an answer arrives after the
+page gave up, it is kept for a day and shown when you press the button again.
+
+Queued requests hold the full prompt and stay in this install's database only
+until they are answered, a day at most.
 
 ## Two things it deliberately will not do
 
@@ -255,7 +284,7 @@ at startup.
 
 ## Skills for Claude Code
 
-`plugins/seo-tool/` is a Claude Code plugin holding five skills. They are
+`plugins/seo-tool/` is a Claude Code plugin holding six skills. They are
 the difference between having tools and knowing what to do with them — each
 one is a multi-step workflow over the tools above, not a single call:
 
@@ -265,6 +294,7 @@ one is a multi-step workflow over the tools above, not a single call:
 | `seo-client-setup` | Establish what a client's business actually is and record it, so every later keyword, title and report is grounded in it instead of guessed at. |
 | `seo-fix-pass` | Fix what the crawler found on a live site: draft the copy, apply it through the CMS, confirm it took effect, and undo anything that came out wrong. |
 | `seo-keyword-plan` | Decide what a site should target, grounded in the words it uses for what it sells rather than in what its name sounds like. |
+| `seo-ai-backend` | Do the writing for the app's own AI pages until told to stop. |
 | `seo-task-runner` | Pick up a task from the to-do list, do it inside the client's own project folder, and mark it done. |
 
 The skills are plain markdown under

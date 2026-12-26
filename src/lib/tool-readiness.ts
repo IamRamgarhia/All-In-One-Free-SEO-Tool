@@ -75,7 +75,7 @@ export function toolReadiness(opts: {
   href: string;
   /** An integration gate, if this entry has one. */
   needs?: ToolNeed | null;
-  /** Whether this app can call a model — a key or Ollama, NOT MCP. */
+  /** Whether this app can call a model — a key or Ollama, or a chat app waiting for work. */
   hasAiKey: boolean;
 }): ToolReadiness {
   const { href, needs, hasAiKey } = opts;
@@ -105,12 +105,12 @@ export function toolReadiness(opts: {
 
   if (isKnownAiPage(route)) {
     return hasAiKey
-      ? { state: "ready", title: "Works now — uses your AI key, so it costs a little per run." }
+      ? { state: "ready", title: "Works now — uses your connected AI." }
       : {
           state: "blocked",
           title:
-            "Needs an AI key. A connected chat subscription does not drive this page — that runs the other way round.",
-          label: "Needs an AI key",
+            "Needs AI: a key, or your connected chat app waiting for work. Settings → AI connection shows how.",
+          label: "Needs AI",
           fixHref: "/settings#ai",
         };
   }
