@@ -233,13 +233,32 @@ async function scrapeFallback(
   now: Date,
   reason: string | undefined,
 ): Promise<ResolvedRank> {
-  const r: RankCheckResult = await checkRank(opts.query, opts.domain, {
-    screenshot: opts.screenshot,
-    device: opts.device,
-    country: opts.country,
-    language: opts.language,
-    city: opts.city,
-  });
+  let r: RankCheckResult;
+  try {
+    r = await checkRank(opts.query, opts.domain, {
+      screenshot: opts.screenshot,
+      device: opts.device,
+      country: opts.country,
+      language: opts.language,
+      city: opts.city,
+    });
+  } catch (err) {
+    // No browser is a failed check, not a crashed page. This used to
+    // escape through "Check all ranks" into the error screen (#69).
+    return {
+      query: opts.query,
+      position: null,
+      url: null,
+      device: opts.device,
+      source: "scrape",
+      checkedAt: now,
+      dataDate: null,
+      impressions: null,
+      resultsScanned: 0,
+      error: (err as Error).message,
+      gscSkipReason: reason,
+    };
+  }
 
   return {
     query: opts.query,

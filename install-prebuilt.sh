@@ -293,7 +293,13 @@ export PORT="\${PORT:-${PORT}}"
 export HOSTNAME=127.0.0.1
 export SEO_BIND_ADDR=127.0.0.1
 
-node migrate.cjs >/dev/null 2>&1 || true
+# A failed migration must stop here. This line used to name a file that
+# does not exist and hide the error, so the database was never set up.
+if ! MIGRATE_LOG="\$(node scripts/migrate.cjs 2>&1)"; then
+  echo "The database could not be prepared, so the app was not started:" >&2
+  echo "\$MIGRATE_LOG" >&2
+  exit 1
+fi
 node server.js &
 SERVER_PID=\$!
 trap 'kill \$SERVER_PID 2>/dev/null || true' EXIT INT TERM

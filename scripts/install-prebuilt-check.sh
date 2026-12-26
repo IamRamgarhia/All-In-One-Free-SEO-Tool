@@ -62,9 +62,9 @@ make_zip() {
 mkdir -p "$WORK/assets"
 
 # 1. A valid prebuilt payload: the three things the script validates.
-mkdir -p "$WORK/good/node_modules/x" "$WORK/good/.next/server"
+mkdir -p "$WORK/good/node_modules/x" "$WORK/good/.next/server" "$WORK/good/scripts"
 printf 'console.log("fake server");\n' > "$WORK/good/server.js"
-printf 'console.log("fake migrate");\n' > "$WORK/good/migrate.cjs"
+printf 'console.log("fake migrate");\n' > "$WORK/good/scripts/migrate.cjs"
 printf '{}\n' > "$WORK/good/node_modules/x/package.json"
 printf 'BUILD\n' > "$WORK/good/.next/BUILD_ID"
 make_zip "$WORK/good" "$WORK/assets/good.zip"

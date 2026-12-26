@@ -22,6 +22,11 @@ import {
   type BrowserContext,
   type LaunchOptions,
 } from "playwright";
+import {
+  browserDownloadingMessage,
+  browserInstallState,
+  startBrowserInstall,
+} from "./browser-install";
 import { getSetting } from "./settings-store";
 
 const REALISTIC_UA =
@@ -351,7 +356,20 @@ async function getBrowser(): Promise<Browser> {
     // the fix on the first line, because this is the most likely error
     // anyone hits on a fresh install.
     if (/executable doesn't exist|please run the following command/i.test(message)) {
-      throw new Error(missingBrowserMessage());
+      // Docker's browsers come with the image, so downloading one there
+      // would hide a stale image until the container is recreated.
+      if (process.env.RUNNING_IN_DOCKER === "1") {
+        throw new Error(missingBrowserMessage());
+      }
+      const before = browserInstallState();
+      const now = startBrowserInstall();
+      if (now.status === "failed") throw new Error(missingBrowserMessage());
+      throw new Error(
+        browserDownloadingMessage() +
+          (before.status === "failed" && before.detail
+            ? ` The last attempt failed: ${before.detail}`
+            : ""),
+      );
     }
     throw err;
   }

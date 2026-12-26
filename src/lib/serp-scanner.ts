@@ -318,5 +318,9 @@ export async function scanSerp(opts: SerpScanInput): Promise<SerpScanOutput> {
     } finally {
       await page.close().catch(() => {});
     }
-  });
+  }).catch((err: unknown) => ({
+    // No browser is a failed scan every caller can show, not a crashed page.
+    ...empty(),
+    error: (err as Error).message,
+  }));
 }

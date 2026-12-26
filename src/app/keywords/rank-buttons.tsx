@@ -59,14 +59,22 @@ export function CheckRankButton({ keywordId }: { keywordId: number }) {
 
 export function CheckAllRanksButton() {
   const [pending, startTransition] = useTransition();
+  const [problem, setProblem] = useState<string | null>(null);
   return (
+    <div className="flex flex-col items-end gap-1">
     <Button
       type="button"
       disabled={pending}
       className="shadow-lg shadow-violet-500/25 ring-1 ring-inset ring-white/15"
       onClick={() => {
         startTransition(async () => {
-          await checkAllRanksAction();
+          setProblem(null);
+          const r = await checkAllRanksAction();
+          if (r.failed > 0) {
+            setProblem(
+              `${r.failed} of ${r.total} could not be checked. ${r.error ?? ""}`.trim(),
+            );
+          }
         });
       }}
     >
@@ -77,5 +85,11 @@ export function CheckAllRanksButton() {
       )}
       {pending ? "Checking ranks…" : "Check all ranks"}
     </Button>
+      {problem && (
+        <p role="alert" className="max-w-sm text-right text-xs text-rose-300">
+          {problem}
+        </p>
+      )}
+    </div>
   );
 }

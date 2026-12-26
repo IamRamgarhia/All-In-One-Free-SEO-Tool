@@ -131,7 +131,10 @@
       "body-parser": ">=2.4.0",
       "fast-uri": ">=3.1.7",
       "browserslist": ">=4.28.7",
-      "source-map-js": ">=1.2.2"
+      "source-map-js": ">=1.2.2",
+      "cross-spawn": ">=7.1.1 <8",
+      "es-toolkit": ">=1.53.1 <2",
+      "axios": ">=1.21.0 <2"
     }
   },
   "overrides": {
@@ -139,7 +142,10 @@
     "body-parser": ">=2.4.0",
     "fast-uri": ">=3.1.7",
     "browserslist": ">=4.28.7",
-    "source-map-js": ">=1.2.2"
+    "source-map-js": ">=1.2.2",
+    "cross-spawn": ">=7.1.1 <8",
+    "es-toolkit": ">=1.53.1 <2",
+    "axios": ">=1.21.0 <2"
   },
   "dependencies": {
     "@base-ui/react": "^1.4.1",

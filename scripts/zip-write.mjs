@@ -101,6 +101,14 @@ async function walk(dir, base = dir, out = []) {
     const full = join(dir, entry.name);
     if (entry.isDirectory()) await walk(full, base, out);
     else if (entry.isFile()) out.push(relative(base, full).split(sep).join("/"));
+    // Links used to be skipped without a word, which is how v0.10.3
+    // shipped with no database driver (issue #71). `.bin` is command
+    // shims nothing in a running app uses; any other link is content.
+    else if (entry.isSymbolicLink() && !dir.split(sep).includes(".bin")) {
+      throw new Error(
+        `${relative(base, full)} is a symbolic link, which this archive cannot carry. Copy the real files in first.`,
+      );
+    }
   }
   return out;
 }

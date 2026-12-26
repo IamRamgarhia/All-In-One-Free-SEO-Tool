@@ -135,6 +135,12 @@ jobs:
       - name: Package it
         run: node scripts/build-prebuilt-zip.mjs --payload dist/payload --out dist
 
+      - name: Start the packaged app from the finished zip
+        # The archive, not the folder it was made from. v0.10.3 lost its
+        # database driver between the two (issue #71).
+        shell: bash
+        run: node scripts/payload-smoke.mjs dist/seo-tool-prebuilt-*.zip
+
       - name: Check the asset name carries THIS run's version
         shell: bash
         run: |
@@ -250,6 +256,9 @@ jobs:
 
       - name: Build the payload
         run: node scripts/build-payload.mjs --out dist/installer-payload
+
+      - name: Start the packaged app
+        run: node scripts/payload-smoke.mjs dist/installer-payload
 
       # ─── Portable Node ──────────────────────────────────────────────
       - name: Fetch node.exe and verify its checksum

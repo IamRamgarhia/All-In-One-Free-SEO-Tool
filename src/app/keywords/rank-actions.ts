@@ -174,8 +174,8 @@ export async function checkRankAction(
       screenshot: true,
       device,
       ...locale,
-    });
-    buffer = r2.screenshotBuffer;
+    }).catch(() => null);
+    buffer = r2?.screenshotBuffer;
   }
 
   if (buffer) {
@@ -249,6 +249,8 @@ export type BatchRankSummary = {
   fromGsc: number;
   fromScrape: number;
   failed: number;
+  /** Why the first failed check failed, so the button can say. */
+  error?: string;
 };
 
 /**
@@ -308,7 +310,10 @@ export async function checkAllRanksAction(): Promise<BatchRankSummary> {
   // common case this loop is now fast anyway.
   for (const k of valid) {
     const r = await checkRankAction(k.id, "desktop", snapshots.get(k.clientId));
-    if (!r.ok) summary.failed++;
+    if (!r.ok) {
+      summary.failed++;
+      summary.error ??= r.error;
+    }
     else if (r.source === "gsc") summary.fromGsc++;
     else summary.fromScrape++;
   }

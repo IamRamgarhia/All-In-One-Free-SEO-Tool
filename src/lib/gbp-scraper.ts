@@ -231,7 +231,11 @@ export async function scrapeGbp(rawUrl: string): Promise<GbpReport> {
     } finally {
       await page.close().catch(() => {});
     }
-  });
+  }).catch((err: unknown) => ({
+    ...out,
+    ok: false,
+    error: (err as Error).message,
+  }));
 }
 
 /**

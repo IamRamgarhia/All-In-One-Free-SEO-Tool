@@ -120,5 +120,8 @@ export async function checkLocalRank(opts: {
     } finally {
       await page.close().catch(() => {});
     }
-  }, { viewport: { width: 1280, height: 1600 } });
+  }, { viewport: { width: 1280, height: 1600 } }).catch((err: unknown) => ({
+    ...out,
+    error: (err as Error).message,
+  }));
 }

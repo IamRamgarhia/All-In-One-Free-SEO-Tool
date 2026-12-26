@@ -79,11 +79,37 @@ export type BingPageStat = {
 export async function getBingTopPages(opts: {
   siteUrl: string;
 }): Promise<BingPageStat[]> {
-  type R = { d: BingPageStat[] | null };
+  type R = { d: RawBingPageStat[] | null };
   const data = await bingFetch<R>("GetPageStats", {
     siteUrl: opts.siteUrl,
   });
-  return data.d ?? [];
+  return parseBingPageStats(data.d);
+}
+
+type RawBingPageStat = Partial<BingPageStat> & { Query?: string };
+
+/**
+ * GetPageStats answers with the same QueryStats shape as GetQueryStats,
+ * so the page's address arrives in `Query`. Reading `Page` gave undefined
+ * and crashed the Bing tool for everyone with page data (issue #70).
+ * Rows with no address in either field are dropped: there is nothing to
+ * show or link to.
+ */
+export function parseBingPageStats(
+  rows: RawBingPageStat[] | null | undefined,
+): BingPageStat[] {
+  return (rows ?? []).flatMap((r) => {
+    const page = r.Page || r.Query;
+    if (!page) return [];
+    return [
+      {
+        Page: page,
+        Clicks: r.Clicks ?? 0,
+        Impressions: r.Impressions ?? 0,
+        AvgImpressionPosition: r.AvgImpressionPosition ?? 0,
+      },
+    ];
+  });
 }
 
 export type BingCrawlIssue = {

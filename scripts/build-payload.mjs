@@ -50,6 +50,7 @@ import {
 import { execFileSync } from "node:child_process";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { materializeExternals, unresolvedExternals } from "./payload-externals.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
@@ -269,6 +270,16 @@ try {
   die(`Installing production dependencies failed: ${err.message}`);
 }
 
+// Turbopack requires external packages under hashed names that exist
+// only as symlinks into this build machine. See payload-externals.mjs.
+{
+  const made = materializeExternals({
+    aliasDir: join(ROOT, ".next/standalone/.next/node_modules"),
+    outDir: OUT,
+  });
+  say(`Made ${made.length} external package aliases real: ${made.map((m) => m.name).join(", ")}`);
+}
+
 // The refusal. Two mechanisms (next.config.ts excludes, and this
 // allowlist) have to both fail before this fires — which is the point.
 const leaked = scanForPrivateFiles(OUT);
@@ -426,6 +437,16 @@ say(
 
 say("Checking the payload can open a database and load Playwright...");
 verifyPayloadLoads();
+{
+  const missing = unresolvedExternals(OUT);
+  if (missing.length > 0) {
+    die(
+      `The server asks for packages this payload does not contain:\n` +
+        missing.map((m) => `      ${m}`).join("\n") +
+        `\n\n    Every page that touches the database would fail (issue #71).`,
+    );
+  }
+}
 say("  ok");
 
 /**
