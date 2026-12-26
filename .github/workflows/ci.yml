@@ -28,7 +28,7 @@ jobs:
     # any change.
     #
     # 24.04 is "noble", which is exactly what this project's own
-    # Dockerfile runs on (mcr.microsoft.com/playwright:v1.59.1-noble).
+    # Dockerfile runs on (mcr.microsoft.com/playwright:v1.65.2-noble).
     # Pinning makes CI match the image the app actually ships on, rather
     # than drifting ahead of it — and docker-playwright-version.test.ts
     # already exists because that version is written in two places that

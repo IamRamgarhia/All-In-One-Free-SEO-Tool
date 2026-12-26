@@ -9,6 +9,7 @@ function fakeSpawn() {
   const child = Object.assign(new EventEmitter(), {
     stdout: new EventEmitter(),
     stderr: new EventEmitter(),
+    kill: vi.fn(),
   });
   const run = vi.fn(() => child);
   return { child, run, asSpawn: run as unknown as typeof spawn };
@@ -46,6 +47,32 @@ describe("startBrowserInstall", () => {
     expect(m.startBrowserInstall(second.asSpawn, HERE).status).toBe("running");
     second.child.emit("close", 0);
     expect(m.browserInstallState().status).toBe("done");
+  });
+
+  it("gives up on a download that goes silent, and a late exit cannot touch the retry", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const m = await import("./browser-install");
+      const first = fakeSpawn();
+      m.startBrowserInstall(first.asSpawn, HERE);
+      vi.advanceTimersByTime(9 * 60_000);
+      first.child.stdout.emit("data", Buffer.from("50%"));
+      vi.advanceTimersByTime(9 * 60_000);
+      expect(m.browserInstallState().status).toBe("running");
+      vi.advanceTimersByTime(2 * 60_000);
+      expect(m.browserInstallState()).toEqual({
+        status: "failed",
+        detail: "the download stopped responding",
+      });
+      expect(first.child.kill).toHaveBeenCalled();
+
+      m.startBrowserInstall(fakeSpawn().asSpawn, HERE);
+      first.child.emit("close", 1);
+      expect(m.browserInstallState().status).toBe("running");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("fails at once when playwright itself is missing", async () => {

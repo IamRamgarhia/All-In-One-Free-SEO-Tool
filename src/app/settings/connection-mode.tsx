@@ -142,7 +142,7 @@ export function ConnectionModePicker({
         </p>
       </div>
 
-      {mode === "both" && (
+      {mode === "both" && status.api.ok && (
         <p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-2 text-[11px] leading-relaxed text-emerald-900 dark:text-emerald-100/90">
           <strong>Both connected — nothing is missing.</strong> Your chat app
           does the writing while it is waiting for work, and your key is the
@@ -154,6 +154,7 @@ export function ConnectionModePicker({
 
       <ModePreview
         mode={mode}
+        hasKey={status.api.ok}
         mcpToolCount={mcpToolCount}
         mcpToolNames={mcpToolNames}
       />

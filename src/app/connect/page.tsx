@@ -11,7 +11,10 @@ import { getGoogleConnectionStatus } from "@/lib/google-oauth";
 import { getSetting } from "@/lib/settings-store";
 import { INTEGRATIONS, type IntegrationStatus } from "@/lib/integrations";
 import { MCP_TOOL_LIST } from "@/lib/mcp/server";
-import { getConnectionMode } from "../settings/connection-mode-actions";
+import {
+  getAiConnectionStatus,
+  getConnectionMode,
+} from "../settings/connection-mode-actions";
 import { ConnectList } from "./list";
 
 /**
@@ -30,6 +33,9 @@ export default async function ConnectPage() {
   // Deciding without it means finding out later that the tool you wanted
   // needs the other one.
   const mode = await getConnectionMode().catch(() => "none" as const);
+  const hasKey = await getAiConnectionStatus()
+    .then((s) => s.api.ok)
+    .catch(() => false);
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -43,6 +49,7 @@ export default async function ConnectPage() {
         integrations={INTEGRATIONS}
         status={status}
         mode={mode}
+        hasKey={hasKey}
         mcpToolCount={MCP_TOOL_LIST.length}
         mcpToolNames={MCP_TOOL_LIST.map((t) => t.name)}
       />

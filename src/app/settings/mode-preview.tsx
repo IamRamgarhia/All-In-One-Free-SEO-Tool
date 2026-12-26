@@ -119,10 +119,13 @@ type Row = {
 
 export function ModePreview({
   mode,
+  hasKey,
   mcpToolCount,
   mcpToolNames,
 }: {
   mode: ConnectionMode;
+  /** False when a waiting chat app alone is what makes the AI pages run. */
+  hasKey: boolean;
   mcpToolCount: number;
   mcpToolNames: string[];
 }) {
@@ -133,7 +136,7 @@ export function ModePreview({
     label: `All ${LISTED_TOOL_COUNT} tools in this app`,
     detail: `Including the ${NEEDS_KEY_COUNT} that need a model — content briefs, meta rewrites, schema, summaries.`,
     tools: needsKey,
-    openLabel: `Show the ${NEEDS_KEY_COUNT} a key unlocks`,
+    openLabel: `Show the ${NEEDS_KEY_COUNT} that need AI`,
   };
 
   const freeRow: Row = {
@@ -166,9 +169,11 @@ export function ModePreview({
             detail: "Anything in here that calls a model.",
           },
           {
-            ok: true,
-            label: "Work that runs while you're away",
-            detail: "Overnight audits, scheduled reports, alerts.",
+            ok: hasKey,
+            label: "AI work that runs while you're away",
+            detail: hasKey
+              ? "Overnight summaries and drafts, with no chat open."
+              : "Needs a key as backup: your chat app only works while it is open.",
           },
         ]
       : mode === "mcp"

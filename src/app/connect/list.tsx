@@ -31,12 +31,14 @@ export function ConnectList({
   integrations,
   status,
   mode,
+  hasKey,
   mcpToolCount,
   mcpToolNames,
 }: {
   integrations: Integration[];
   status: Record<string, IntegrationStatus>;
   mode: ConnectionMode;
+  hasKey: boolean;
   mcpToolCount: number;
   mcpToolNames: string[];
 }) {
@@ -83,6 +85,7 @@ export function ConnectList({
                     i.id === "ai" ? (
                       <ModePreview
                         mode={mode}
+                        hasKey={hasKey}
                         mcpToolCount={mcpToolCount}
                         mcpToolNames={mcpToolNames}
                       />
