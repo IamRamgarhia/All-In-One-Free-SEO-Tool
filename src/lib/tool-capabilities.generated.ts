@@ -3,8 +3,8 @@
 // graph (see tool-capabilities.derive.ts) and by reading the tool copy out
 // of tools-grid.tsx. tool-capabilities.test.ts fails when this drifts.
 //
-// 226 routes · 100 need AI · 74 use a browser.
-// 91 are /tools/* · 33 need AI · 91 carry copy.
+// 227 routes · 100 need AI · 74 use a browser.
+// 92 are /tools/* · 33 need AI · 92 carry copy.
 
 export const TOOL_CAPABILITIES = [
   { route: "/", needsAI: true, aiUsage: "required", usesBrowser: true },
@@ -230,6 +230,7 @@ export const TOOL_CAPABILITIES = [
   { route: "/tools/utm-attribution", needsAI: false, aiUsage: "none", usesBrowser: false, title: "Multi-touch attribution (UTM)", description: "First-touch, last-touch, assisted, linear, position-based attribution from any UTM-tagged touch CSV. No CRM needed." },
   { route: "/tools/wayback", needsAI: false, aiUsage: "none", usesBrowser: false, title: "Wayback Machine timeline", description: "How did a URL look 2 years ago? Internet Archive CDX, free, no key." },
   { route: "/tools/wp-hack-scan", needsAI: false, aiUsage: "none", usesBrowser: false, title: "WordPress hack / malware scan ⭐", description: "Probes a live WP site for compromise indicators: backdoor files, exposed configs, JS injection, hidden iframes, spam injection, cloaking. Returns containment + cleanup + prevention playbook." },
+  { route: "/tools/yandex", needsAI: false, aiUsage: "none", usesBrowser: false, title: "Yandex Webmaster", description: "Your site in Yandex search — queries, clicks, pages in search, problems and sitemaps. Free and read-only." },
   { route: "/tools/youtube", needsAI: false, aiUsage: "none", usesBrowser: false, title: "YouTube keyword research", description: "Real video data — view counts, channels, recurring tag phrases. Free YouTube Data API tier (100 searches a day)." },
   { route: "/tools/youtube-audit", needsAI: true, aiUsage: "required", usesBrowser: false, title: "YouTube SEO audit", description: "Paste any YouTube URL → 14-point checklist (title, description, chapters, hashtags, tags, captions, thumbnail, like ratio, freshness) + AI fix steps. Free — uses oEmbed + watch-page scrape." },
   { route: "/welcome", needsAI: false, aiUsage: "none", usesBrowser: false },

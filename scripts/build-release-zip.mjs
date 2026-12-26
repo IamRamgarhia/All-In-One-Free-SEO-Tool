@@ -11,7 +11,7 @@
  *
  * So the shipped layout is not the repo layout:
  *
- *   SEO Tool - WINDOWS.hta     <- double-click this
+ *   SEO Tool - WINDOWS.cmd     <- double-click this
  *   SEO Tool - MAC.command     <- or this
  *   SEO Tool - LINUX.sh        <- or this
  *   READ ME FIRST.txt
@@ -195,7 +195,7 @@ function main() {
     say("Placing the launchers...");
     const templates = join(ROOT, "release-templates");
     for (const name of [
-      "SEO Tool - WINDOWS.hta",
+      "SEO Tool - WINDOWS.cmd",
       "SEO Tool - MAC.command",
       "SEO Tool - LINUX.sh",
       "READ ME FIRST.txt",

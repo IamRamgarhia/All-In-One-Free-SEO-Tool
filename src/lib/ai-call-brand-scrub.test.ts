@@ -32,7 +32,8 @@ vi.mock("./provider-dispatch", () => ({
 }));
 
 vi.mock("./api-keys", () => ({
-  getActiveProvider: async () => "gemini",
+  getCallableProvider: async () => "gemini",
+  backupProvider: async () => null,
   getApiKey: async () => "test-key-not-a-real-one",
   getOllamaUrl: async () => null,
 }));

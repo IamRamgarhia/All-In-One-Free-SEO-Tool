@@ -5,7 +5,7 @@ import { db } from "@/db/client";
 import { clients } from "@/db/schema";
 import { isNotNull } from "drizzle-orm";
 import { PageHeader } from "@/components/shell/page-header";
-import { getAiAvailability } from "@/lib/ai-availability";
+import { getYandexToken } from "@/lib/yandex-webmaster";
 import { getBingApiKey } from "@/lib/bing-webmaster";
 import { getGoogleConnectionStatus } from "@/lib/google-oauth";
 import { getSetting } from "@/lib/settings-store";
@@ -70,9 +70,11 @@ async function currentStatus(): Promise<Record<string, IntegrationStatus>> {
   };
 
   await Promise.all([
-    safe("ai", async () => (await getAiAvailability()).available),
+    // "mcp" is a chat app that is connected but not waiting for work.
+    safe("ai", async () => ["api", "both"].includes(await getConnectionMode())),
     safe("google", async () => (await getGoogleConnectionStatus()).connected),
     safe("bing", async () => (await getBingApiKey()) !== null),
+    safe("yandex", async () => (await getYandexToken()) !== null),
     safe("pagespeed", async () => {
       // "api.pagespeed" — the key this app actually stores it under.
       // Guessing the name would have shown "not connected" forever for

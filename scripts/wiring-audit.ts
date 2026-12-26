@@ -61,7 +61,7 @@ const NOT_A_CHECK = new Set([
   "search-volume", "keyword-difficulty", "intent-classifier", "serp-features",
   "serp-volatility", "crux", "crux-origin", "branded-split",
   "utm-attribution", "gsc-coverage", "rank-where", "external",
-  "bing", "domain-overview", "robots-history", "link-graph", "pagerank",
+  "bing", "yandex", "domain-overview", "robots-history", "link-graph", "pagerank",
   "anchor-distribution", "backlink-discovery",
   // Analyses the shape of a page's links — how many are external,
   // how many nofollow, which anchors repeat — and never checks whether

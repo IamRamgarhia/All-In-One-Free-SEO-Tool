@@ -34,22 +34,22 @@
     Mac ......... SEO Tool - MAC
     Linux ....... SEO Tool - LINUX
 
-  A small window opens with one button.
+  A black window opens and tells you what it is doing.
 
 
 -----------------------------------------------------------
-  STEP 3 - CLICK SET UP, THEN WAIT
+  STEP 3 - START THE SETUP, THEN WAIT
 -----------------------------------------------------------
 
-  Click "Set up the SEO Tool". There is nothing to fill in.
+  On Windows, press any key to start. On Mac and Linux it
+  starts by itself. There is nothing to fill in.
 
   It fetches what the app needs and builds it. Be honest
   with yourself about the wait: this is a full web app, so
   the first run takes about 3 to 10 minutes and downloads
   a few hundred MB. Every run after that starts in seconds.
 
-  A black window appears while it works. Leave it alone -
-  it closes on its own.
+  Leave the window alone while it works.
 
   You do NOT need administrator rights. Nothing is added to
   Windows outside this folder. If Node.js is not on your
@@ -140,8 +140,9 @@
 
   "The first setup failed"
       Almost always no internet, or antivirus holding a
-      file while it is being written. Open the launcher and
-      choose "Set up again (repair)".
+      file while it is being written. Fix that, delete
+      the node_modules folder inside _system if there is one,
+      then open the launcher again.
 
 
 -----------------------------------------------------------

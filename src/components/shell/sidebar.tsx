@@ -415,7 +415,7 @@ export function Sidebar({
                                     // already owns that meaning, and two
                                     // things that look selected is worse
                                     // than neither.
-                                    "relative flex items-center gap-2 rounded-md bg-rose-500/[0.07] px-2 py-1.5 text-sm text-rose-100/90 ring-1 ring-inset ring-rose-400/20 transition-colors hover:bg-rose-500/[0.14] hover:text-rose-50"
+                                    "relative flex items-center gap-2 rounded-md bg-rose-500/[0.07] px-2 py-1.5 text-sm text-rose-100/90 ring-1 ring-inset ring-rose-400/20 transition-colors hover:bg-rose-500/[0.14] hover:text-rose-200"
                                   : "relative flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
                           }
                         >

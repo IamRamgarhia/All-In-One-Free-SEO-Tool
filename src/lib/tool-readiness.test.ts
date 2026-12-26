@@ -41,7 +41,7 @@ describe("amber means something specific is missing", () => {
     const r = toolReadiness({ href: "/seo-chat", hasAiKey: false });
     expect(r.state).toBe("blocked");
     if (r.state !== "blocked") return;
-    expect(r.label).toMatch(/AI key/i);
+    expect(r.label).toMatch(/needs AI/i);
     expect(r.fixHref).toBe("/settings#ai");
   });
 

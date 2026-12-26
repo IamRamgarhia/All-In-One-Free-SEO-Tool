@@ -61,18 +61,18 @@ async function pickNextStep(): Promise<Step | null> {
   // connected Claude or ChatGPT subscription drives the same tools, and
   // testing only for keys kept telling people to set up something they
   // had already set up.
-  const { available: aiAvailable } = await getAiAvailability().catch(() => ({
+  const { available, hasSubscription } = await getAiAvailability().catch(() => ({
     available: false,
     hasKey: false,
     hasSubscription: false,
     client: null,
   }));
-  if (!aiAvailable) {
+  if (!available && !hasSubscription) {
     const s = await maybe({
       id: "ai",
       href: "/settings#ai",
-      label: "Connect an AI provider",
-      detail: "Free Gemini or Groq — takes 2 min",
+      label: "Connect an AI",
+      detail: "Your own Claude app, or a free key",
       primary: true,
     });
     if (s) return s;

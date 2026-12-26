@@ -703,6 +703,15 @@ export const TOOLS: ToolEntry[] = [
     keywords: "bing webmaster insights",
   },
   {
+    href: "/tools/yandex",
+    icon: Globe,
+    title: "Yandex Webmaster",
+    description:
+      "Your site in Yandex search — queries, clicks, pages in search, problems and sitemaps. Free and read-only.",
+    accent: "cyan",
+    keywords: "yandex webmaster russia queries clicks sitemap",
+  },
+  {
     href: "/tools/crux",
     icon: Activity,
     title: "Real-user CWV (CrUX)",

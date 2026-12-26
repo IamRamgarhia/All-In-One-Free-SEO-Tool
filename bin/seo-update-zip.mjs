@@ -251,11 +251,11 @@ async function main() {
     /**
      * The launchers live one level ABOVE the app.
      *
-     * A release unpacks as `SEO Tool - WINDOWS.hta` + `READ ME FIRST.txt`
+     * A release unpacks as `SEO Tool - WINDOWS.cmd` + `READ ME FIRST.txt`
      * beside a `_system/` folder holding the project, so package.json —
      * and therefore ROOT — is `_system`. Copying only the payload leaves
      * the launchers frozen at whatever version was first downloaded,
-     * which is how someone ends up running an old .hta against a current
+     * which is how someone ends up running an old launcher against a current
      * app and hitting a bug that was fixed long ago. They are also the
      * files most likely to need a fix, being the first thing that runs.
      *
@@ -268,7 +268,7 @@ async function main() {
       let refreshed = 0;
       for (const entry of readdirSync(stage, { withFileTypes: true })) {
         if (!entry.isFile()) continue;
-        if (!/\.(hta|command|sh|txt)$/i.test(entry.name)) continue;
+        if (!/\.(cmd|command|sh|txt)$/i.test(entry.name)) continue;
         cpSync(join(stage, entry.name), join(parent, entry.name), { force: true });
         refreshed++;
       }

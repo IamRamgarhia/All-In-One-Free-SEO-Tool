@@ -34,6 +34,7 @@ describe("every integration is set up to be followed", () => {
       "/settings#email",
       "/settings/google",
       "/tools/bing",
+      "/tools/yandex",
       "/clients",
     ];
     for (const i of INTEGRATIONS) {

@@ -140,6 +140,29 @@ export const INTEGRATIONS: Integration[] = [
     group: "data",
   },
   {
+    id: "yandex",
+    label: "Yandex Webmaster",
+    tier: "free",
+    minutes: 5,
+    whatYouGet: [
+      "The searches that bring people from Yandex, with clicks, impressions and position",
+      "How many of your pages are in Yandex search, and the problems it found",
+    ],
+    withoutIt:
+      "Nothing changes for Google. You only need this if some of your visitors come from Yandex.",
+    keyUrl: "https://oauth.yandex.ru/client/new",
+    keyUrlLabel: "Yandex OAuth",
+    steps: [
+      "Verify your site in Yandex Webmaster if you haven't already.",
+      "Create a free app at Yandex OAuth with only the webmaster:hostinfo permission.",
+      "Open the Yandex page below, paste the app's ClientID and follow its link to get a token.",
+      "Paste the token on the same page. It lasts about six months.",
+    ],
+    setupHref: "/tools/yandex",
+    setupLabel: "Connect Yandex",
+    group: "data",
+  },
+  {
     id: "pagespeed",
     label: "PageSpeed Insights",
     tier: "free",

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The whole launcher for macOS and Linux, in one place.
 #
-# Windows gets an .hta window because Windows can draw one with nothing
+# Windows gets its own .cmd because Windows can run one with nothing
 # installed. On macOS and Linux the terminal that opens when you
 # double-click IS the window, so this prints the same few states in
 # words: what is happening, what it needs, and what it will do next.

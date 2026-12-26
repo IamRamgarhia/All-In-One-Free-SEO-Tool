@@ -1,4 +1,4 @@
-import { cache } from "react";
+import { headers } from "next/headers";
 import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { clients } from "@/db/schema";
@@ -129,21 +129,29 @@ export async function callAI(opts: AiCallOptions): Promise<string | null> {
  *
  *     return { ok: true, rows, aiFailure: lastAiFailure() };
  *
- * `cache()` scopes the holder to one request, so two users hitting
- * different tools at the same time can't see each other's failure — the
- * bug a module-level variable would have introduced.
+ * Keyed on the request, so two users hitting different tools at the same
+ * time can't see each other's failure — the bug a module-level variable
+ * would have introduced.
+ *
+ * This was React's `cache()`, which only remembers during a page render.
+ * Nearly every caller is a server action, where it hands out a new holder
+ * each time, so the reason was recorded and never read back. Next returns
+ * the same `headers()` object for the whole of a request, actions included.
  */
-const failureHolder = cache((): { current: AiFailure | null } => ({
-  current: null,
-}));
+const failures = new WeakMap<object, AiFailure>();
+
+/** Null outside a request: the scheduler, or a script. */
+function currentRequest(): object | null {
+  try {
+    return headers();
+  } catch {
+    return null;
+  }
+}
 
 function recordAiFailure(failure: AiFailure): void {
-  try {
-    failureHolder().current = failure;
-  } catch {
-    // Outside a request scope (scheduler, scripts). Nothing to show a
-    // user there, and this must never break the caller.
-  }
+  const request = currentRequest();
+  if (request) failures.set(request, failure);
 }
 
 /**
@@ -153,11 +161,8 @@ function recordAiFailure(failure: AiFailure): void {
  * is safe to add unconditionally.
  */
 export function lastAiFailure(): AiFailure | null {
-  try {
-    return failureHolder().current;
-  } catch {
-    return null;
-  }
+  const request = currentRequest();
+  return (request && failures.get(request)) ?? null;
 }
 
 /**

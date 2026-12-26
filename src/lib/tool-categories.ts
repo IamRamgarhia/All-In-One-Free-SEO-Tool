@@ -218,6 +218,7 @@ const EXPLICIT: Record<string, ToolCategoryId> = {
   "/tools/browser-agent": "occasional",
   "/tools/utm-attribution": "occasional",
   "/tools/bing": "occasional",
+  "/tools/yandex": "occasional",
   "/tools/screenshot-import": "occasional",
   "/tools/disavow": "occasional",
   "/tools/outreach-personalize": "occasional",

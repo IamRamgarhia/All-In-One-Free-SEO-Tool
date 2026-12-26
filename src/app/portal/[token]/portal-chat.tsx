@@ -113,7 +113,7 @@ export function PortalChat({ token }: { token: string }) {
                 <div
                   className={
                     m.role === "user"
-                      ? "ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-violet-500/15 px-3 py-2 text-violet-50 ring-1 ring-inset ring-violet-500/30"
+                      ? "ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-violet-500/15 px-3 py-2 text-foreground ring-1 ring-inset ring-violet-500/30"
                       : "max-w-[90%] rounded-2xl rounded-bl-md bg-white/[0.04] px-3 py-2 ring-1 ring-inset ring-white/5"
                   }
                 >

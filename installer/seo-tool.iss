@@ -371,8 +371,10 @@ begin
   StringChangeEx(Node, '''', '''''', True);
   Exec(
     ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    '-NoProfile -NonInteractive -Command "Get-Process node -ErrorAction SilentlyContinue'
-      + ' | Where-Object { $_.Path -eq ''' + Node + ''' } | Stop-Process -Force"',
+    // Not Get-Process: from a 32-bit setup it cannot see a 64-bit path.
+    '-NoProfile -NonInteractive -Command "Get-CimInstance Win32_Process'
+      + ' | Where-Object { $_.ExecutablePath -eq ''' + Node + ''' }'
+      + ' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"',
     '', SW_HIDE, ewWaitUntilTerminated, Code);
   Sleep(500);
 end;

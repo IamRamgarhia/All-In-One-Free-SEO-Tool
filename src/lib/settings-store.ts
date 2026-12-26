@@ -220,6 +220,8 @@ export type SettingKey =
   | "outreach.sender_name"
   | "indexnow.key"
   | "bing.api_key"
+  /** Encrypted. See lib/yandex-webmaster.ts. */
+  | "yandex.oauth_token"
   | "youtube.api_key"
   // Browser pool — controls headless chromium concurrency + outbound proxies.
   // proxies is a newline-separated list of "http://user:pass@host:port" or
