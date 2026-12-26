@@ -92,7 +92,7 @@ export async function buildProposal(input: {
       .select()
       .from(audits)
       .where(
-        and(eq(audits.clientId, client.id), eq(audits.status, "completed")),
+        and(eq(audits.clientId, client.id), eq(audits.status, "completed"), eq(audits.kind, "crawler")),
       )
       .orderBy(desc(audits.id))
       .limit(1);

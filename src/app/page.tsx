@@ -4,7 +4,7 @@ import { OPEN_TASK_STATUSES } from "@/lib/task-status";
 
 export const dynamic = "force-dynamic";
 
-import { count, desc, eq, inArray } from "drizzle-orm";
+import { and, count, desc, eq, inArray } from "drizzle-orm";
 import {
   ArrowUpRight,
   Bot,
@@ -114,7 +114,7 @@ export default async function DashboardPage() {
       createdAt: audits.createdAt,
     })
     .from(audits)
-    .where(eq(audits.status, "completed"))
+    .where(and(eq(audits.status, "completed"), eq(audits.kind, "crawler")))
     .orderBy(desc(audits.createdAt))
     .limit(30);
 

@@ -1,6 +1,6 @@
 "use server";
 
-import { count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
   audits,
@@ -38,7 +38,13 @@ async function buildClientContext(clientId: number): Promise<string | null> {
   const [latestAudit] = await db
     .select()
     .from(audits)
-    .where(eq(audits.clientId, clientId))
+    .where(
+      and(
+        eq(audits.clientId, clientId),
+        eq(audits.status, "completed"),
+        eq(audits.kind, "crawler"),
+      ),
+    )
     .orderBy(desc(audits.createdAt))
     .limit(1);
 

@@ -9,6 +9,7 @@
  */
 
 import PDFDocument from "pdfkit";
+import { parseMarkdown, makeTextPrintable } from "./pdf-text";
 import { and, asc, desc, eq, gte } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
@@ -84,7 +85,7 @@ export async function generateQuarterlyStrategyPdf(
   const cutoff180 = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000);
 
   const [
-    snapshots,
+    allSnapshots,
     completedAudits,
     doneTasks,
     publishedBriefs,
@@ -95,16 +96,20 @@ export async function generateQuarterlyStrategyPdf(
     db
       .select()
       .from(clientMetricSnapshots)
-      .where(eq(clientMetricSnapshots.clientId, clientId))
-      .orderBy(asc(clientMetricSnapshots.capturedAt))
-      .limit(60),
+      .where(
+        and(
+          eq(clientMetricSnapshots.clientId, clientId),
+          gte(clientMetricSnapshots.capturedAt, cutoff90),
+        ),
+      )
+      .orderBy(asc(clientMetricSnapshots.capturedAt)),
     db
       .select()
       .from(audits)
       .where(
         and(
           eq(audits.clientId, clientId),
-          eq(audits.status, "completed"),
+          eq(audits.status, "completed"), eq(audits.kind, "crawler"),
           gte(audits.completedAt, cutoff90),
         ),
       )
@@ -176,10 +181,22 @@ export async function generateQuarterlyStrategyPdf(
         : Promise.resolve([]),
     ]);
 
+  // One a day, the last of each. Making a report takes one, so a busy
+  // afternoon looked like a trend.
+  const snapshots = [
+    ...new Map(allSnapshots.map((s) => [s.capturedAt.toDateString(), s])).values(),
+  ];
   const earliest = snapshots[0] ?? null;
   const latest = snapshots[snapshots.length - 1] ?? null;
   const positiveMentions = mentions90.filter((m) => m.sentiment > 0).length;
   const negativeMentions = mentions90.filter((m) => m.sentiment < 0).length;
+  const daysTracked = earliest
+    ? Math.round((Date.now() - earliest.capturedAt.getTime()) / 86_400_000)
+    : 0;
+  // A figure nobody has measured is left out. Sent as "–", it came back as
+  // "zero organic clicks" and "zero ROI" in a document for the client.
+  const change = (label: string, from?: number | null, to?: number | null) =>
+    from == null || to == null ? "" : `  ${label}: ${from} to ${to}`;
   const linksBuiltLastQ = linksBuiltPrevQ.length - linksBuiltThisQ.length;
 
   // AI strategic narrative — three sections: what worked, what didn't,
@@ -190,34 +207,35 @@ export async function generateQuarterlyStrategyPdf(
       `Client: ${client.name} (${client.url})`,
       client.niche ? `Niche: ${client.niche}` : "",
       "",
-      "90-day deltas (baseline → current):",
-      earliest && latest
-        ? `  Health score: ${earliest.healthScore} → ${latest.healthScore}`
-        : "",
-      earliest && latest
-        ? `  Organic clicks (28d): ${earliest.organicClicks ?? "–"} → ${latest.organicClicks ?? "–"}`
-        : "",
-      earliest && latest
-        ? `  Top-10 keywords: ${earliest.top10Count ?? "–"} → ${latest.top10Count ?? "–"}`
-        : "",
-      earliest && latest
-        ? `  Backlinks logged: ${earliest.backlinkCount ?? "–"} → ${latest.backlinkCount ?? "–"}`
-        : "",
+      `Quarter: Q${Math.floor(new Date().getUTCMonth() / 3) + 1} ${new Date().getUTCFullYear()}. This site has been tracked for ${daysTracked} days.`,
+      "First to latest measurement in the last 90 days:",
+      change("Health score", earliest?.healthScore, latest?.healthScore),
+      change("Organic clicks (28d)", earliest?.organicClicks, latest?.organicClicks),
+      change("Top-10 keywords", earliest?.top10Count, latest?.top10Count),
+      change("Backlinks logged", earliest?.backlinkCount, latest?.backlinkCount),
       "",
       `Tasks completed: ${doneTasks.length}`,
       `Content briefs created: ${publishedBriefs.length}`,
       `Manual links built: ${linksBuiltThisQ.length} (vs ${linksBuiltLastQ} prior quarter)`,
-      `Brand mentions: ${mentions90.length} (${positiveMentions} positive, ${negativeMentions} negative)`,
+      mentions90.length === 0
+        ? ""
+        : `Brand mentions: ${mentions90.length} (${positiveMentions} positive, ${negativeMentions} negative)`,
       "",
-      "Top organic keywords (last 90 days):",
+      gscTopReal.length === 0
+        ? "Search clicks and rankings: not connected, so not known. Do not state or imply any."
+        : "Top organic keywords (last 90 days):",
       ...gscTopReal.slice(0, 5).map(
         (q) =>
           `  - "${q.query}": ${q.clicks} clicks, position ${q.position.toFixed(1)}`,
       ),
       "",
+      "Only use the figures above. Nothing logged means nothing was logged in this tool, not that nobody worked. Never turn an absence into an achievement or a failure.",
+      daysTracked < 45
+        ? "Tracking has only just started: say plainly that this is a starting point, keep 'what worked' and 'what didn't' to what was measured, and put the weight on next steps."
+        : "",
       "Write a quarterly strategy narrative with three sections:",
-      "1. What worked (3 bullets) — ground in the numbers above",
-      "2. What didn't (2 bullets) — what to stop doing or fix",
+      "1. What worked (up to 3 bullets) — ground in the numbers above",
+      "2. What didn't (up to 2 bullets) — what to stop doing or fix",
       "3. Next quarter's focus (3 bullets) — concrete, prioritised, anchored in data",
       "",
       "≤300 words total. No marketing fluff. Bullets only inside each section. Use Markdown headings.",
@@ -281,6 +299,8 @@ export async function generateQuarterlyStrategyPdf(
     },
   });
 
+  makeTextPrintable(doc);
+
   doc.on("data", (chunk: Buffer) => buffers.push(chunk));
   const finished = new Promise<Buffer>((resolve) => {
     doc.on("end", () => resolve(Buffer.concat(buffers)));
@@ -304,8 +324,8 @@ export async function generateQuarterlyStrategyPdf(
     }
   }
 
+  if (headerLogo) doc.y = doc.page.margins.top + 55;
   doc
-    .moveDown(3)
     .fillColor(accent)
     .font("Helvetica-Bold")
     .fontSize(11)
@@ -356,15 +376,32 @@ export async function generateQuarterlyStrategyPdf(
       .fontSize(26)
       .text(cards[i].value, x + 12, cardY + 28);
   }
+  doc.x = doc.page.margins.left;
   doc.y = cardY + 90;
 
   // === Narrative ===
   drawHeading(doc, "Strategic narrative", accent);
-  doc
-    .fillColor(PALETTE.ink)
-    .font("Helvetica")
-    .fontSize(11)
-    .text(narrative, { lineGap: 4 });
+  for (const line of parseMarkdown(narrative)) {
+    ensureSpace(doc, line.kind === "heading" ? 60 : 30);
+    if (line.kind === "heading") doc.moveDown(0.6);
+    const indent = line.kind === "bullet" ? 14 : 0;
+    const left = doc.page.margins.left + indent;
+    const width = doc.page.width - doc.page.margins.right - left;
+    doc.fillColor(PALETTE.ink).fontSize(line.kind === "heading" ? 13 : 11);
+    if (indent) {
+      const y = doc.y;
+      doc.font("Helvetica").text("•", doc.page.margins.left, y, { lineBreak: false });
+      doc.y = y;
+    }
+    line.runs.forEach((run, i) => {
+      doc.font(run.bold ? "Helvetica-Bold" : "Helvetica");
+      const opts = { width, lineGap: 3, continued: i < line.runs.length - 1 };
+      if (i === 0) doc.text(run.text, left, doc.y, opts);
+      else doc.text(run.text, opts);
+    });
+    doc.x = doc.page.margins.left;
+    doc.moveDown(line.kind === "bullet" ? 0.3 : 0.5);
+  }
 
   doc.moveDown(1.5);
 
@@ -381,9 +418,9 @@ export async function generateQuarterlyStrategyPdf(
 
   // === Velocity table ===
   drawHeading(doc, "Velocity vs prior 90 days", accent);
-  drawKv(doc, "Manual links built", `${linksBuiltThisQ.length} this Q · ${linksBuiltLastQ} prior Q`);
+  drawKv(doc, "Manual links built", `${linksBuiltThisQ.length} in these 90 days · ${linksBuiltLastQ} in the 90 before`);
   drawKv(doc, "Audits completed", String(completedAudits.length));
-  drawKv(doc, "Brand mentions", `${mentions90.length} (${positiveMentions} +, ${negativeMentions} −)`);
+  if (mentions90.length > 0) drawKv(doc, "Brand mentions", `${mentions90.length} (${positiveMentions} +, ${negativeMentions} −)`);
   doc.moveDown(1);
 
   // === Top queries ===
@@ -413,7 +450,7 @@ export async function generateQuarterlyStrategyPdf(
     .font("Helvetica")
     .fontSize(9)
     .text(
-      `Generated ${today.toLocaleDateString()} · ${snapshots.length} snapshot${snapshots.length === 1 ? "" : "s"} since ${earliest?.capturedAt.toLocaleDateString() ?? "—"}.`,
+      `Generated ${today.toLocaleDateString()} · measured on ${snapshots.length} day${snapshots.length === 1 ? "" : "s"} since ${earliest?.capturedAt.toLocaleDateString() ?? "—"}.`,
       { align: "center" },
     );
 
@@ -429,7 +466,7 @@ function drawHeading(doc: PDFKit.PDFDocument, text: string, accent: string) {
     .fillColor(accent)
     .font("Helvetica-Bold")
     .fontSize(11)
-    .text(text.toUpperCase(), { characterSpacing: 1 });
+    .text(text.toUpperCase(), doc.page.margins.left, doc.y, { characterSpacing: 1 });
   const y = doc.y + 4;
   doc
     .strokeColor(accent)

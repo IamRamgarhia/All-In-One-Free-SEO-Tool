@@ -136,7 +136,7 @@ export async function getClientOverview(clientId: number): Promise<McpToolResult
   const [latestAudit] = await db
     .select()
     .from(audits)
-    .where(and(eq(audits.clientId, clientId), eq(audits.status, "completed")))
+    .where(and(eq(audits.clientId, clientId), eq(audits.status, "completed"), eq(audits.kind, "crawler")))
     .orderBy(desc(audits.id))
     .limit(1);
 
@@ -201,7 +201,7 @@ export async function listAuditIssues(opts: {
   const [latestAudit] = await db
     .select()
     .from(audits)
-    .where(and(eq(audits.clientId, opts.clientId), eq(audits.status, "completed")))
+    .where(and(eq(audits.clientId, opts.clientId), eq(audits.status, "completed"), eq(audits.kind, "crawler")))
     .orderBy(desc(audits.id))
     .limit(1);
 

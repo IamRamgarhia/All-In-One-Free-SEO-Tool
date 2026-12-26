@@ -165,7 +165,7 @@ export async function buildQuickWinTasks(opts: {
     .select({ id: audits.id })
     .from(audits)
     .where(
-      and(eq(audits.clientId, opts.clientId), eq(audits.status, "completed")),
+      and(eq(audits.clientId, opts.clientId), eq(audits.status, "completed"), eq(audits.kind, "crawler")),
     )
     .orderBy(desc(audits.completedAt))
     .limit(1);

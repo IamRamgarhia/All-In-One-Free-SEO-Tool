@@ -76,7 +76,7 @@ async function loadClientContext(clientId: number): Promise<string> {
   const [latest] = await db
     .select()
     .from(audits)
-    .where(and(eq(audits.clientId, clientId), eq(audits.status, "completed")))
+    .where(and(eq(audits.clientId, clientId), eq(audits.status, "completed"), eq(audits.kind, "crawler")))
     .orderBy(desc(audits.completedAt))
     .limit(1);
   if (latest) {
@@ -91,7 +91,7 @@ async function loadClientContext(clientId: number): Promise<string> {
   const recent = await db
     .select()
     .from(audits)
-    .where(and(eq(audits.clientId, clientId), eq(audits.status, "completed")))
+    .where(and(eq(audits.clientId, clientId), eq(audits.status, "completed"), eq(audits.kind, "crawler")))
     .orderBy(desc(audits.completedAt))
     .limit(6);
   if (recent.length > 1) {

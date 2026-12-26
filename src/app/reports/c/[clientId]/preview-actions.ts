@@ -55,7 +55,7 @@ export async function previewExecSummary(
   const completedAudits = await db
     .select()
     .from(audits)
-    .where(and(eq(audits.clientId, clientId), eq(audits.status, "completed")))
+    .where(and(eq(audits.clientId, clientId), eq(audits.status, "completed"), eq(audits.kind, "crawler")))
     .orderBy(desc(audits.completedAt));
   const latest = completedAudits[0] ?? null;
   const previous = completedAudits[1] ?? null;
@@ -72,7 +72,11 @@ export async function previewExecSummary(
     .from(tasks)
     .where(eq(tasks.clientId, clientId));
 
-  const doneTasks = allTasks.filter((t) => t.status === "done");
+  // Same 30 days as the PDF this previews.
+  const periodCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const doneTasks = allTasks.filter(
+    (t) => t.status === "done" && t.updatedAt >= periodCutoff,
+  );
   const openTasks = allTasks.filter((t) => isOpenTask(t.status));
 
   const topIssues = allIssues
@@ -118,7 +122,7 @@ export async function previewExecSummary(
     clientUrl: client.url,
     score: latest?.score ?? null,
     prevScore: previous?.score ?? null,
-    totalTasks: allTasks.length,
+    totalTasks: doneTasks.length + openTasks.length,
     doneTasks: doneTasks.length,
     openTasks: openTasks.length,
     topIssues,

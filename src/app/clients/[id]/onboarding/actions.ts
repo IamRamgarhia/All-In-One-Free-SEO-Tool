@@ -359,7 +359,7 @@ export async function generateMonthlyCalendar(
       .where(
         and(
           eq(audits.clientId, c.id),
-          eq(audits.status, "completed"),
+          eq(audits.status, "completed"), eq(audits.kind, "crawler"),
         ),
       )
       .orderBy(desc(audits.completedAt))

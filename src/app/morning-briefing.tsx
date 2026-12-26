@@ -106,7 +106,7 @@ async function gatherBriefing(): Promise<BriefItem[]> {
     .leftJoin(clients, eq(audits.clientId, clients.id))
     .where(
       and(
-        eq(audits.status, "completed"),
+        eq(audits.status, "completed"), eq(audits.kind, "crawler"),
         gte(audits.completedAt, dayAgo),
       ),
     )

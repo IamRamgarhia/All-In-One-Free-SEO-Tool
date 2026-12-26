@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 /**
@@ -51,6 +51,23 @@ describe("reading the latest audit", () => {
       ).toBe(true);
     });
   }
+
+  it("nothing picks a completed audit without saying which kind", () => {
+    // Counting them, or asking whether there is one at all, needs no kind.
+    const ANY_KIND = ["lib/install-health.ts", "lib/onboarding-checklist.ts", "lib/agent/planner.ts"];
+    const mixed: string[] = [];
+    for (const f of readdirSync(join(process.cwd(), "src"), { recursive: true, encoding: "utf8" })) {
+      const file = f.replace(/\\/g, "/");
+      if (!/\.tsx?$/.test(file) || /\.test\./.test(file) || ANY_KIND.includes(file)) continue;
+      for (const query of src(file).split(".from(audits)").slice(1)) {
+        const clause = query.split(/;|\.from\(/)[0];
+        if (/eq\(audits\.status, "completed"\)/.test(clause) && !/audits\.kind/.test(clause)) {
+          mixed.push(file);
+        }
+      }
+    }
+    expect(mixed, "a crawl score and an AI audit score are on different scales").toEqual([]);
+  });
 
   it("the two kinds are the ones the schema declares", () => {
     // If these names change, the filters above go quietly false.

@@ -42,6 +42,7 @@
  */
 
 import PDFDocument from "pdfkit";
+import { makeTextPrintable } from "@/lib/pdf-text";
 import { accentColor, isWhiteLabelled, loadBrand, type Brand } from "./brand";
 import { groupPlanByWeek, type PlanItem, type PlanTaskRow } from "./plan-view";
 
@@ -93,6 +94,7 @@ export async function generatePlanPdf(input: PlanPdfInput): Promise<Buffer> {
       Subject: `What happens in which week for ${input.clientName}`,
     },
   });
+  makeTextPrintable(doc);
   doc.on("data", (b: Buffer) => buffers.push(b));
   const done = new Promise<Buffer>((resolve) => {
     doc.on("end", () => resolve(Buffer.concat(buffers)));

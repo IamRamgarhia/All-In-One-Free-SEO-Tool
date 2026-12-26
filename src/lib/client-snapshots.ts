@@ -193,7 +193,7 @@ async function latestAuditScore(clientId: number): Promise<number | null> {
   const [row] = await db
     .select({ score: audits.score })
     .from(audits)
-    .where(and(eq(audits.clientId, clientId), eq(audits.status, "completed")))
+    .where(and(eq(audits.clientId, clientId), eq(audits.status, "completed"), eq(audits.kind, "crawler")))
     .orderBy(desc(audits.completedAt))
     .limit(1);
   return row?.score ?? null;
@@ -248,7 +248,7 @@ async function issueCounts(
   const [latest] = await db
     .select({ id: audits.id })
     .from(audits)
-    .where(and(eq(audits.clientId, clientId), eq(audits.status, "completed")))
+    .where(and(eq(audits.clientId, clientId), eq(audits.status, "completed"), eq(audits.kind, "crawler")))
     .orderBy(desc(audits.completedAt))
     .limit(1);
   if (!latest) return { critical: 0, high: 0 };
@@ -354,6 +354,8 @@ export type SnapshotComparison = {
   baseline: ClientMetricSnapshot | null;
 };
 
+const PRIOR_MIN_AGE_MS = 25 * 24 * 60 * 60 * 1000;
+
 export async function loadSnapshotComparison(
   clientId: number,
 ): Promise<SnapshotComparison> {
@@ -362,10 +364,16 @@ export async function loadSnapshotComparison(
     .from(clientMetricSnapshots)
     .where(eq(clientMetricSnapshots.clientId, clientId))
     .orderBy(desc(clientMetricSnapshots.capturedAt))
-    .limit(20);
+    .limit(200);
 
   const latest = all[0] ?? null;
-  const prior = all[1] ?? null;
+  // About a month back. The report takes a snapshot each time it is made, so
+  // "the one before" could be a minute old and show no change at all.
+  const prior =
+    all.find(
+      (s) =>
+        latest && latest.capturedAt.getTime() - s.capturedAt.getTime() >= PRIOR_MIN_AGE_MS,
+    ) ?? null;
   const baseline = all.find((s) => s.kind === "baseline") ?? null;
   return { latest, prior, baseline };
 }

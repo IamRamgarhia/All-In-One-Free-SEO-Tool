@@ -38,6 +38,7 @@ export async function recentNotifications(): Promise<Notification[]> {
       score: audits.score,
       issuesCount: audits.issuesCount,
       status: audits.status,
+      kind: audits.kind,
       completedAt: audits.completedAt,
       createdAt: audits.createdAt,
       clientId: audits.clientId,
@@ -51,7 +52,8 @@ export async function recentNotifications(): Promise<Notification[]> {
   // Compute per-client "previous completed" to detect drops
   const prevByClient = new Map<number, number>(); // clientId -> previous score
   for (const a of [...recentAudits].reverse()) {
-    if (a.status !== "completed" || a.score === null) continue;
+    // The AI audit scores on its own scale, so it is not a drop from a crawl.
+    if (a.status !== "completed" || a.kind !== "crawler" || a.score === null) continue;
     const prev = prevByClient.get(a.clientId);
     if (prev !== undefined && a.score - prev <= -5) {
       out.push({

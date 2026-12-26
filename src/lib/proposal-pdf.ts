@@ -13,6 +13,7 @@
  */
 
 import PDFDocument from "pdfkit";
+import { makeTextPrintable } from "@/lib/pdf-text";
 import { registerInterFonts, pickFont } from "./report-fonts";
 import { accentColor, isWhiteLabelled, loadBrand, type Brand } from "./brand";
 
@@ -98,6 +99,7 @@ export async function generateProposalPdf(
       Subject: `SEO proposal for ${proposal.prospectName}`,
     },
   });
+  makeTextPrintable(doc);
 
   doc.on("data", (c: Buffer) => buffers.push(c));
   const done = new Promise<Buffer>((resolve) => {

@@ -42,7 +42,7 @@ export default async function ReportsIndexPage({
         .select()
         .from(audits)
         .where(
-          and(eq(audits.clientId, c.id), eq(audits.status, "completed")),
+          and(eq(audits.clientId, c.id), eq(audits.status, "completed"), eq(audits.kind, "crawler")),
         )
         .orderBy(desc(audits.completedAt))
         .limit(1);

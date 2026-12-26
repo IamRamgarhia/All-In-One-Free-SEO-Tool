@@ -80,14 +80,14 @@ export default async function PortalPage({
   const recentAudits = await db
     .select()
     .from(audits)
-    .where(eq(audits.clientId, client.id))
+    .where(and(eq(audits.clientId, client.id), eq(audits.kind, "crawler")))
     .orderBy(desc(audits.createdAt))
     .limit(6);
 
   const [latest] = await db
     .select()
     .from(audits)
-    .where(and(eq(audits.clientId, client.id), eq(audits.status, "completed")))
+    .where(and(eq(audits.clientId, client.id), eq(audits.status, "completed"), eq(audits.kind, "crawler")))
     .orderBy(desc(audits.completedAt))
     .limit(1);
 
