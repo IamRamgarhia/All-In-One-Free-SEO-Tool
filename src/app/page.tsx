@@ -1,9 +1,10 @@
 import { db } from "@/db/client";
 import { audits, clients, tasks } from "@/db/schema";
+import { OPEN_TASK_STATUSES } from "@/lib/task-status";
 
 export const dynamic = "force-dynamic";
 
-import { count, desc, eq, ne } from "drizzle-orm";
+import { count, desc, eq, inArray } from "drizzle-orm";
 import {
   ArrowUpRight,
   Bot,
@@ -82,7 +83,7 @@ export default async function DashboardPage() {
   const [{ value: openTaskCount }] = await db
     .select({ value: count() })
     .from(tasks)
-    .where(ne(tasks.status, "done"));
+    .where(inArray(tasks.status, OPEN_TASK_STATUSES));
 
   const [{ value: auditCount }] = await db
     .select({ value: count() })

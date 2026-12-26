@@ -32,6 +32,11 @@ const nextConfig: NextConfig = {
   // the strength of the warning alone.
   output: "standalone",
 
+  // Type checking is most of a build and tells someone installing the app
+  // nothing: CI has already run it on the same code. CI builds still check,
+  // and `pnpm typecheck` is there for everyone else.
+  typescript: { ignoreBuildErrors: !process.env.CI },
+
   /**
    * Trace from THIS folder, and copy nothing private out of it.
    *

@@ -440,6 +440,9 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let tickRunning = false;
 
 export async function tickScheduler(): Promise<void> {
+  // Here as well as in startScheduler: the dashboard calls this directly,
+  // so "disabled" used to mean "disabled until someone opens /".
+  if (process.env.SEO_DISABLE_SCHEDULER === "1") return;
   // One pass at a time. The interval fires every minute whether or not
   // the previous pass has finished, and a pass can spend an hour inside
   // a rank sweep — so overlapping passes ran the OTHER runners in

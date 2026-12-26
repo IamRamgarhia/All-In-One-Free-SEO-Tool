@@ -1,6 +1,6 @@
 "use server";
 
-import { desc, eq, ne, count } from "drizzle-orm";
+import { desc, eq, ne, count, inArray } from "drizzle-orm";
 import { db } from "@/db/client";
 import { callGemini as sharedCallGemini } from "@/lib/providers/gemini";
 import { callAnthropic as sharedCallAnthropic } from "@/lib/providers/anthropic";
@@ -15,6 +15,7 @@ import {
   monitoredPages,
   tasks,
 } from "@/db/schema";
+import { OPEN_TASK_STATUSES } from "@/lib/task-status";
 import { guardAction } from "@/lib/action-guard";
 
 export type ChatMessage = {
@@ -108,7 +109,7 @@ async function loadContext(): Promise<string> {
   const [{ value: openTaskCount }] = await db
     .select({ value: count() })
     .from(tasks)
-    .where(ne(tasks.status, "done"));
+    .where(inArray(tasks.status, OPEN_TASK_STATUSES));
   const topOpenTasks = await db
     .select({
       title: tasks.title,
@@ -118,7 +119,7 @@ async function loadContext(): Promise<string> {
     })
     .from(tasks)
     .leftJoin(clients, eq(tasks.clientId, clients.id))
-    .where(ne(tasks.status, "done"))
+    .where(inArray(tasks.status, OPEN_TASK_STATUSES))
     .orderBy(desc(tasks.createdAt))
     .limit(10);
   if (openTaskCount > 0) {

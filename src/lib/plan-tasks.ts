@@ -26,6 +26,7 @@
 import { and, eq, like } from "drizzle-orm";
 import { db } from "@/db/client";
 import { proposals, tasks } from "@/db/schema";
+import { isOpenTask } from "@/lib/task-status";
 
 export type PlanWeek = {
   week: string;
@@ -236,7 +237,7 @@ export async function planProgress(
   const done = rows.filter((r) => r.status === "done").length;
   const overdue = rows.filter(
     (r) =>
-      r.status !== "done" &&
+      isOpenTask(r.status) &&
       r.dueDate instanceof Date &&
       r.dueDate.getTime() < now,
   ).length;

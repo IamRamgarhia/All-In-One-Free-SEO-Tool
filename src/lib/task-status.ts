@@ -9,6 +9,9 @@
 
 export type TaskStatus = "todo" | "in_progress" | "done" | "skipped";
 
+/** The open statuses, for SQL: `inArray(tasks.status, OPEN_TASK_STATUSES)`. */
+export const OPEN_TASK_STATUSES: TaskStatus[] = ["todo", "in_progress"];
+
 /** Still to do. Skipped is a decision, so it is not open. */
 export function isOpenTask(status: string): boolean {
   return status === "todo" || status === "in_progress";
