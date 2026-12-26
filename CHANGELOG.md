@@ -3,6 +3,28 @@
 Each release has full notes under [docs/releases](docs/releases/). This
 file is the short version.
 
+## v0.10.4 — 2026-12-26
+
+Eight reported issues, and the wrong answers found by running every tool
+on a real site. [Full notes](docs/releases/v0.10.4.md)
+
+- **The macOS and Linux downloads could not open their database** (#71).
+- **Clients without a GitHub repo could not be edited** (#61).
+- **Google sign-in broke after every restart** (#62).
+- **The headless browser now downloads itself when first needed** (#69,
+  #76).
+- **A connected chat app can be the app's AI**, with no API key.
+- **Yandex Webmaster** (#72), read-only.
+- **A blocked site is no longer scored on its block page**, and "not in
+  the top 100" is no longer said after reading ten results.
+- **Reports** no longer compare two kinds of audit or repeat an issue for
+  every page.
+- **Fixed:** Bing pages crash (#70), browser translation crash (#63), the
+  launcher antivirus deleted (#75), light theme (#73), Docker build.
+- **Next.js 16.5.3**, with eight security fixes.
+- **One migration**, applied automatically. WordPress plugin unchanged at
+  0.6.2.
+
 ## v0.10.3 — 2026-11-20
 
 Everything the first real installation found.

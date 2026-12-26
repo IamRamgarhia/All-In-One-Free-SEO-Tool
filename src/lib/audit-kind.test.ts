@@ -67,7 +67,7 @@ describe("reading the latest audit", () => {
       }
     }
     expect(mixed, "a crawl score and an AI audit score are on different scales").toEqual([]);
-  });
+  }, 30_000); // reads every source file, which is slow on a busy disk
 
   it("the two kinds are the ones the schema declares", () => {
     // If these names change, the filters above go quietly false.
