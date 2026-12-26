@@ -285,7 +285,8 @@ jobs:
           grep " ${pkg}\$" SHASUMS256.txt > expected.txt
           sha256sum -c expected.txt
 
-          unzip -q "$pkg"
+          # Windows' own tar reads zips. The runner image has no unzip.
+          /c/Windows/System32/tar.exe -xf "$pkg"
           mkdir -p dist/installer-node
           cp "node-v${NODE_VERSION}-win-x64/node.exe" dist/installer-node/
           ls -l dist/installer-node/
