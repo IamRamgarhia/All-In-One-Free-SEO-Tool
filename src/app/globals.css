@@ -553,3 +553,117 @@ html[data-ui-mode="pro"] {
 html[data-embed="1"] main {
   padding: 1rem !important;
 }
+
+ * Light-theme compatibility layer.
+ *
+ * The app body (~270 files) was written dark-first: text-*-{200,300}
+ * pastel shades, translucent white borders/backgrounds (white/5, /10),
+ * and gray-black glass panels. None of that survives on a white canvas.
+ * Instead of rewriting 270 files, remap the offending Tailwind v4
+ * palette variables and utility classes while :root lacks .dark.
+ */
+:root:not(.dark) {
+  /* Pastel-on-white text/icons → dark, AA-legible shades. */
+  --color-rose-200: var(--color-rose-700);
+  --color-rose-300: var(--color-rose-700);
+  --color-rose-400: var(--color-rose-600);
+  --color-emerald-200: var(--color-emerald-700);
+  --color-emerald-300: var(--color-emerald-700);
+  --color-emerald-400: var(--color-emerald-600);
+  --color-violet-200: var(--color-violet-700);
+  --color-violet-300: var(--color-violet-700);
+  --color-violet-400: var(--color-violet-600);
+  --color-amber-200: var(--color-amber-700);
+  --color-amber-300: var(--color-amber-700);
+  --color-amber-400: var(--color-amber-600);
+  --color-cyan-200: var(--color-cyan-700);
+  --color-cyan-300: var(--color-cyan-700);
+  --color-cyan-400: var(--color-cyan-600);
+  --color-fuchsia-200: var(--color-fuchsia-700);
+  --color-fuchsia-300: var(--color-fuchsia-700);
+  --color-fuchsia-400: var(--color-fuchsia-600);
+  --color-sky-200: var(--color-sky-700);
+  --color-sky-300: var(--color-sky-700);
+  --color-sky-400: var(--color-sky-600);
+  --color-orange-200: var(--color-orange-700);
+  --color-orange-300: var(--color-orange-700);
+  --color-orange-400: var(--color-orange-600);
+  --color-red-200: var(--color-red-700);
+  --color-red-300: var(--color-red-700);
+  --color-red-400: var(--color-red-600);
+  --color-blue-200: var(--color-blue-700);
+  --color-blue-300: var(--color-blue-700);
+  --color-blue-400: var(--color-blue-600);
+  --color-zinc-200: var(--color-zinc-600);
+  --color-zinc-300: var(--color-zinc-600);
+  --color-zinc-400: var(--color-zinc-500);
+  --color-slate-200: var(--color-slate-600);
+  --color-slate-300: var(--color-slate-600);
+  --color-slate-400: var(--color-slate-500);
+
+  /* Translucent-white surfaces/borders are invisible on white. */
+  & .border-white\/5, & .border-white\/10, & .border-white\/15,
+  & .border-white\/20, & .border-white\/25, & .border-white\/30 {
+    border-color: var(--border);
+  }
+  & .ring-white\/5, & .ring-white\/10, & .ring-white\/15,
+  & .ring-white\/20, & .ring-white\/30 {
+    --tw-ring-color: var(--border);
+  }
+  & .divide-white\/5 > :not(:last-child) {
+    border-color: var(--border);
+  }
+  & .bg-white\/5 {
+    background-color: color-mix(in oklab, var(--foreground) 5%, transparent);
+  }
+  & .bg-white\/10 {
+    background-color: color-mix(in oklab, var(--foreground) 9%, transparent);
+  }
+  & .bg-white\/15 {
+    background-color: color-mix(in oklab, var(--foreground) 13%, transparent);
+  }
+  & .hover\:bg-white\/5:hover {
+    background-color: color-mix(in oklab, var(--foreground) 7%, transparent);
+  }
+  & .hover\:bg-white\/10:hover {
+    background-color: color-mix(in oklab, var(--foreground) 12%, transparent);
+  }
+  & .hover\:bg-white\/15:hover {
+    background-color: color-mix(in oklab, var(--foreground) 16%, transparent);
+  }
+  & .group-hover\:bg-white\/10:is(:where(.group):hover *) {
+    background-color: color-mix(in oklab, var(--foreground) 12%, transparent);
+  }
+  & .hover\:border-white\/10:hover, & .hover\:border-white\/15:hover,
+  & .hover\:border-white\/20:hover, & .hover\:border-white\/25:hover {
+    border-color: var(--input);
+  }
+
+  /* Glass panels (bg-black/N + backdrop-blur) → light gray glass. */
+  & .bg-black\/10 {
+    background-color: color-mix(in oklab, var(--foreground) 6%, transparent);
+  }
+  & .bg-black\/20 {
+    background-color: color-mix(in oklab, var(--foreground) 10%, transparent);
+  }
+  & .bg-black\/30 {
+    background-color: color-mix(in oklab, var(--foreground) 14%, transparent);
+  }
+  & .bg-black\/40 {
+    background-color: color-mix(in oklab, var(--foreground) 18%, transparent);
+  }
+  & .bg-black\/50 {
+    background-color: color-mix(in oklab, var(--foreground) 22%, transparent);
+  }
+  & .bg-black\/60 {
+    background-color: color-mix(in oklab, var(--foreground) 26%, transparent);
+  }
+
+  & .text-white\/20, & .text-white\/30, & .text-white\/40 {
+    color: var(--muted-foreground);
+  }
+  & .text-white\/50, & .text-white\/60, & .text-white\/70,
+  & .text-white\/80, & .text-white\/90 {
+    color: var(--foreground);
+  }
+}
