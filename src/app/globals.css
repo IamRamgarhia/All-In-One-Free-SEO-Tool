@@ -554,6 +554,7 @@ html[data-embed="1"] main {
   padding: 1rem !important;
 }
 
+/*
  * Light-theme compatibility layer.
  *
  * The app body (~270 files) was written dark-first: text-*-{200,300}
