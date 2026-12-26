@@ -180,7 +180,11 @@ export default function PerClientLocalRank({
                       </a>
                     ) : (
                       <span className="text-muted-foreground">
-                        Not in top 50
+                        {r.error
+                          ? "Not checked"
+                          : r.resultsScanned === 0
+                            ? "Google has no results for this"
+                            : `Not in the first ${r.resultsScanned} results`}
                       </span>
                     )}
                     {r.error && (

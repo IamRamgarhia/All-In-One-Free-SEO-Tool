@@ -1,5 +1,6 @@
 "use server";
 
+import { checkOnGoogle } from "@/lib/rank-checker";
 import { scanSerp } from "@/lib/serp-scanner";
 import { saveToolRun } from "@/lib/tool-runs";
 import { guardAction } from "@/lib/action-guard";
@@ -9,6 +10,8 @@ export type RankWhereResult = {
   query: string;
   country: string;
   topN: number;
+  /** Results actually read, which is what "not found" may claim. */
+  resultsScanned: number;
   /** Position 1-N if found, null if not in top N. */
   position: number | null;
   /** The exact URL that ranks. */
@@ -65,7 +68,6 @@ export async function checkRank(
     query,
     country,
     clientDomain: domain,
-    topN,
   });
   if (!serp.ok) {
     return {
@@ -75,10 +77,35 @@ export async function checkRank(
   }
 
   // Find domain in results
-  const found = serp.topResults.find((r) =>
+  const onPageOne = serp.topResults.find((r) =>
     normalizeDomain(r.domain) === domain ||
     normalizeDomain(r.domain).endsWith("." + domain),
   );
+
+  // The scan above reads page one only. Anything deeper is the rank
+  // tracker's job, and a depth it could not read is an error, not a "no".
+  let found: { position: number; url: string; title: string | null } | undefined =
+    onPageOne;
+  let resultsScanned = serp.topResults.length;
+  if (!found && topN > 10) {
+    const deep = await checkOnGoogle(query, domain, false, { country }, "desktop", {
+      maxPages: topN / 10,
+    }).catch((err: unknown) => ({
+      position: null,
+      url: null,
+      resultsScanned: 0,
+      error: (err as Error).message,
+    }));
+    if (deep.position !== null && deep.url) {
+      found = { position: deep.position, url: deep.url, title: null };
+    } else if (deep.error) {
+      return {
+        ok: false,
+        error: `Not on page one, and the deeper check did not finish: ${deep.error}`,
+      };
+    }
+    resultsScanned = Math.max(resultsScanned, deep.resultsScanned);
+  }
 
   const top3 = serp.topResults.slice(0, 3).map((r) => ({
     position: r.position,
@@ -90,8 +117,9 @@ export async function checkRank(
   // Outrank targets — 3 competitors immediately above
   let outrankTargets: typeof top3 = [];
   if (found) {
+    const position = found.position;
     outrankTargets = serp.topResults
-      .filter((r) => r.position < found.position)
+      .filter((r) => r.position < position)
       .slice(-3)
       .map((r) => ({
         position: r.position,
@@ -115,7 +143,7 @@ export async function checkRank(
   const recommendations: string[] = [];
   if (!found) {
     recommendations.push(
-      `Not in top ${topN} for "${query}" in ${country}. Start with content audit: do you have a page targeting this query at all?`,
+      `Not in the first ${resultsScanned} results for "${query}" in ${country}. Start with content audit: do you have a page targeting this query at all?`,
     );
     recommendations.push(
       "Build a dedicated landing page for this query — BlogPilot can draft it from the SERP.",
@@ -170,6 +198,7 @@ export async function checkRank(
     query,
     country,
     topN,
+    resultsScanned,
     position: found?.position ?? null,
     rankingUrl: found?.url ?? null,
     rankingTitle: found?.title ?? null,
@@ -189,7 +218,7 @@ export async function checkRank(
   };
   await saveToolRun({
     toolId: "rank-where",
-    label: `${domain} · "${query}" (${country}) · ${found ? `#${found.position}` : `not in top ${topN}`}`,
+    label: `${domain} · "${query}" (${country}) · ${found ? `#${found.position}` : `not in first ${resultsScanned}`}`,
     input: { domain, query, country, topN },
     result: { ok: true, result },
   }).catch(() => undefined);

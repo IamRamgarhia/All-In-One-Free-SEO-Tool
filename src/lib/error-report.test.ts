@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { friendlyError } from "./friendly-error";
+import { browserDownloadingMessage } from "./browser-install";
+import { friendlyError, ghIssueLink } from "./friendly-error";
 
 /**
  * Issue #31 was filed from the error page and contained nothing that
@@ -91,6 +92,35 @@ describe("resolving a digest to the real error", () => {
     expect(body).toContain("Cannot read properties of null");
     expect(body).toContain("getClient");
     expect(body).toContain("2102528023");
+  });
+
+  it("explains the real error, not the redacted one", () => {
+    // Issue #76: the page had fetched "the headless browser isn't
+    // installed" and still said "Something went wrong".
+    const fe = friendlyError("Minified React error #441", "page-error-boundary", undefined, {
+      digest: "723149425",
+      realMessage: "SQLITE_BUSY: database is locked",
+    });
+    expect(fe.title).toBe("Database busy");
+    const unknown = friendlyError("Minified React error #441", "x", undefined, {
+      realMessage: "Cannot read properties of undefined",
+    });
+    expect(unknown.githubIssue?.title).toContain("Cannot read properties");
+  });
+
+  it("does not ask for a bug report while the browser downloads", () => {
+    const first = friendlyError("redacted", "x", undefined, {
+      realMessage: browserDownloadingMessage(),
+    });
+    expect(first.title).toBe("Getting the browser ready");
+    expect(ghIssueLink(first)).toBeNull();
+
+    // A download that keeps failing is worth reporting.
+    const failed = friendlyError("redacted", "x", undefined, {
+      realMessage: `${browserDownloadingMessage()} The last attempt failed: ENOSPC`,
+    });
+    expect(failed.explanation).toContain("ENOSPC");
+    expect(ghIssueLink(failed)).not.toBeNull();
   });
 
   it("says the row is gone rather than implying nothing happened", () => {

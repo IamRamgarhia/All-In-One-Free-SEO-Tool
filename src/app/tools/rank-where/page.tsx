@@ -122,7 +122,9 @@ export default function RankWherePage() {
                 </p>
                 <h2 className="text-base font-semibold">
                   {state.result.position === null ? (
-                    <>Not found in top {state.result.topN}</>
+                    <>
+                      Not in the first {state.result.resultsScanned} results
+                    </>
                   ) : (
                     <>
                       Ranked at <strong>#{state.result.position}</strong>

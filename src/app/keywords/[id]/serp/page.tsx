@@ -195,7 +195,7 @@ function ScanCard({
         />
         <Tile
           label="Your position"
-          value={clientPosition ? `#${clientPosition}` : "Not in top 10"}
+          value={clientPosition ? `#${clientPosition}` : "Not on page one"}
           tone={clientPosition ? "emerald" : "neutral"}
           hint={client ? `for ${client.name}` : undefined}
         />

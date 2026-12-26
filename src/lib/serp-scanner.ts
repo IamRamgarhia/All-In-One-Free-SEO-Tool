@@ -1,5 +1,5 @@
 import { withBrowserContext } from "./browser-pool";
-import { captchaUserMessage, detectCaptcha } from "./captcha-detect";
+import { captchaUserMessage, detectCaptcha, emptyResultsReason } from "./captcha-detect";
 import { normaliseCountry } from "./countries";
 
 /**
@@ -17,8 +17,6 @@ export type SerpScanInput = {
   country?: string;
   /** Domain to flag as the client's own (so we can mark "isClient" rows) */
   clientDomain?: string;
-  /** How many results to ask Google for (10, 20, 50, 100). Defaults to 20. */
-  topN?: 10 | 20 | 50 | 100;
 };
 
 export type SerpScanOutput = {
@@ -94,10 +92,9 @@ export async function scanSerp(opts: SerpScanInput): Promise<SerpScanOutput> {
     const out: SerpScanOutput = empty();
 
     try {
-    const topN = opts.topN ?? 20;
     const url = `https://www.google.com/search?q=${encodeURIComponent(
       opts.query,
-    )}&hl=en&gl=${normaliseCountry(country)}&pws=0&num=${topN}`;
+    )}&hl=en&gl=${normaliseCountry(country)}&pws=0`;
 
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
     await page.waitForTimeout(900);
@@ -309,6 +306,15 @@ export async function scanSerp(opts: SerpScanInput): Promise<SerpScanOutput> {
         );
       })
       .catch(() => false);
+
+      // A page with no results is only "nothing ranks" if Google says so.
+      if (out.topResults.length === 0) {
+        const reason = emptyResultsReason("google", html);
+        if (reason) {
+          out.error = reason;
+          return out;
+        }
+      }
 
       out.ok = true;
       return out;

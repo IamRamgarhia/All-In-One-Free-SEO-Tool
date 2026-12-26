@@ -252,13 +252,25 @@ async function captureScreenshot(page: Page): Promise<Buffer | undefined> {
   }
 }
 
-async function checkOnGoogle(
+/**
+ * The one reader of Google positions. Local rank and "Where do I rank"
+ * each had their own; both read a single page and reported it as a top 50
+ * or a top 100.
+ */
+export async function checkOnGoogle(
   query: string,
   domain: string,
   withScreenshot = false,
   locale?: { country?: string; language?: string; city?: string },
   device: "desktop" | "mobile" = "desktop",
+  scan: {
+    /** Pages of ten to read. Defaults to all of them. */
+    maxPages?: number;
+    /** Read something else off page one, such as the map pack. */
+    onFirstPage?: (page: Page) => Promise<void>;
+  } = {},
 ): Promise<RankCheckResult> {
+  const maxPages = Math.min(scan.maxPages ?? GOOGLE_PAGES_TO_SCAN, GOOGLE_PAGES_TO_SCAN);
   return withBrowserContext(
     async (context) => {
       const page = await context.newPage();
@@ -286,7 +298,7 @@ async function checkOnGoogle(
     // as "not found", indistinguishable from a genuine drop-off. Page
     // through with &start= instead, stopping as soon as a page yields no
     // new results (end of index) or we find the domain.
-    for (let pageIndex = 0; pageIndex < GOOGLE_PAGES_TO_SCAN; pageIndex++) {
+    for (let pageIndex = 0; pageIndex < maxPages; pageIndex++) {
       const start = pageIndex * GOOGLE_RESULTS_PER_PAGE;
       const url =
         `https://www.google.com/search?q=${encodeURIComponent(finalQuery)}` +
@@ -320,6 +332,8 @@ async function checkOnGoogle(
       }
 
       const pageHrefs = await extractGoogleOrganicHrefs(page);
+
+      if (pageIndex === 0) await scan.onFirstPage?.(page);
 
       // Screenshot the first page only — that's the one users recognise.
       if (withScreenshot && pageIndex === 0) {
@@ -366,7 +380,7 @@ async function checkOnGoogle(
       }
     }
 
-    const scan = resolveGoogleScan({
+    const outcome = resolveGoogleScan({
       hrefs: filtered,
       domain,
       truncatedBy,
@@ -376,13 +390,13 @@ async function checkOnGoogle(
       query,
       domain,
       engine: "google",
-      position: scan.position,
-      url: scan.url,
+      position: outcome.position,
+      url: outcome.url,
       checkedAt,
       device,
       resultsScanned,
       screenshotBuffer,
-      ...(scan.error ? { error: scan.error } : {}),
+      ...(outcome.error ? { error: outcome.error } : {}),
     };
   } catch (err) {
     return {

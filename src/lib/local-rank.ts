@@ -1,5 +1,4 @@
-import { withBrowserContext } from "./browser-pool";
-import { captchaUserMessage, detectCaptcha } from "./captcha-detect";
+import { checkOnGoogle } from "./rank-checker";
 
 /**
  * Local rank tracker — runs a rank check with city-level location intent
@@ -29,15 +28,8 @@ function normalizeDomain(input: string): string {
     .toLowerCase();
 }
 
-function urlMatches(href: string, domain: string): boolean {
-  try {
-    const u = new URL(href);
-    const host = u.hostname.replace(/^www\./i, "").toLowerCase();
-    return host === domain || host.endsWith("." + domain);
-  } catch {
-    return false;
-  }
-}
+/** Three pages: eight cities at once is already a lot to ask of Google. */
+const PAGES_PER_CITY = 3;
 
 export async function checkLocalRank(opts: {
   query: string;
@@ -48,80 +40,42 @@ export async function checkLocalRank(opts: {
   const country = (opts.country ?? "US").toUpperCase();
   const domain = normalizeDomain(opts.domain);
 
-  // Bake the city into the query for local intent
-  const localQuery = `${opts.query} ${opts.city}`.trim();
+  let mapPackPresent = false;
+  const read = await checkOnGoogle(
+    opts.query,
+    domain,
+    false,
+    { country, city: opts.city },
+    "desktop",
+    {
+      maxPages: PAGES_PER_CITY,
+      onFirstPage: async (page) => {
+        mapPackPresent = await page
+          .evaluate(() =>
+            Boolean(
+              document.querySelector(
+                "[data-attrid*='Places'], [aria-label*='map'], div[role='complementary'] [data-attrid*='Local']",
+              ),
+            ),
+          )
+          .catch(() => false);
+      },
+    },
+  ).catch((err: unknown) => ({
+    position: null,
+    url: null,
+    resultsScanned: 0,
+    error: (err as Error).message,
+  }));
 
-  const out: LocalRankResult = {
+  return {
     query: opts.query,
     city: opts.city,
     domain,
-    position: null,
-    resultUrl: null,
-    resultsScanned: 0,
-    mapPackPresent: false,
+    position: read.position,
+    resultUrl: read.url,
+    resultsScanned: read.resultsScanned,
+    mapPackPresent,
+    ...(read.error ? { error: read.error } : {}),
   };
-
-  return withBrowserContext(async (context) => {
-    const page = await context.newPage();
-
-    try {
-    const url = `https://www.google.com/search?q=${encodeURIComponent(localQuery)}&hl=en&gl=${country}&pws=0&num=50`;
-    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
-    await page.waitForTimeout(700);
-
-    const html = await page.content();
-    const cap = detectCaptcha(html);
-    if (cap.blocked) {
-      out.error = captchaUserMessage(cap.reason);
-      return out;
-    }
-
-    // Check map pack presence
-    out.mapPackPresent = await page
-      .evaluate(() =>
-        Boolean(
-          document.querySelector(
-            "[data-attrid*='Places'], [aria-label*='map'], div[role='complementary'] [data-attrid*='Local']",
-          ),
-        ),
-      )
-      .catch(() => false);
-
-    // Pull organic links
-    const links = await page.$$eval(
-      "a[jsname][href^='http'], div#search a[href^='http']",
-      (els) =>
-        Array.from(els)
-          .map((a) => (a as HTMLAnchorElement).href)
-          .filter((h) => Boolean(h)),
-    );
-
-    const filtered = links.filter(
-      (h) =>
-        !/^https?:\/\/(www\.)?google\./i.test(h) &&
-        !/googleadservices|googleusercontent|accounts\.google/i.test(h) &&
-        !/^https?:\/\/webcache\./i.test(h),
-    );
-
-    out.resultsScanned = filtered.length;
-
-    for (let i = 0; i < filtered.length; i++) {
-      if (urlMatches(filtered[i], domain)) {
-        out.position = i + 1;
-        out.resultUrl = filtered[i];
-        return out;
-      }
-    }
-
-      return out;
-    } catch (err) {
-      out.error = (err as Error).message;
-      return out;
-    } finally {
-      await page.close().catch(() => {});
-    }
-  }, { viewport: { width: 1280, height: 1600 } }).catch((err: unknown) => ({
-    ...out,
-    error: (err as Error).message,
-  }));
 }

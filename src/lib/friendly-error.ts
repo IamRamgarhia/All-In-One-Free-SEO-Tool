@@ -18,6 +18,8 @@ export type FriendlyError = {
   steps: string[];
   /** Where to send the user if our steps don't work. */
   helpLink?: { label: string; href: string };
+  /** Not a bug, so do not invite a report of it. */
+  expected?: boolean;
   /** GitHub issue body, prefilled and ready to paste. */
   githubIssue?: { title: string; body: string };
 };
@@ -37,6 +39,27 @@ type Rule = {
 };
 
 const rules: Rule[] = [
+  // --- Headless browser ----------------------------------------------------
+  {
+    match: /headless browser is downloading now/i,
+    translate: (raw) => {
+      const last = raw.match(/The last attempt failed: (.+)$/m)?.[1];
+      return {
+        expected: !last,
+        title: last
+          ? "The browser download failed, so it has started again"
+          : "Getting the browser ready",
+        explanation:
+          "This feature needs a small built-in browser. It is downloading in the background now (about 170 MB) and only has to happen once." +
+          (last ? ` Last time it stopped with: ${last}` : ""),
+        steps: [
+          "Wait a few minutes",
+          "Press 'Try this page again' and repeat what you were doing",
+          "Audits and content tools work without it in the meantime",
+        ],
+      };
+    },
+  },
   // --- AI / provider errors ----------------------------------------------
   {
     match: /API_KEY_INVALID|API key not valid|invalid_api_key|unauthorized.*api[_ ]?key/i,
@@ -239,10 +262,13 @@ export function friendlyError(
   /** Collected by the caller, so a report needs nothing typed in. */
   env?: ReportEnv,
 ): FriendlyError {
-  const found = rules.find((r) => r.match.test(raw));
+  // In production `raw` is Next's redacted text for anything thrown on the
+  // server, which no rule can match. The real message is what to explain.
+  const real = env?.realMessage || raw;
+  const found = rules.find((r) => r.match.test(real));
   if (found) {
-    const fe = found.translate(raw, context);
-    if (!fe.githubIssue) {
+    const fe = found.translate(real, context);
+    if (!fe.githubIssue && !fe.expected) {
       fe.githubIssue = {
         title: `[Error] ${fe.title}`,
         body: buildIssueBody(raw, context, stack, fe.title, env),
@@ -263,7 +289,7 @@ export function friendlyError(
       "Still broken? Report on GitHub (button below) — takes 10 seconds",
     ],
     githubIssue: {
-      title: `[Error] ${raw.slice(0, 80)}`,
+      title: `[Error] ${real.slice(0, 80)}`,
       body: buildIssueBody(raw, context, stack, "Unknown error", env),
     },
   };
