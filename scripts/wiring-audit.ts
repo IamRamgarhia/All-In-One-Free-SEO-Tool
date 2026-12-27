@@ -57,7 +57,7 @@ const NOT_A_CHECK = new Set([
   "redirects-manager", "browser-agent",
   // Research and lookup: they answer a question about the world rather
   // than about this site, so there is no finding to record.
-  "trending", "reddit-research", "youtube", "wayback", "dns-whois",
+  "trending", "youtube", "wayback", "dns-whois",
   "search-volume", "keyword-difficulty", "intent-classifier", "serp-features",
   "serp-volatility", "crux", "crux-origin", "branded-split",
   "utm-attribution", "gsc-coverage", "rank-where", "external",

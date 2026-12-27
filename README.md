@@ -2,7 +2,7 @@
 
 # All-In-One Free SEO Tool — Open-Source Alternative to Ahrefs, Semrush, Moz &amp; SE Ranking
 
-### 🚀 The complete free SEO platform. 97 dedicated tools: site audits, rank tracking, keyword research, AI search visibility (ChatGPT · Perplexity · Gemini · AI Overviews), content briefs, backlinks, local SEO, white-label client reports, automations — all in one self-hosted app.
+### 🚀 The complete free SEO platform. 96 dedicated tools: site audits, rank tracking, keyword research, AI search visibility (ChatGPT · Perplexity · Gemini · AI Overviews), content briefs, backlinks, local SEO, white-label client reports, automations — all in one self-hosted app.
 
 ### Built for agencies and freelancers, specifically
 **Team accounts** with per-client access · **generate every client's report in one run**, then review before anything goes out · an **autonomous agent** that fixes what it finds and can undo any of it · an **embeddable audit widget** that turns your site into a lead source · **proposals** built from real audit findings.
@@ -242,7 +242,7 @@ they can't drift away from the code.
 |---|---|
 | [Install](https://dicecodes.com/seo-tool/install.html) | Windows, macOS, Linux, Docker, VPS — and what to do when it won't start |
 | [First run](https://dicecodes.com/seo-tool/first-run.html) | Your first client, first audit, first report |
-| [Every tool](https://dicecodes.com/seo-tool/tools.html) | All 97, what each one reads, and what it gives you back |
+| [Every tool](https://dicecodes.com/seo-tool/tools.html) | All 96, what each one reads, and what it gives you back |
 | [Every screen](https://dicecodes.com/seo-tool/screens.html) | What each page in the app is for |
 | [Clients](https://dicecodes.com/seo-tool/clients.html) · [Audits](https://dicecodes.com/seo-tool/audits.html) · [Keywords](https://dicecodes.com/seo-tool/keywords.html) · [Content](https://dicecodes.com/seo-tool/content.html) | The day-to-day modules |
 | [AI visibility](https://dicecodes.com/seo-tool/ai-visibility.html) | Tracking whether ChatGPT, Perplexity, Gemini and AI Overviews cite you |
@@ -269,7 +269,7 @@ there; a test fails the build if one does.
 
 Every client opens on the same question: what should happen next, and who has to do it. Work the agent can finish on its own is separated from work that needs a decision, and each item says what it changes and how long it takes.
 
-### 97 dedicated tools, organized by what you came to do
+### 96 dedicated tools, organized by what you came to do
 ![All Tools page showing 13 category filters — Audits & scoring, Reports, On-page, Schema, Indexing, Speed, Keywords & content, Backlinks & outreach, Local SEO, Competitors & brand, AI visibility, Imports & integrations — and a grid of tool cards including Full SEO health check, SERP feature tracker, Content attack brief, Meta tag generator, SEO code generator](docs/screenshots/03-all-tools.png)
 
 Filter by category or pin your favorites. Each tool is single-purpose and chainable — output of one feeds the next.
@@ -300,7 +300,7 @@ The home view when you log in. Multi-client overview, today's priorities, and wh
 
 ## 📦 Full feature list
 
-> **97 dedicated tools across every SEO discipline.** Everything an SEO professional needs, all in one self-hosted app.
+> **96 dedicated tools across every SEO discipline.** Everything an SEO professional needs, all in one self-hosted app.
 
 ### 🔍 Site audits & technical SEO
 ✅ Full-site crawler with 30+ on-page checks  
@@ -738,7 +738,7 @@ If this tool saves you a ₹10,000+/month Ahrefs subscription, the cheapest way 
 
 **DiceCodes builds full-stack web apps end-to-end — solo, no agency overhead.**
 
-This entire SEO platform (97 dedicated tools, AI daily agent, headless browser pool, white-label reports) was built by one person. If you have a startup idea, an internal tool you wish existed, or a SaaS product to launch — we can build it.
+This entire SEO platform (96 dedicated tools, AI daily agent, headless browser pool, white-label reports) was built by one person. If you have a startup idea, an internal tool you wish existed, or a SaaS product to launch — we can build it.
 
 | What we build | Typical timeline |
 |---|---|

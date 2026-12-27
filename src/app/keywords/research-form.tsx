@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { Search, Sparkles, Globe, Video, MessagesSquare, BookOpen } from "lucide-react";
+import { Search, Sparkles, Globe, Video, BookOpen } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,12 +13,6 @@ import { CountrySelect } from "@/components/country-select";
 const sources = [
   { value: "google", label: "Google", icon: Globe, hint: "Autocomplete" },
   { value: "youtube", label: "YouTube", icon: Video, hint: "Video queries" },
-  {
-    value: "reddit",
-    label: "Reddit",
-    icon: MessagesSquare,
-    hint: "Real questions",
-  },
   {
     value: "wikipedia",
     label: "Wikipedia",
@@ -49,7 +43,7 @@ export function ResearchForm({
   >(researchAction, null);
 
   const [source, setSource] = useState<
-    "google" | "youtube" | "reddit" | "wikipedia"
+    "google" | "youtube" | "wikipedia"
   >("google");
 
   return (

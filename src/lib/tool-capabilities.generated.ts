@@ -3,8 +3,8 @@
 // graph (see tool-capabilities.derive.ts) and by reading the tool copy out
 // of tools-grid.tsx. tool-capabilities.test.ts fails when this drifts.
 //
-// 228 routes · 101 need AI · 77 use a browser.
-// 92 are /tools/* · 33 need AI · 92 carry copy.
+// 227 routes · 101 need AI · 77 use a browser.
+// 91 are /tools/* · 33 need AI · 91 carry copy.
 
 export const TOOL_CAPABILITIES = [
   { route: "/", needsAI: true, aiUsage: "required", usesBrowser: true },
@@ -204,7 +204,6 @@ export const TOOL_CAPABILITIES = [
   { route: "/tools/plagiarism", needsAI: true, aiUsage: "required", usesBrowser: false, title: "Plagiarism + AI detector", description: "AI-likelihood + originality scores on any draft. Flags AI-template phrases. Links to Copyleaks, GPTZero, Originality.ai for definitive web check." },
   { route: "/tools/programmatic-seo", needsAI: false, aiUsage: "none", usesBrowser: false, title: "Programmatic SEO toolkit", description: "CSV + four templates → 100s-1000s of landing pages with sitemap + interlinking. Ideal for city × service combos and SaaS comparison pages." },
   { route: "/tools/rank-where", needsAI: false, aiUsage: "none", usesBrowser: true, title: "Where do I rank? (country-aware)", description: "Find your exact position for any keyword × country in Google's top 100. See who outranks you, AI Overview presence + citation, specific fixes to climb." },
-  { route: "/tools/reddit-research", needsAI: false, aiUsage: "none", usesBrowser: false, title: "Reddit research", description: "Reddit is in 40% of LLM citations. Mine real questions and pain points your audience asks — perfect FAQ + content brief seeds." },
   { route: "/tools/redirects-bulk", needsAI: false, aiUsage: "none", usesBrowser: false, title: "Bulk redirect-chain tester", description: "Paste up to 100 URLs. Trace every redirect hop in parallel. Surfaces chains, loops, mixed-scheme jumps, broken 301s. Migration-day staple." },
   { route: "/tools/redirects-manager", needsAI: false, aiUsage: "none", usesBrowser: false, title: "Redirect manager + 404 monitor", description: "CRUD UI for 301/302/307/308/410 rules. 404 log with one-click 'turn this into a redirect'. POST to /api/v1/track-404 to log automatically." },
   { route: "/tools/refresh", needsAI: true, aiUsage: "required", usesBrowser: true, title: "Content refresh detector", description: "Compare your published page to top-10 SERP. Surfaces missing topics, missing sections, plus a concrete refresh plan a writer can execute." },

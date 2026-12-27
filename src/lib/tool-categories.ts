@@ -201,7 +201,6 @@ const EXPLICIT: Record<string, ToolCategoryId> = {
   "/tools/ai-robots": "ai",
   "/tools/ai-slop": "ai",
   "/tools/ai-schema": "ai",
-  "/tools/reddit-research": "ai",
   "/tools/reputation-abuse-risk": "ai",
   "/tools/expert-panel": "ai",
 

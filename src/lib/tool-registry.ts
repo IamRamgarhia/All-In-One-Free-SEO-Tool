@@ -798,15 +798,6 @@ export const TOOLS: ToolEntry[] = [
     keywords: "wordpress plugin htaccess shopify liquid schema nextjs code ai",
   },
   {
-    href: "/tools/reddit-research",
-    icon: Flame,
-    title: "Reddit research",
-    description:
-      "Reddit is in 40% of LLM citations. Mine real questions and pain points your audience asks — perfect FAQ + content brief seeds.",
-    accent: "rose",
-    keywords: "reddit research questions community",
-  },
-  {
     href: "/algorithm-updates",
     icon: Lock,
     title: "Algorithm updates",

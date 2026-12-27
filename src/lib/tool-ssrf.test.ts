@@ -29,7 +29,6 @@ const TOOLS = path.resolve(__dirname, "../app/tools");
  * from user input must go through the guard, whatever it is called.
  */
 const FIXED_HOST_ONLY = new Set([
-  "reddit-research", // www.reddit.com search API
   "wayback", // web.archive.org CDX API
 ]);
 
