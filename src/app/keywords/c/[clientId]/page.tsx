@@ -246,7 +246,6 @@ export default async function PerClientKeywordsPage({
 
       {quickWins.length > 0 && (
         <section className="glass-apple relative overflow-hidden rounded-2xl">
-          <div className="pointer-events-none absolute -right-12 -top-12 size-40 rounded-full bg-amber-500/15 blur-3xl" />
           <header className="relative border-b border-white/[0.06] px-5 py-4">
             <h2 className="flex items-center gap-2 text-base font-semibold">
               <Activity className="size-4 text-amber-300" />

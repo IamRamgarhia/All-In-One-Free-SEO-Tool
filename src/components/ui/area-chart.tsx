@@ -104,14 +104,14 @@ export function AreaChart({
           {showAxes && (
             <CartesianGrid
               strokeDasharray="3 3"
-              stroke="oklch(1 0 0 / 0.06)"
+              stroke="var(--border)"
               vertical={false}
             />
           )}
           {showAxes && (
             <XAxis
               dataKey="name"
-              stroke="oklch(0.708 0 0)"
+              stroke="var(--muted-foreground)"
               fontSize={11}
               tickLine={false}
               axisLine={false}
@@ -120,7 +120,7 @@ export function AreaChart({
           )}
           {showAxes && (
             <YAxis
-              stroke="oklch(0.708 0 0)"
+              stroke="var(--muted-foreground)"
               fontSize={11}
               tickLine={false}
               axisLine={false}
@@ -129,16 +129,16 @@ export function AreaChart({
             />
           )}
           <Tooltip
-            cursor={{ stroke: "oklch(1 0 0 / 0.12)", strokeWidth: 1 }}
+            cursor={{ stroke: "var(--border)", strokeWidth: 1 }}
             contentStyle={{
-              backgroundColor: "oklch(0.205 0 0)",
-              border: "1px solid oklch(1 0 0 / 0.1)",
+              backgroundColor: "var(--popover)",
+              border: "1px solid var(--border)",
               borderRadius: 8,
               fontSize: 12,
               padding: "6px 10px",
-              color: "oklch(0.985 0 0)",
+              color: "var(--popover-foreground)",
             }}
-            labelStyle={{ color: "oklch(0.708 0 0)", marginBottom: 2 }}
+            labelStyle={{ color: "var(--muted-foreground)", marginBottom: 2 }}
             formatter={(value) =>
               [fmt(Number(value) || 0), ""] as [string, string]
             }

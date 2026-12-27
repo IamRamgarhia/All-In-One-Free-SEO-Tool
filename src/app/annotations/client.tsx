@@ -12,7 +12,7 @@ import {
 } from "@/lib/annotations-constants";
 
 const KIND_TONE: Record<AnnotationKind, string> = {
-  algo: "bg-rose-500/15 text-rose-300 ring-rose-500/30",
+  algo: "bg-zinc-500/15 text-zinc-300 ring-zinc-500/30",
   content: "bg-violet-500/15 text-violet-300 ring-violet-500/30",
   technical: "bg-cyan-500/15 text-cyan-300 ring-cyan-500/30",
   outreach: "bg-amber-500/15 text-amber-300 ring-amber-500/30",

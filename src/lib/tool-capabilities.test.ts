@@ -129,7 +129,7 @@ describe("tool capabilities", () => {
   it("does not advertise an AI page as usable under a subscription", () => {
     const ai = TOOL_CAPABILITIES.find((c) => c.needsAI)!;
     expect(badgeFor(ai, "mcp")?.tone).toBe("key");
-    expect(badgeFor(ai, "mcp")?.label).toBe("Needs a key");
+    expect(badgeFor(ai, "mcp")?.label).toBe("Needs AI");
   });
 
   it("counts only top-level tools, so the copy matches the grid", () => {
@@ -214,7 +214,7 @@ describe("what the badge tells the user", () => {
     for (const mode of ["none", "mcp"] as const) {
       const b = badge("/tools/traffic-drop", mode);
       expect(b.tone, mode).toBe("free");
-      expect(b.label, mode).not.toMatch(/needs a key/i);
+      expect(b.label, mode).not.toMatch(/needs ai/i);
     }
     expect(worksIn(capabilityOf("/tools/traffic-drop"), "mcp")).toBe(true);
   });

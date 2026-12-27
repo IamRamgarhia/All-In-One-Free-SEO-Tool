@@ -52,7 +52,7 @@ export function PortalChat({ token }: { token: string }) {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-violet-500 via-fuchsia-500 to-indigo-600 px-5 py-3 text-sm font-medium text-white shadow-lg shadow-violet-500/40 ring-1 ring-inset ring-white/30 hover:brightness-110"
+          className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-medium text-primary-foreground shadow-lg shadow-violet-500/40 ring-1 ring-inset ring-white/30 hover:brightness-110"
         >
           <MessageCircle className="size-4" />
           Ask about progress
@@ -63,7 +63,7 @@ export function PortalChat({ token }: { token: string }) {
         <div className="fixed bottom-6 right-6 z-40 flex h-[560px] w-[380px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-white/10 bg-card/95 backdrop-blur-md shadow-2xl">
           <header className="flex items-center justify-between border-b border-white/10 bg-white/[0.03] px-4 py-3">
             <div className="flex items-center gap-2">
-              <div className="grid size-8 place-items-center rounded-lg bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white">
+              <div className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground">
                 <Bot className="size-4" />
               </div>
               <div>

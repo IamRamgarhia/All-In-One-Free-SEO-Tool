@@ -68,7 +68,7 @@ export default function RedditResearchPage() {
       <header className="space-y-2">
         <div className="flex items-center gap-3">
           <div className="flex size-10 items-center justify-center rounded-xl bg-rose-500/15 ring-1 ring-rose-400/30">
-            <Flame className="size-5 text-rose-300" />
+            <Flame className="size-5 text-primary" />
           </div>
           <h1 className="text-3xl font-semibold tracking-tight">
             <span className="text-gradient-brand">Reddit research</span>

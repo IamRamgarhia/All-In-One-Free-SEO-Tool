@@ -16,7 +16,7 @@ type Status = "idle" | "running" | "error";
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** Claude's own orange, used for the prompt, the spinner and the logo. */
-const ORANGE = "text-[#d97757]";
+const BRAND = "text-[#2dd4bf]";
 
 const GLYPHS = ["✻", "✶", "✳", "✢", "·", "✢", "✳", "✶"];
 const VERBS = ["Thinking", "Working", "Reading", "Cooking", "Pondering", "Tinkering"];
@@ -31,8 +31,8 @@ function Spinner({ since }: { since: number }) {
   const secs = Math.max(0, Math.floor((clock.now - since) / 1000));
   return (
     <div className="flex items-center gap-2 pt-1">
-      <span className={`w-4 text-center ${ORANGE}`}>{GLYPHS[tick % GLYPHS.length]}</span>
-      <span className={ORANGE}>{VERBS[Math.floor(tick / 40) % VERBS.length]}…</span>
+      <span className={`w-4 text-center ${BRAND}`}>{GLYPHS[tick % GLYPHS.length]}</span>
+      <span className={BRAND}>{VERBS[Math.floor(tick / 40) % VERBS.length]}…</span>
       <span className="text-zinc-500">({secs}s · stop with the button below)</span>
     </div>
   );
@@ -155,8 +155,8 @@ export function TerminalChat({
         )}
 
         {fresh && ready && (
-          <div className="rounded-lg border border-[#d97757]/40 p-3.5">
-            <div className={`flex items-center gap-2 font-semibold ${ORANGE}`}>
+          <div className="rounded-lg border border-[#2dd4bf]/40 p-3.5">
+            <div className={`flex items-center gap-2 font-semibold ${BRAND}`}>
               <span>✻</span> Claude Code
             </div>
             {title && <div className="mt-1.5 text-zinc-100">{title}</div>}
@@ -168,7 +168,7 @@ export function TerminalChat({
             <button
               type="button"
               onClick={() => send("")}
-              className="mt-3 rounded-md bg-[#d97757] px-3 py-1.5 font-semibold text-black hover:bg-[#e58a6b]"
+              className="mt-3 rounded-md bg-[#2dd4bf] px-3 py-1.5 font-semibold text-black hover:bg-[#5eead4]"
             >
               Start this task ↵
             </button>
@@ -199,7 +199,7 @@ export function TerminalChat({
               disabled={moving}
               onClick={() => void continueWithNext()}
               title="Claude goes on with this client's other open tasks, highest priority first"
-              className="rounded-md border border-[#d97757]/50 px-2.5 py-1 font-semibold text-[#d97757] hover:bg-[#d97757]/10 disabled:opacity-50"
+              className="rounded-md border border-[#2dd4bf]/50 px-2.5 py-1 font-semibold text-[#2dd4bf] hover:bg-[#2dd4bf]/10 disabled:opacity-50"
             >
               {moving ? "Starting…" : "Move to next task ▸"}
             </button>
@@ -207,10 +207,10 @@ export function TerminalChat({
         )}
         <div
           className={`flex items-start gap-2 rounded-lg border px-3 py-2 transition-colors ${
-            running ? "border-zinc-800" : "border-zinc-700 focus-within:border-[#d97757]/70"
+            running ? "border-zinc-800" : "border-zinc-700 focus-within:border-[#2dd4bf]/70"
           }`}
         >
-          <span className={`select-none ${ORANGE}`}>&gt;</span>
+          <span className={`select-none ${BRAND}`}>&gt;</span>
           <textarea
             ref={input}
             value={draft}
@@ -274,7 +274,7 @@ function Row({ item }: { item: Item }) {
     case "user":
       return (
         <div className="flex gap-2 rounded-md bg-zinc-800/50 px-3 py-1.5 text-zinc-100">
-          <span className={`select-none ${ORANGE}`}>&gt;</span>
+          <span className={`select-none ${BRAND}`}>&gt;</span>
           <span className="min-w-0 whitespace-pre-wrap break-words">{str(d.text)}</span>
         </div>
       );

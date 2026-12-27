@@ -573,7 +573,6 @@ export default async function SettingsPage() {
         id="ai"
         className="relative overflow-hidden scroll-mt-24 rounded-2xl border border-amber-500/20 bg-card/40 backdrop-blur-md"
       >
-        <div className="pointer-events-none absolute -left-12 -top-12 size-40 rounded-full bg-amber-500/10 blur-3xl" />
         <header className="relative border-b border-white/5 px-5 py-4">
           <h2 className="flex items-center gap-2 text-base font-semibold">
             <Key className="size-4 text-amber-300" />

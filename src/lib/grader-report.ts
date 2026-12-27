@@ -10,7 +10,7 @@ const palette = {
   ink: "#0f1117" as Color,
   mute: "#5b6173" as Color,
   rule: "#dde0e7" as Color,
-  brand: "#6d49d6" as Color,
+  brand: "#0f766e" as Color,
   good: "#0f9460" as Color,
   warn: "#b76b00" as Color,
   bad: "#c43151" as Color,

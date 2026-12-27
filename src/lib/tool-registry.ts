@@ -108,7 +108,7 @@ export const TOOLS: ToolEntry[] = [
   {
     href: "/tools/health-check",
     icon: Stethoscope,
-    title: "Full SEO health check ⭐",
+    title: "Full SEO health check",
     description:
       "One URL → audit + robots + hreflang + security + Core Web Vitals + image audit + redirect chain in parallel. Save snapshots to compare before / after.",
     accent: "violet",
@@ -448,7 +448,7 @@ export const TOOLS: ToolEntry[] = [
   {
     href: "/tools/gbp-reply",
     icon: MessageCircle,
-    title: "GBP review reply AI ⭐",
+    title: "GBP review reply AI",
     description:
       "Pull GBP reviews, AI drafts a reply per review (tone matched to star rating), you approve or edit, post via the GBP API — full loop in one screen.",
     accent: "emerald",
@@ -756,7 +756,7 @@ export const TOOLS: ToolEntry[] = [
   {
     href: "/tools/link-intersect",
     icon: GitCompareArrows,
-    title: "Link intersect ⭐",
+    title: "Link intersect",
     description:
       "Sites that link to your competitors and not to you. Each page is read once and checked against every domain at the same time, so a link you already have is never pitched back to you. Sites linking to two or more rivals rank first.",
     accent: "violet",
@@ -818,7 +818,7 @@ export const TOOLS: ToolEntry[] = [
   {
     href: "/tools/person-schema",
     icon: ShieldCheck,
-    title: "Person schema generator (E-E-A-T) ⭐",
+    title: "Person schema generator (E-E-A-T)",
     description:
       "Person JSON-LD is the top E-E-A-T signal in 2026 — Google's AI Mode uses it for entity verification. Fill in author details, get a copy-paste <script>.",
     accent: "violet",
@@ -827,7 +827,7 @@ export const TOOLS: ToolEntry[] = [
   {
     href: "/tools/aio-passage",
     icon: Sparkles,
-    title: "AI Overview passage optimizer ⭐",
+    title: "AI Overview passage optimizer",
     description:
       "AIs cite 134-167 word self-contained passages. Paste a draft OR analyze a live URL — we split it, score each chunk on length / self-containment / Q→A / specifics / citations, and AI-rewrite low scorers in one batch.",
     accent: "violet",
@@ -836,7 +836,7 @@ export const TOOLS: ToolEntry[] = [
   {
     href: "/tools/ai-robots",
     icon: Bot,
-    title: "AI-bot robots.txt audit ⭐",
+    title: "AI-bot robots.txt audit",
     description:
       "Which AI crawlers (GPTBot, ClaudeBot, PerplexityBot, Google-Extended, etc.) can currently reach this site? Per-bot status + a copy-paste patch you can flip Allow/Disallow per line before pasting into robots.txt.",
     accent: "violet",
@@ -844,7 +844,7 @@ export const TOOLS: ToolEntry[] = [
   {
     href: "/tools/freshness",
     icon: CalendarClock,
-    title: "Freshness audit ⭐",
+    title: "Freshness audit",
     description:
       "AI-search systems skip undated or stale pages. Fetches every freshness signal (HTTP header, meta tags, JSON-LD dateModified, <time> elements, visible 'Last updated' text) and gives you a ready-to-paste patch.",
     accent: "emerald",
@@ -925,7 +925,7 @@ export const TOOLS: ToolEntry[] = [
   {
     href: "/tools/geo-score",
     icon: Sparkles,
-    title: "GEO composite score ⭐",
+    title: "GEO composite score",
     description:
       "Weighted scorecard for AI search visibility — citability, brand authority, content E-E-A-T, technical, schema, platform tactics. Forces you to fix the weakest leg first.",
     accent: "violet",
@@ -961,7 +961,7 @@ export const TOOLS: ToolEntry[] = [
   {
     href: "/tools/rank-where",
     icon: Compass,
-    title: "Where do I rank? (country-aware) ⭐",
+    title: "Where do I rank? (country-aware)",
     description:
       "Find your exact position for any keyword × country in Google's top 100. See who outranks you, AI Overview presence + citation, specific fixes to climb.",
     accent: "emerald",
@@ -970,7 +970,7 @@ export const TOOLS: ToolEntry[] = [
   {
     href: "/tools/wp-hack-scan",
     icon: ShieldCheck,
-    title: "WordPress hack / malware scan ⭐",
+    title: "WordPress hack / malware scan",
     description:
       "Probes a live WP site for compromise indicators: backdoor files, exposed configs, JS injection, hidden iframes, spam injection, cloaking. Returns containment + cleanup + prevention playbook.",
     accent: "rose",
@@ -992,7 +992,7 @@ export const TOOLS: ToolEntry[] = [
   {
     href: "/ask",
     icon: MessageCircle,
-    title: "Ask the tool ⭐",
+    title: "Ask the tool",
     description:
       "Plain-English Q&A on top of your real data. Pick a client and ask why traffic dropped, what to fix first, or what's worth refreshing — answered against that client's actual audits, keywords and Search Console history.",
     accent: "violet",

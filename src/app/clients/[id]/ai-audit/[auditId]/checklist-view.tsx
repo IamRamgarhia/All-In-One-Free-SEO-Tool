@@ -54,11 +54,11 @@ const CATEGORY_TONE: Record<string, string> = {
   "on-page": "bg-cyan-500/10 text-cyan-300",
   content: "bg-emerald-500/10 text-emerald-300",
   schema: "bg-amber-500/10 text-amber-300",
-  performance: "bg-rose-500/10 text-rose-300",
+  performance: "bg-zinc-500/10 text-zinc-300",
   mobile: "bg-violet-500/10 text-violet-300",
   social: "bg-cyan-500/10 text-cyan-300",
   eeat: "bg-emerald-500/10 text-emerald-300",
-  security: "bg-rose-500/10 text-rose-300",
+  security: "bg-zinc-500/10 text-zinc-300",
   accessibility: "bg-cyan-500/10 text-cyan-300",
 };
 

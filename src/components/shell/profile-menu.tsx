@@ -113,14 +113,13 @@ export function ProfileMenu({
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-label="Profile menu"
-        className="relative size-8 rounded-full bg-gradient-to-br from-violet-500 via-fuchsia-500 to-indigo-600 grid place-items-center text-xs font-semibold text-white shadow-lg shadow-violet-500/40 ring-1 ring-inset ring-white/30 transition-transform hover:scale-105"
+        className="relative grid size-8 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground"
       >
         <span className="relative">{initial}</span>
-        <span className="pointer-events-none absolute inset-0 rounded-full bg-gradient-to-br from-white/30 to-transparent opacity-50" />
       </button>
 
       {open && (
-        <div className="absolute right-0 top-10 z-50 w-60 overflow-hidden rounded-xl border border-white/10 bg-card/95 shadow-2xl shadow-violet-500/10 backdrop-blur-xl">
+        <div className="absolute right-0 top-10 z-50 w-60 overflow-hidden rounded-xl border border-white/10 bg-card/95 shadow-2xl backdrop-blur-xl">
           <div className="border-b border-white/[0.06] px-4 py-3">
             <p className="truncate text-xs font-semibold">
               {me?.name || me?.email || "SEO Tool"}
@@ -232,7 +231,7 @@ export function ProfileMenu({
               onClick={() => setOpen(false)}
               className="flex items-center gap-2 px-3 py-2 text-xs hover:bg-white/5"
             >
-              <Heart className="size-3.5 text-rose-300" />
+              <Heart className="size-3.5 text-muted-foreground" />
               About &amp; support the developer
             </Link>
             <a

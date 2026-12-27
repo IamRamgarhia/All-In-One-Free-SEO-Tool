@@ -19,7 +19,6 @@ export default function GraderPage() {
       {/* What we check */}
       <section className="grid gap-3 sm:grid-cols-3">
         <Capsule
-          tone="violet"
           title="On-page SEO"
           items={[
             "Title length",
@@ -31,7 +30,6 @@ export default function GraderPage() {
           ]}
         />
         <Capsule
-          tone="cyan"
           title="Technical health"
           items={[
             "HTTPS",
@@ -42,7 +40,6 @@ export default function GraderPage() {
           ]}
         />
         <Capsule
-          tone="amber"
           title="Content & images"
           items={[
             "Word count",
@@ -58,24 +55,14 @@ export default function GraderPage() {
 }
 
 function Capsule({
-  tone,
   title,
   items,
 }: {
-  tone: "violet" | "cyan" | "amber";
   title: string;
   items: string[];
 }) {
-  const accent = {
-    violet: "from-violet-500/15",
-    cyan: "from-cyan-500/15",
-    amber: "from-amber-500/15",
-  }[tone];
   return (
     <div className="relative overflow-hidden rounded-xl border border-white/5 bg-card/40 p-4 backdrop-blur-md">
-      <div
-        className={`pointer-events-none absolute -right-10 -top-10 size-32 rounded-full bg-gradient-to-br ${accent} to-transparent blur-3xl`}
-      />
       <div className="relative">
         <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
           {title}

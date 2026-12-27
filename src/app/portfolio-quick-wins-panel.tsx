@@ -8,7 +8,6 @@ export async function PortfolioQuickWinsPanel() {
 
   return (
     <section className="glass-apple animate-page-enter relative overflow-hidden rounded-2xl">
-      <div className="pointer-events-none absolute -right-12 -top-12 size-48 rounded-full bg-amber-500/15 blur-3xl" />
       <header className="relative flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold">
@@ -27,7 +26,7 @@ export async function PortfolioQuickWinsPanel() {
             key={`${w.clientId}-${w.query}-${i}`}
             className="flex items-center gap-4 px-5 py-3 transition-colors hover:bg-white/[0.02]"
           >
-            <Sparkles className="size-4 shrink-0 text-amber-300" />
+            <Sparkles className="size-4 shrink-0 text-primary" />
             <div className="min-w-0 flex-1">
               <div className="truncate font-medium">{w.query}</div>
               <div className="flex items-center gap-2 text-xs text-muted-foreground">

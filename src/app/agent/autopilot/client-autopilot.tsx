@@ -49,7 +49,7 @@ export function ClientAutopilot({
   return (
     <section className="glass-apple rounded-xl p-5">
       <h2 className="flex items-center gap-2 text-sm font-medium">
-        <Sparkles className="size-4 text-[#d97757]" />
+        <Sparkles className="size-4 text-primary" />
         Autopilot per client
       </h2>
       <p className="mt-1 text-xs text-muted-foreground">

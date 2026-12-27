@@ -9,7 +9,7 @@ const TONE: Record<string, string> = {
   domain: "bg-emerald-500/15 text-emerald-300 ring-emerald-500/30",
   social: "bg-violet-500/15 text-violet-300 ring-violet-500/30",
   knowledge: "bg-cyan-500/15 text-cyan-300 ring-cyan-500/30",
-  "third-party": "bg-rose-500/15 text-rose-300 ring-rose-500/30",
+  "third-party": "bg-zinc-500/15 text-zinc-300 ring-zinc-500/30",
 };
 
 export function BrandSerpView({

@@ -414,10 +414,10 @@ const GROUP_ACCENTS = [
     hoverText: "group-hover:text-emerald-200",
   },
   {
-    dot: "bg-rose-400",
-    iconBg: "bg-rose-500/10 ring-rose-500/20",
-    icon: "text-rose-300",
-    hoverText: "group-hover:text-rose-200",
+    dot: "bg-teal-400",
+    iconBg: "bg-teal-500/10 ring-teal-500/20",
+    icon: "text-teal-300",
+    hoverText: "group-hover:text-teal-200",
   },
   {
     dot: "bg-amber-400",

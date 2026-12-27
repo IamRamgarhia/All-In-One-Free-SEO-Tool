@@ -73,7 +73,7 @@ export default function PerClientImageAudit({
       <header className="space-y-2">
         <div className="flex items-center gap-3">
           <div className="flex size-10 items-center justify-center rounded-xl bg-amber-500/15 ring-1 ring-amber-400/30">
-            <ImageIcon className="size-5 text-amber-300" />
+            <ImageIcon className="size-5 text-primary" />
           </div>
           <h1 className="text-3xl font-semibold tracking-tight">
             <span className="text-gradient-brand">Image SEO audit</span>

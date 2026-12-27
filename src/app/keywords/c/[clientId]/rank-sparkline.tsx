@@ -41,10 +41,10 @@ export function RankSparkline({ history }: { history: Point[] }) {
   // Lower position is better — invert for direction
   const strokeColor =
     last < first
-      ? "rgb(52 211 153)" // emerald-400
+      ? "var(--primary)"
       : last > first
-        ? "rgb(251 113 133)" // rose-400
-        : "rgb(148 163 184)"; // slate-400
+        ? "var(--destructive)"
+        : "var(--muted-foreground)";
 
   const gradientId = `rank-spark-${strokeColor.replace(/[^a-z0-9]/g, "")}`;
 

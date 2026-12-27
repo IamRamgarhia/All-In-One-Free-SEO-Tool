@@ -184,11 +184,14 @@ export default async function DashboardPage() {
               ? "Welcome. Let's set up your first 5 minutes."
               : `${greeting}, here's what needs attention today.`}
           </h1>
-          <p className="max-w-2xl text-sm text-muted-foreground">
-            {isFresh
-              ? "Paste a URL and get a full technical audit in about a minute — no API keys, no signup, nothing to configure. Rank tracking, content tools and AI features are all here too, and you can turn them on once you've seen the audit."
-              : "Free, modern, beginner-friendly SEO for freelancers and small agencies — without the $140/mo SaaS bills."}
-          </p>
+          {isFresh && (
+            <p className="max-w-2xl text-sm text-muted-foreground">
+              Paste a URL and get a full technical audit in about a minute — no API
+              keys, no signup, nothing to configure. Rank tracking, content tools and
+              AI features are all here too, and you can turn them on once you&apos;ve
+              seen the audit.
+            </p>
+          )}
           <div className="flex flex-wrap items-center gap-3 pt-1">
             {isFresh ? (
               <>

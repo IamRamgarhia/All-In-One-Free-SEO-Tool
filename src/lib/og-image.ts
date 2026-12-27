@@ -144,7 +144,7 @@ export async function generateOgImage(opts: OgOptions): Promise<{
 function buildTree(opts: OgOptions): React.ReactElement {
   const tmpl = opts.template ?? "gradient";
   const brand = opts.brand;
-  const color = opts.brandColor ?? "#7c3aed";
+  const color = opts.brandColor ?? "#0f766e";
   const { title, subtitle, imageUrl } = opts;
 
   if (tmpl === "minimal") {
@@ -238,7 +238,7 @@ function Gradient({ title, subtitle, brand, color }: TemplateProps) {
         display: "flex",
         alignItems: "center",
         padding: "80px",
-        background: `linear-gradient(135deg, #0c0d12 0%, ${color}22 50%, #06b6d422 100%)`,
+        background: `linear-gradient(135deg, #0c0d12 0%, ${color}22 50%, #0f766e22 100%)`,
         color: "#fff",
         fontFamily: "Inter",
       },

@@ -32,7 +32,7 @@ const categoryTone: Record<Playbook["category"], string> = {
   monthly: "bg-violet-500/15 text-violet-300 ring-violet-500/30",
   quarterly: "bg-emerald-500/15 text-emerald-300 ring-emerald-500/30",
   launch: "bg-amber-500/15 text-amber-300 ring-amber-500/30",
-  recovery: "bg-rose-500/15 text-rose-300 ring-rose-500/30",
+  recovery: "bg-zinc-500/15 text-zinc-300 ring-zinc-500/30",
 };
 
 const priorityTone: Record<string, string> = {

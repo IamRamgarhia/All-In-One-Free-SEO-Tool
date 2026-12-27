@@ -34,7 +34,7 @@ export function BrandForm({
   initialFooterText?: string | null;
 }) {
   const [name, setName] = useState(initialName ?? "");
-  const [color, setColor] = useState(initialColor ?? "#6d49d6");
+  const [color, setColor] = useState(initialColor ?? "#0f766e");
   const [logoDataUrl, setLogoDataUrl] = useState(initialLogoDataUrl ?? "");
   const [logoErr, setLogoErr] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -98,7 +98,7 @@ export function BrandForm({
               name="color"
               value={color}
               onChange={(e) => setColor(e.target.value)}
-              placeholder="#6d49d6"
+              placeholder="#0f766e"
               maxLength={7}
               pattern="^#[0-9a-fA-F]{6}$"
             />

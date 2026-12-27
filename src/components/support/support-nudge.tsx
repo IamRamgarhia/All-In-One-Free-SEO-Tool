@@ -60,7 +60,7 @@ export function SupportNudge({
       aria-label="Support this project"
       className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/[0.06] bg-card/40 p-4 text-sm"
     >
-      <Heart className="size-5 shrink-0 text-rose-400" aria-hidden />
+      <Heart className="size-5 shrink-0 text-primary" aria-hidden />
 
       <div className="min-w-0 flex-1 basis-72">
         <p className="font-semibold">

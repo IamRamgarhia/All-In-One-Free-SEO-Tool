@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, PauseCircle } from "lucide-react";
+import { AlertTriangle, ChevronDown, PauseCircle } from "lucide-react";
 import {
   readStoredHealth,
   type HealthIssue,
@@ -36,38 +36,38 @@ export async function InstallHealthBanner() {
   const hidden = actionable.length - shown.length;
 
   return (
-    <section
-      className={`rounded-xl border p-4 ${
-        worstIsBroken
-          ? "border-red-500/30 bg-red-500/[0.06]"
-          : "border-amber-500/30 bg-amber-500/[0.06]"
-      }`}
-    >
-      <div className="flex items-start gap-3">
+    // Folded, with the first problem named in the row itself. Open, this
+    // filled most of the first screen in red every day, which is how a
+    // warning turns into wallpaper.
+    <details className="group rounded-xl border border-border bg-card">
+      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
         {worstIsBroken ? (
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-red-400" />
+          <AlertTriangle className="size-4 shrink-0 text-red-400" />
         ) : (
-          <PauseCircle className="mt-0.5 size-4 shrink-0 text-amber-400" />
+          <PauseCircle className="size-4 shrink-0 text-muted-foreground" />
         )}
-        <div className="min-w-0 flex-1 space-y-2.5">
-          <div>
-            <h2 className="text-sm font-medium">
-              {worstIsBroken
-                ? "Some of this install is not working"
-                : "Work is being found but not finished"}
-            </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {/* The timestamp matters: these checks run on a schedule,
-                  not on this page load, and a banner that implies
-                  otherwise would have people re-reading a stale
-                  problem. */}
-              Checked{" "}
-              {health.checkedAt
-                ? health.checkedAt.toLocaleString()
-                : "at an unknown time"}
-              .
-            </p>
-          </div>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-medium">
+            {worstIsBroken
+              ? "Some of this install is not working"
+              : "Work is being found but not finished"}
+          </h2>
+          <p className="truncate text-xs text-muted-foreground">
+            {actionable[0].title}
+            {actionable.length > 1 && `, and ${actionable.length - 1} more`}
+          </p>
+        </div>
+        <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="border-t border-border p-4 pl-11">
+        <div className="min-w-0 space-y-2.5">
+          {/* The timestamp matters: these checks run on a schedule, not
+              on this page load, and implying otherwise would have people
+              re-reading a stale problem. */}
+          <p className="text-xs text-muted-foreground">
+            Checked{" "}
+            {health.checkedAt ? health.checkedAt.toLocaleString() : "at an unknown time"}.
+          </p>
 
           <ul className="space-y-2">
             {shown.map((i) => (
@@ -88,7 +88,7 @@ export async function InstallHealthBanner() {
           )}
         </div>
       </div>
-    </section>
+    </details>
   );
 }
 

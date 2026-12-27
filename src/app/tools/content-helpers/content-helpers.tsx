@@ -66,7 +66,7 @@ function ImagePromptCard() {
     <section className="glass-apple relative overflow-hidden rounded-2xl">
       <header className="border-b border-white/[0.06] px-5 py-4">
         <h2 className="text-base font-semibold flex items-center gap-2">
-          <ImageIcon className="size-4 text-rose-300" />
+          <ImageIcon className="size-4 text-primary" />
           Cover-image prompts
         </h2>
         <p className="mt-0.5 text-xs text-muted-foreground">

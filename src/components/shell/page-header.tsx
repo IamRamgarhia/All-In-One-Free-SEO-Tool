@@ -1,25 +1,16 @@
 import Link from "next/link";
 import { ChevronRight, type LucideIcon } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { HelpLink } from "./help-link";
 
 type Crumb = { href?: string; label: string };
 
 type Accent = "violet" | "cyan" | "amber" | "rose" | "emerald" | "fuchsia";
 
-const accentText: Record<Accent, string> = {
-  violet: "text-violet-300",
-  cyan: "text-cyan-300",
-  amber: "text-amber-300",
-  rose: "text-rose-300",
-  emerald: "text-emerald-300",
-  fuchsia: "text-fuchsia-300",
-};
-
 type PageHeaderProps = {
   title: React.ReactNode;
   description?: React.ReactNode;
   icon?: LucideIcon;
+  /** Accepted and ignored: every page icon is the brand colour now. */
   accent?: Accent;
   crumbs?: Crumb[];
   actions?: React.ReactNode;
@@ -32,7 +23,6 @@ export function PageHeader({
   title,
   description,
   icon: Icon,
-  accent = "violet",
   crumbs,
   actions,
   meta,
@@ -65,7 +55,7 @@ export function PageHeader({
 
         <div className="flex items-center gap-2">
           {Icon && (
-            <Icon className={cn("h-5 w-5 shrink-0", accentText[accent])} />
+            <Icon className="h-5 w-5 shrink-0 text-primary" />
           )}
           <h1 className="pro-mode-marker text-2xl font-bold tracking-tight text-foreground">
             {title}

@@ -134,8 +134,8 @@ const UNKNOWN_TONE =
 function positionTone(p: number | null): string {
   if (p === null) return "bg-white/5 text-muted-foreground ring-white/10";
   if (p <= 3) return "bg-emerald-500/40 text-emerald-100 ring-emerald-400/60";
-  if (p <= 10) return "bg-amber-500/30 text-amber-100 ring-amber-400/50";
-  if (p <= 20) return "bg-orange-500/30 text-orange-100 ring-orange-400/50";
+  if (p <= 10) return "bg-teal-500/15 text-teal-100 ring-teal-400/40";
+  if (p <= 20) return "bg-neutral-500/40 text-foreground ring-neutral-400/50";
   return "bg-rose-500/25 text-rose-100 ring-rose-400/40";
 }
 
@@ -143,8 +143,8 @@ function Legend() {
   return (
     <div className="flex flex-wrap items-center justify-center gap-3 text-[10px] text-muted-foreground">
       <LegendDot tone="bg-emerald-500/40 ring-emerald-400/60" label="1-3 (in pack)" />
-      <LegendDot tone="bg-amber-500/30 ring-amber-400/50" label="4-10" />
-      <LegendDot tone="bg-orange-500/30 ring-orange-400/50" label="11-20" />
+      <LegendDot tone="bg-teal-500/15 ring-teal-400/40" label="4-10" />
+      <LegendDot tone="bg-neutral-500/40 ring-neutral-400/50" label="11-20" />
       <LegendDot tone="bg-rose-500/25 ring-rose-400/40" label="21+" />
       <LegendDot tone="bg-white/5 ring-white/10" label="Not ranked" />
       <LegendDot

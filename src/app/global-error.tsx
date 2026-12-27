@@ -56,7 +56,7 @@ export default function GlobalError({
           minHeight: "100vh",
           fontFamily:
             "system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
-          backgroundColor: "#0d0e10",
+          backgroundColor: "#0a0a0a",
           color: "#e6e7ea",
           padding: 24,
         }}
@@ -184,8 +184,8 @@ export default function GlobalError({
                 fontSize: 13,
                 fontWeight: 500,
                 color: "#fff",
-                background: "#5e6ad2",
-                border: "1px solid #6e7adc",
+                background: "#0f766e",
+                border: "1px solid #14b8a6",
                 borderRadius: 6,
                 cursor: "pointer",
               }}

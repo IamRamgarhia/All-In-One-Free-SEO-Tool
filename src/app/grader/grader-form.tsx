@@ -51,8 +51,6 @@ export function GraderForm() {
         action={formAction}
         className="relative overflow-hidden rounded-2xl border border-white/5 bg-card/40 backdrop-blur-md"
       >
-        <div className="pointer-events-none absolute -left-24 -top-24 size-72 rounded-full bg-violet-500/25 blur-[100px]" />
-        <div className="pointer-events-none absolute -right-24 -bottom-24 size-72 rounded-full bg-cyan-500/20 blur-[100px]" />
         <div className="relative flex flex-col gap-3 p-5 md:flex-row md:items-center">
           <div className="relative flex-1">
             <Globe className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -116,7 +114,6 @@ function ResultsPanel({
     <section className="space-y-6">
       {/* Score hero */}
       <div className="relative overflow-hidden rounded-2xl border border-white/5 bg-card/40 backdrop-blur-md">
-        <div className="pointer-events-none absolute -right-12 -top-12 size-72 rounded-full bg-violet-500/20 blur-[100px]" />
         <div className="relative grid gap-6 p-6 lg:grid-cols-[auto_1fr] lg:items-center">
           <ScoreGauge score={result.score} size={156} />
           <div className="space-y-3">

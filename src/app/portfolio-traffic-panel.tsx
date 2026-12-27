@@ -14,7 +14,6 @@ export async function PortfolioTrafficPanel() {
 
   return (
     <section className="glass-apple animate-page-enter relative overflow-hidden rounded-2xl">
-      <div className="pointer-events-none absolute -left-12 -top-12 size-48 rounded-full bg-cyan-500/15 blur-3xl" />
       <header className="relative flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold">
@@ -174,12 +173,12 @@ function Sparkline({ values }: { values: number[] }) {
         <linearGradient id="port-fill" x1="0" x2="0" y1="0" y2="1">
           <stop
             offset="0%"
-            stopColor="oklch(0.74 0.18 200)"
+            stopColor="var(--primary)"
             stopOpacity="0.4"
           />
           <stop
             offset="100%"
-            stopColor="oklch(0.74 0.18 200)"
+            stopColor="var(--primary)"
             stopOpacity="0"
           />
         </linearGradient>
@@ -188,7 +187,7 @@ function Sparkline({ values }: { values: number[] }) {
       <polyline
         points={points}
         fill="none"
-        stroke="oklch(0.78 0.17 200)"
+        stroke="var(--primary)"
         strokeWidth="1.5"
         strokeLinejoin="round"
         strokeLinecap="round"

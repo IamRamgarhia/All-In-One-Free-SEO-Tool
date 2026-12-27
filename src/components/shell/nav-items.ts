@@ -49,8 +49,10 @@ import {
   Wand2,
   Workflow,
   Wrench,
+  MessageSquare,
   type LucideIcon,
 } from "lucide-react";
+import { toolReadiness } from "@/lib/tool-readiness";
 
 export type NavItem = {
   href: string;
@@ -75,21 +77,6 @@ export type NavItem = {
    * where the feature went instead.
    */
   external?: boolean;
-  /**
-   * Give this item a tinted background so it reads as an invitation
-   * rather than another row in a list of eighty.
-   *
-   * Exactly one item uses it. A second would make both ordinary again,
-   * which is the whole mechanism — a highlight that highlights several
-   * things highlights nothing.
-   *
-   * NOT called `accent`: the sidebar already has a local `accent`
-   * holding the group's colour scheme, and destructuring a NavItem
-   * field of that name shadows it. The collision compiles into
-   * `accent.iconActive` resolving against a boolean, which is a
-   * confusing error a long way from its cause.
-   */
-  highlight?: boolean;
 };
 
 export type NavGroup = {
@@ -97,6 +84,8 @@ export type NavGroup = {
   title: string;
   /** Pinned groups are always visible and not collapsible. */
   pinned?: boolean;
+  /** Setup pages: never moved to "needs AI", they are how you connect it. */
+  pinnedItemsStay?: boolean;
   /** Default-expanded if true; otherwise collapsed by default. */
   defaultOpen?: boolean;
   items: NavItem[];
@@ -110,13 +99,13 @@ export const NAV_GROUPS: NavGroup[] = [
     pinned: true,
     items: [
       { href: "/", label: "Dashboard", icon: LayoutDashboard, guided: true },
-      { href: "/welcome", label: "Get started", icon: Sparkles, guided: true },
       { href: "/clients", label: "Clients", icon: Users, guided: true },
-      { href: "/seo-chat", label: "SEO chat", icon: Bot, guided: true },
       { href: "/audits", label: "Audits", icon: ClipboardList, guided: true },
       { href: "/tasks", label: "Tasks", icon: ListChecks, guided: true },
-      { href: "/tools", label: "All tools", icon: Wrench, guided: true },
       { href: "/reports", label: "Reports", icon: FileDown, guided: true },
+      { href: "/tools", label: "All tools", icon: Wrench, guided: true },
+      { href: "/use-with-claude", label: "Use with Claude", icon: MessageSquare, guided: true },
+      { href: "/seo-chat", label: "SEO chat", icon: Bot, guided: true },
     ],
   },
   {
@@ -241,22 +230,84 @@ export const NAV_GROUPS: NavGroup[] = [
     id: "account",
     title: "Account",
     pinned: true,
+    pinnedItemsStay: true,
     items: [
+      { href: "/welcome", label: "Get started", icon: Sparkles, guided: true },
       { href: "/connect", label: "Connect accounts", icon: Plug, guided: true },
       { href: "/settings", label: "Settings", icon: Settings, guided: true },
       { href: "/docs", label: "Docs", icon: BookOpen, guided: true },
       { href: "/learn", label: "Learn", icon: GraduationCap, guided: true },
       { href: "/knowledge", label: "Knowledge hub", icon: GraduationCap },
-      {
-        href: "/about",
-        label: "Support & about",
-        icon: Heart,
-        guided: true,
-        highlight: true,
-      },
+      { href: "/about", label: "Support & about", icon: Heart, guided: true },
     ],
   },
 ];
+
+/** Id of the group that holds pages the current setup cannot run. */
+export const NEEDS_AI_GROUP_ID = "needs-ai";
+
+export type NavLayout = {
+  /** Always on screen: the first pinned group. */
+  main: NavGroup;
+  /** Folded behind one "More" row, still in their own groups. */
+  more: NavGroup[];
+  /** Always on screen, at the foot. */
+  account: NavGroup;
+};
+
+/**
+ * What the menu shows, for one way of connecting.
+ *
+ * The menu used to list eleven sections at the same weight. Now the
+ * daily pages are always visible and everything else sits behind one
+ * "More" row. A page that needs AI, on an install where nothing can
+ * answer it, moves into its own labelled group inside "More": still
+ * reachable, no longer sitting among things that work. It moves back by
+ * itself the moment a key is saved or a chat app starts waiting for work.
+ *
+ * Nothing is ever dropped here because of what is connected.
+ */
+export function navLayout({
+  aiReady,
+  chatApp = false,
+  guided = false,
+}: {
+  aiReady: boolean;
+  /** A chat app is connected: its page moves up, right under Dashboard. */
+  chatApp?: boolean;
+  guided?: boolean;
+}): NavLayout {
+  const blocked: NavItem[] = [];
+  const groups = NAV_GROUPS.map((g) => ({
+    ...g,
+    items: g.items.filter((it) => {
+      if (guided && !it.guided) return false;
+      // Only what is certainly blocked. "unknown" stays where it is.
+      const isBlocked =
+        !it.external &&
+        !g.pinnedItemsStay &&
+        toolReadiness({ href: it.href, hasAiKey: aiReady }).state === "blocked";
+      if (isBlocked) blocked.push(it);
+      return !isBlocked;
+    }),
+  }));
+
+  const more = groups.filter((g) => !g.pinned && g.items.length > 0);
+  if (blocked.length > 0) {
+    more.push({ id: NEEDS_AI_GROUP_ID, title: "Needs AI connected", items: blocked });
+  }
+  const main = groups.find((g) => g.id === "essentials")!;
+  if (chatApp) {
+    const isChat = (it: NavItem) => it.href === "/use-with-claude";
+    const rest = main.items.filter((it) => !isChat(it));
+    main.items = [rest[0], ...main.items.filter(isChat), ...rest.slice(1)];
+  }
+  return {
+    main,
+    more,
+    account: groups.find((g) => g.id === "account")!,
+  };
+}
 
 /** Every nav item, flattened — used by the mobile drawer's filter. */
 export const NAV_ITEMS: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);

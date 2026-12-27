@@ -144,7 +144,6 @@ export function ResearchForm({
 
       {state?.ok && state.suggestions.length > 0 && (
         <section className="relative overflow-hidden rounded-2xl border border-white/5 bg-card/40 backdrop-blur-md">
-          <div className="pointer-events-none absolute -left-12 -top-12 size-40 rounded-full bg-cyan-500/15 blur-3xl" />
           <header className="relative flex items-center justify-between border-b border-white/5 px-5 py-4">
             <div>
               <h2 className="flex items-center gap-2 text-base font-semibold">

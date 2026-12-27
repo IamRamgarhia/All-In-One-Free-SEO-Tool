@@ -45,7 +45,7 @@ export function SiteFavicon({ url, name, size = 48, className }: Props) {
       <div
         style={{ width: size, height: size }}
         className={cn(
-          "grid place-items-center rounded-xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-indigo-600 font-semibold text-white ring-1 ring-inset ring-white/20",
+          "grid place-items-center rounded-xl bg-primary font-semibold text-primary-foreground ring-1 ring-inset ring-white/20",
           className,
         )}
       >

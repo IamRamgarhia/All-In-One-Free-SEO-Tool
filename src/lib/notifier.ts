@@ -27,7 +27,7 @@ const slackColorByLevel: Record<
   NonNullable<NotificationInput["level"]>,
   string
 > = {
-  info: "#6d49d6",
+  info: "#0f766e",
   success: "#16a34a",
   warning: "#d97706",
   error: "#c43151",

@@ -58,7 +58,6 @@ export function ClientToolGrid({
   if (cards.length === 0) {
     return (
       <div className="glass-apple relative overflow-hidden rounded-2xl px-6 py-14 text-center">
-        <div className="pointer-events-none absolute left-1/2 top-1/2 size-72 -translate-x-1/2 -translate-y-1/2 rounded-full bg-violet-500/10 blur-3xl" />
         <div className="relative mx-auto flex max-w-md flex-col items-center gap-3">
           <div className="flex size-14 items-center justify-center rounded-2xl bg-violet-500/15 ring-1 ring-violet-400/30">
             <Globe className="size-6 text-violet-300" />
@@ -81,7 +80,6 @@ export function ClientToolGrid({
           href={`${basePath}/${c.id}`}
           className="glass-apple lift-on-hover group relative block overflow-hidden rounded-2xl p-5"
         >
-          <div className="pointer-events-none absolute -right-10 -top-10 size-32 rounded-full bg-violet-500/15 blur-2xl opacity-0 transition-opacity group-hover:opacity-100" />
           <div className="relative space-y-3">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">

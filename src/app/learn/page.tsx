@@ -180,7 +180,6 @@ export default function LearnPage() {
 
       {/* Golden rules */}
       <section className="relative overflow-hidden rounded-2xl border border-white/5 bg-card/40 backdrop-blur-md">
-        <div className="pointer-events-none absolute -left-12 -top-12 size-40 rounded-full bg-emerald-500/15 blur-3xl" />
         <header className="relative border-b border-white/5 px-5 py-4">
           <h2 className="flex items-center gap-2 text-base font-semibold">
             <CheckCircle2 className="size-4 text-emerald-300" />
@@ -201,7 +200,6 @@ export default function LearnPage() {
 
       {/* Glossary */}
       <section className="relative overflow-hidden rounded-2xl border border-white/5 bg-card/40 backdrop-blur-md">
-        <div className="pointer-events-none absolute -right-12 -top-12 size-40 rounded-full bg-cyan-500/15 blur-3xl" />
         <header className="relative border-b border-white/5 px-5 py-4">
           <h2 className="flex items-center gap-2 text-base font-semibold">
             <BookOpen className="size-4 text-cyan-300" />
@@ -234,7 +232,6 @@ export default function LearnPage() {
 
       {/* Link building guide */}
       <section className="relative overflow-hidden rounded-2xl border border-white/5 bg-card/40 backdrop-blur-md">
-        <div className="pointer-events-none absolute -right-12 -top-12 size-40 rounded-full bg-violet-500/15 blur-3xl" />
         <header className="relative border-b border-white/5 px-5 py-4">
           <h2 className="flex items-center gap-2 text-base font-semibold">
             <Link2 className="size-4 text-violet-300" />
@@ -286,7 +283,6 @@ export default function LearnPage() {
 
       {/* SEO folklore */}
       <section className="relative overflow-hidden rounded-2xl border border-rose-500/20 bg-rose-500/5 backdrop-blur-md">
-        <div className="pointer-events-none absolute -left-12 -top-12 size-40 rounded-full bg-rose-500/15 blur-3xl" />
         <header className="relative border-b border-rose-500/20 px-5 py-4">
           <h2 className="flex items-center gap-2 text-base font-semibold text-rose-300">
             <ShieldAlert className="size-4" />
@@ -304,7 +300,7 @@ export default function LearnPage() {
                 {f.title}
               </div>
               <p className="mt-1 text-xs leading-relaxed text-foreground/80">
-                <Lightbulb className="mr-1 inline size-3 text-amber-300" />
+                <Lightbulb className="mr-1 inline size-3 text-primary" />
                 {f.truth}
               </p>
             </li>

@@ -10,8 +10,8 @@ const FORMAT_TONE: Record<string, string> = {
   comparison: "bg-violet-500/15 text-violet-300 ring-violet-500/30",
   guide: "bg-emerald-500/15 text-emerald-300 ring-emerald-500/30",
   definition: "bg-cyan-500/15 text-cyan-300 ring-cyan-500/30",
-  "case-study": "bg-rose-500/15 text-rose-300 ring-rose-500/30",
-  news: "bg-rose-500/15 text-rose-300 ring-rose-500/30",
+  "case-study": "bg-zinc-500/15 text-zinc-300 ring-zinc-500/30",
+  news: "bg-zinc-500/15 text-zinc-300 ring-zinc-500/30",
   opinion: "bg-violet-500/15 text-violet-300 ring-violet-500/30",
 };
 
@@ -78,7 +78,7 @@ export function TrendingForm() {
         <>
           <section className="glass-apple relative overflow-hidden rounded-2xl p-5 space-y-3">
             <h3 className="text-sm font-semibold flex items-center gap-2">
-              <Sparkles className="size-4 text-amber-300" />
+              <Sparkles className="size-4 text-primary" />
               Signal sources
             </h3>
             <div className="grid gap-2 text-xs sm:grid-cols-2 md:grid-cols-3">

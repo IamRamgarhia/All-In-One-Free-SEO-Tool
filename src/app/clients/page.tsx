@@ -80,7 +80,6 @@ export default async function ClientsPage() {
 
       {rows.length === 0 ? (
         <div className="relative overflow-hidden rounded-2xl border border-white/5 bg-card/40 px-6 py-16 text-center backdrop-blur-md">
-          <div className="pointer-events-none absolute left-1/2 top-1/2 size-72 -translate-x-1/2 -translate-y-1/2 rounded-full bg-violet-500/10 blur-3xl" />
           <div className="relative mx-auto flex max-w-md flex-col items-center gap-4">
             <div className="flex size-14 items-center justify-center rounded-2xl bg-violet-500/15 ring-1 ring-violet-400/30">
               <Globe className="size-6 text-violet-300" />
@@ -142,7 +141,7 @@ export default async function ClientsPage() {
                       href={`/clients/${c.id}`}
                       className="flex items-center gap-3"
                     >
-                      <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500 to-indigo-600 text-xs font-bold text-white shadow-md shadow-violet-500/25 ring-1 ring-inset ring-white/20">
+                      <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground shadow-md shadow-violet-500/25 ring-1 ring-inset ring-white/20">
                         {c.name.slice(0, 1).toUpperCase()}
                       </div>
                       <span className="font-medium group-hover:underline">

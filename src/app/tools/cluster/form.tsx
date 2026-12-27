@@ -9,7 +9,7 @@ const INTENT_TONE: Record<string, string> = {
   commercial: "bg-amber-500/15 text-amber-300 ring-amber-500/30",
   transactional: "bg-emerald-500/15 text-emerald-300 ring-emerald-500/30",
   navigational: "bg-violet-500/15 text-violet-300 ring-violet-500/30",
-  local: "bg-rose-500/15 text-rose-300 ring-rose-500/30",
+  local: "bg-zinc-500/15 text-zinc-300 ring-zinc-500/30",
 };
 
 export function ClusterForm() {

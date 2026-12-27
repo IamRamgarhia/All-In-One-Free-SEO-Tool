@@ -15,7 +15,7 @@ export function ModeToggle({ mode }: { mode: "guided" | "pro" }) {
         onClick={() => startTransition(() => setUiMode("guided"))}
         className={
           mode === "guided"
-            ? "inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-1 text-[11px] font-medium text-emerald-300 ring-1 ring-inset ring-emerald-500/30"
+            ? "inline-flex items-center gap-1 rounded-md bg-primary/15 px-2 py-1 text-[11px] font-medium text-primary ring-1 ring-inset ring-primary/30"
             : "inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-white/5 hover:text-foreground"
         }
         title="Guided mode — explanations and beginner cues"
@@ -29,7 +29,7 @@ export function ModeToggle({ mode }: { mode: "guided" | "pro" }) {
         onClick={() => startTransition(() => setUiMode("pro"))}
         className={
           mode === "pro"
-            ? "inline-flex items-center gap-1 rounded-md bg-violet-500/15 px-2 py-1 text-[11px] font-medium text-violet-300 ring-1 ring-inset ring-violet-500/30"
+            ? "inline-flex items-center gap-1 rounded-md bg-primary/15 px-2 py-1 text-[11px] font-medium text-primary ring-1 ring-inset ring-primary/30"
             : "inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-white/5 hover:text-foreground"
         }
         title="Pro mode — dense data, no hand-holding"

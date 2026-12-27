@@ -16,7 +16,7 @@ const brandSchema = z.object({
   color: z
     .string()
     .trim()
-    .regex(/^#[0-9a-f]{6}$/i, "Use a hex like #6d49d6")
+    .regex(/^#[0-9a-f]{6}$/i, "Use a hex like #0f766e")
     .optional()
     .or(emptyToUndefined),
   logoDataUrl: z

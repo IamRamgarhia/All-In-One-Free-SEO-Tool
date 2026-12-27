@@ -172,7 +172,10 @@ test.describe("install health banner", () => {
     // survive all the way to the page.
     await expect(main).toContainText("rest_no_route");
 
-    // And the way out.
+    // And the way out, one click away: the details are folded, the
+    // problem itself is named in the row that is always visible.
+    await expect(main.getByText(BROKEN_TITLE).first()).toBeVisible();
+    await main.getByText("Some of this install is not working").click();
     await expect(
       main.getByRole("link", { name: /Check the connection/ }).first(),
     ).toBeVisible();

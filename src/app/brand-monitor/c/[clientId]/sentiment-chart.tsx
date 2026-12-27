@@ -86,9 +86,9 @@ export function SentimentChart({
           // Stack: negative (bottom), neutral, positive (top) — visually
           // we want positive on top so it "grows up" optically.
           const segs: { color: string; v: number }[] = [
-            { color: "#f87171", v: b.negative }, // rose
-            { color: "rgba(255,255,255,0.18)", v: b.neutral },
-            { color: "#34d399", v: b.positive }, // emerald
+            { color: "var(--destructive)", v: b.negative },
+            { color: "var(--muted-foreground)", v: b.neutral },
+            { color: "var(--primary)", v: b.positive },
           ];
           return (
             <g key={b.date}>

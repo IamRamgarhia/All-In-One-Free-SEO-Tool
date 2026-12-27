@@ -41,16 +41,16 @@ type StatCardProps = {
 const accentText: Record<Accent, string> = {
   violet: "text-violet-500 dark:text-violet-400",
   cyan: "text-cyan-500 dark:text-cyan-400",
-  amber: "text-amber-500 dark:text-amber-400",
-  rose: "text-rose-500 dark:text-rose-400",
+  amber: "text-teal-500 dark:text-teal-400",
+  rose: "text-teal-500 dark:text-teal-400",
   emerald: "text-emerald-500 dark:text-emerald-400",
 };
 
 const accentSpark: Record<Accent, string> = {
   violet: "stroke-violet-400 fill-violet-500/10",
   cyan: "stroke-cyan-400 fill-cyan-500/10",
-  amber: "stroke-amber-400 fill-amber-500/10",
-  rose: "stroke-rose-400 fill-rose-500/10",
+  amber: "stroke-teal-400 fill-teal-500/10",
+  rose: "stroke-teal-400 fill-teal-500/10",
   emerald: "stroke-emerald-400 fill-emerald-500/10",
 };
 
@@ -123,14 +123,10 @@ export function StatCard({
         : delta.value < 0
           ? ArrowDown
           : ArrowRight;
-  const deltaTone =
-    delta === undefined
-      ? ""
-      : delta.value > 0
-        ? "text-emerald-500 dark:text-emerald-400"
-        : delta.value < 0
-          ? "text-rose-500 dark:text-rose-400"
-          : "text-muted-foreground";
+  // Direction only. A drop in open issues is good and a drop in clicks is
+  // not, and this card cannot tell which it is showing, so it no longer
+  // colours one as success and the other as failure.
+  const deltaTone = delta && delta.value !== 0 ? "text-foreground" : "text-muted-foreground";
 
   return (
     <div
@@ -156,11 +152,11 @@ export function StatCard({
       >
         {typeof value === "number" ? <CountUp value={value} /> : value}
       </div>
-      <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
         {delta !== undefined && deltaIcon && (
           <span
             className={cn(
-              "inline-flex items-center gap-0.5 font-medium tabular-nums",
+              "inline-flex items-center gap-0.5 whitespace-nowrap font-medium tabular-nums",
               deltaTone,
             )}
           >

@@ -189,7 +189,7 @@ export async function MorningBriefing() {
       <header className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
         <div className="flex items-center gap-2">
           <div className="flex size-8 items-center justify-center rounded-lg bg-amber-500/15 ring-1 ring-amber-400/30">
-            <Sparkles className="size-4 text-amber-300" />
+            <Sparkles className="size-4 text-primary" />
           </div>
           <div>
             <h2 className="text-base font-semibold">Today&apos;s briefing</h2>

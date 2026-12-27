@@ -92,8 +92,6 @@ export default async function AuditDiffPage({
     <div className="mx-auto max-w-7xl space-y-6">
       {/* Hero */}
       <section className="relative overflow-hidden rounded-2xl border border-white/5 bg-card/40 px-6 py-7 backdrop-blur-md">
-        <div className="pointer-events-none absolute -left-20 -top-20 size-72 rounded-full bg-gradient-to-br from-violet-500/30 to-fuchsia-500/15 blur-[100px]" />
-        <div className="pointer-events-none absolute -right-16 -bottom-16 size-56 rounded-full bg-cyan-500/15 blur-[80px]" />
 
         <nav className="relative flex items-center gap-1 text-xs text-muted-foreground">
           <Link
@@ -305,17 +303,14 @@ function DiffSection({
     emerald: {
       bg: "bg-emerald-500/15 ring-emerald-400/30",
       text: "text-emerald-300",
-      glow: "from-emerald-500/15",
     },
     rose: {
       bg: "bg-rose-500/15 ring-rose-400/30",
       text: "text-rose-300",
-      glow: "from-rose-500/15",
     },
     amber: {
       bg: "bg-amber-500/15 ring-amber-400/30",
       text: "text-amber-300",
-      glow: "from-amber-500/15",
     },
   }[tone];
 
@@ -324,9 +319,6 @@ function DiffSection({
       open={!collapsedByDefault}
       className="group/section relative overflow-hidden rounded-2xl border border-white/5 bg-card/40 backdrop-blur-md"
     >
-      <div
-        className={`pointer-events-none absolute -left-12 -top-12 size-40 rounded-full bg-gradient-to-br ${toneMap.glow} to-transparent blur-3xl`}
-      />
       <summary className="relative flex cursor-pointer items-center gap-3 border-b border-white/5 px-5 py-4">
         <div
           className={`flex size-9 items-center justify-center rounded-xl ring-1 ${toneMap.bg}`}

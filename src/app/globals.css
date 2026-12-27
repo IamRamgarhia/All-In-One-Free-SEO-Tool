@@ -53,119 +53,343 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* Light theme.
+/*
+ * One brand colour.
+ *
+ * About 270 files name Tailwind hues directly (violet, cyan, emerald,
+ * amber…), so every screen used five or six colours and none of them
+ * meant anything. Rather than editing every file, the hues themselves
+ * are redefined here:
+ *
+ *   violet cyan emerald fuchsia sky indigo blue ... -> teal
+ *   amber orange yellow zinc slate gray ...         -> neutral grey
+ *   rose red                                        -> one quiet red
+ *
+ * Red is the only colour besides teal, and it is reserved for something
+ * that is actually wrong. Do not use rose/red as decoration.
+ */
+@theme {
+  --color-violet-50: oklch(0.984 0.014 181);
+  --color-violet-100: oklch(0.953 0.051 181);
+  --color-violet-200: oklch(0.91 0.096 180);
+  --color-violet-300: oklch(0.855 0.125 181);
+  --color-violet-400: oklch(0.777 0.135 182);
+  --color-violet-500: oklch(0.704 0.125 183);
+  --color-violet-600: oklch(0.6 0.11 185);
+  --color-violet-700: oklch(0.511 0.092 186);
+  --color-violet-800: oklch(0.437 0.076 188);
+  --color-violet-900: oklch(0.386 0.062 188);
+  --color-violet-950: oklch(0.277 0.045 193);
+  --color-purple-50: oklch(0.984 0.014 181);
+  --color-purple-100: oklch(0.953 0.051 181);
+  --color-purple-200: oklch(0.91 0.096 180);
+  --color-purple-300: oklch(0.855 0.125 181);
+  --color-purple-400: oklch(0.777 0.135 182);
+  --color-purple-500: oklch(0.704 0.125 183);
+  --color-purple-600: oklch(0.6 0.11 185);
+  --color-purple-700: oklch(0.511 0.092 186);
+  --color-purple-800: oklch(0.437 0.076 188);
+  --color-purple-900: oklch(0.386 0.062 188);
+  --color-purple-950: oklch(0.277 0.045 193);
+  --color-fuchsia-50: oklch(0.984 0.014 181);
+  --color-fuchsia-100: oklch(0.953 0.051 181);
+  --color-fuchsia-200: oklch(0.91 0.096 180);
+  --color-fuchsia-300: oklch(0.855 0.125 181);
+  --color-fuchsia-400: oklch(0.777 0.135 182);
+  --color-fuchsia-500: oklch(0.704 0.125 183);
+  --color-fuchsia-600: oklch(0.6 0.11 185);
+  --color-fuchsia-700: oklch(0.511 0.092 186);
+  --color-fuchsia-800: oklch(0.437 0.076 188);
+  --color-fuchsia-900: oklch(0.386 0.062 188);
+  --color-fuchsia-950: oklch(0.277 0.045 193);
+  --color-pink-50: oklch(0.984 0.014 181);
+  --color-pink-100: oklch(0.953 0.051 181);
+  --color-pink-200: oklch(0.91 0.096 180);
+  --color-pink-300: oklch(0.855 0.125 181);
+  --color-pink-400: oklch(0.777 0.135 182);
+  --color-pink-500: oklch(0.704 0.125 183);
+  --color-pink-600: oklch(0.6 0.11 185);
+  --color-pink-700: oklch(0.511 0.092 186);
+  --color-pink-800: oklch(0.437 0.076 188);
+  --color-pink-900: oklch(0.386 0.062 188);
+  --color-pink-950: oklch(0.277 0.045 193);
+  --color-indigo-50: oklch(0.984 0.014 181);
+  --color-indigo-100: oklch(0.953 0.051 181);
+  --color-indigo-200: oklch(0.91 0.096 180);
+  --color-indigo-300: oklch(0.855 0.125 181);
+  --color-indigo-400: oklch(0.777 0.135 182);
+  --color-indigo-500: oklch(0.704 0.125 183);
+  --color-indigo-600: oklch(0.6 0.11 185);
+  --color-indigo-700: oklch(0.511 0.092 186);
+  --color-indigo-800: oklch(0.437 0.076 188);
+  --color-indigo-900: oklch(0.386 0.062 188);
+  --color-indigo-950: oklch(0.277 0.045 193);
+  --color-blue-50: oklch(0.984 0.014 181);
+  --color-blue-100: oklch(0.953 0.051 181);
+  --color-blue-200: oklch(0.91 0.096 180);
+  --color-blue-300: oklch(0.855 0.125 181);
+  --color-blue-400: oklch(0.777 0.135 182);
+  --color-blue-500: oklch(0.704 0.125 183);
+  --color-blue-600: oklch(0.6 0.11 185);
+  --color-blue-700: oklch(0.511 0.092 186);
+  --color-blue-800: oklch(0.437 0.076 188);
+  --color-blue-900: oklch(0.386 0.062 188);
+  --color-blue-950: oklch(0.277 0.045 193);
+  --color-sky-50: oklch(0.984 0.014 181);
+  --color-sky-100: oklch(0.953 0.051 181);
+  --color-sky-200: oklch(0.91 0.096 180);
+  --color-sky-300: oklch(0.855 0.125 181);
+  --color-sky-400: oklch(0.777 0.135 182);
+  --color-sky-500: oklch(0.704 0.125 183);
+  --color-sky-600: oklch(0.6 0.11 185);
+  --color-sky-700: oklch(0.511 0.092 186);
+  --color-sky-800: oklch(0.437 0.076 188);
+  --color-sky-900: oklch(0.386 0.062 188);
+  --color-sky-950: oklch(0.277 0.045 193);
+  --color-cyan-50: oklch(0.984 0.014 181);
+  --color-cyan-100: oklch(0.953 0.051 181);
+  --color-cyan-200: oklch(0.91 0.096 180);
+  --color-cyan-300: oklch(0.855 0.125 181);
+  --color-cyan-400: oklch(0.777 0.135 182);
+  --color-cyan-500: oklch(0.704 0.125 183);
+  --color-cyan-600: oklch(0.6 0.11 185);
+  --color-cyan-700: oklch(0.511 0.092 186);
+  --color-cyan-800: oklch(0.437 0.076 188);
+  --color-cyan-900: oklch(0.386 0.062 188);
+  --color-cyan-950: oklch(0.277 0.045 193);
+  --color-teal-50: oklch(0.984 0.014 181);
+  --color-teal-100: oklch(0.953 0.051 181);
+  --color-teal-200: oklch(0.91 0.096 180);
+  --color-teal-300: oklch(0.855 0.125 181);
+  --color-teal-400: oklch(0.777 0.135 182);
+  --color-teal-500: oklch(0.704 0.125 183);
+  --color-teal-600: oklch(0.6 0.11 185);
+  --color-teal-700: oklch(0.511 0.092 186);
+  --color-teal-800: oklch(0.437 0.076 188);
+  --color-teal-900: oklch(0.386 0.062 188);
+  --color-teal-950: oklch(0.277 0.045 193);
+  --color-emerald-50: oklch(0.984 0.014 181);
+  --color-emerald-100: oklch(0.953 0.051 181);
+  --color-emerald-200: oklch(0.91 0.096 180);
+  --color-emerald-300: oklch(0.855 0.125 181);
+  --color-emerald-400: oklch(0.777 0.135 182);
+  --color-emerald-500: oklch(0.704 0.125 183);
+  --color-emerald-600: oklch(0.6 0.11 185);
+  --color-emerald-700: oklch(0.511 0.092 186);
+  --color-emerald-800: oklch(0.437 0.076 188);
+  --color-emerald-900: oklch(0.386 0.062 188);
+  --color-emerald-950: oklch(0.277 0.045 193);
+  --color-green-50: oklch(0.984 0.014 181);
+  --color-green-100: oklch(0.953 0.051 181);
+  --color-green-200: oklch(0.91 0.096 180);
+  --color-green-300: oklch(0.855 0.125 181);
+  --color-green-400: oklch(0.777 0.135 182);
+  --color-green-500: oklch(0.704 0.125 183);
+  --color-green-600: oklch(0.6 0.11 185);
+  --color-green-700: oklch(0.511 0.092 186);
+  --color-green-800: oklch(0.437 0.076 188);
+  --color-green-900: oklch(0.386 0.062 188);
+  --color-green-950: oklch(0.277 0.045 193);
+  --color-lime-50: oklch(0.984 0.014 181);
+  --color-lime-100: oklch(0.953 0.051 181);
+  --color-lime-200: oklch(0.91 0.096 180);
+  --color-lime-300: oklch(0.855 0.125 181);
+  --color-lime-400: oklch(0.777 0.135 182);
+  --color-lime-500: oklch(0.704 0.125 183);
+  --color-lime-600: oklch(0.6 0.11 185);
+  --color-lime-700: oklch(0.511 0.092 186);
+  --color-lime-800: oklch(0.437 0.076 188);
+  --color-lime-900: oklch(0.386 0.062 188);
+  --color-lime-950: oklch(0.277 0.045 193);
+  --color-amber-50: oklch(0.985 0 0);
+  --color-amber-100: oklch(0.97 0 0);
+  --color-amber-200: oklch(0.922 0 0);
+  --color-amber-300: oklch(0.87 0 0);
+  --color-amber-400: oklch(0.708 0 0);
+  --color-amber-500: oklch(0.556 0 0);
+  --color-amber-600: oklch(0.439 0 0);
+  --color-amber-700: oklch(0.371 0 0);
+  --color-amber-800: oklch(0.269 0 0);
+  --color-amber-900: oklch(0.205 0 0);
+  --color-amber-950: oklch(0.145 0 0);
+  --color-orange-50: oklch(0.985 0 0);
+  --color-orange-100: oklch(0.97 0 0);
+  --color-orange-200: oklch(0.922 0 0);
+  --color-orange-300: oklch(0.87 0 0);
+  --color-orange-400: oklch(0.708 0 0);
+  --color-orange-500: oklch(0.556 0 0);
+  --color-orange-600: oklch(0.439 0 0);
+  --color-orange-700: oklch(0.371 0 0);
+  --color-orange-800: oklch(0.269 0 0);
+  --color-orange-900: oklch(0.205 0 0);
+  --color-orange-950: oklch(0.145 0 0);
+  --color-yellow-50: oklch(0.985 0 0);
+  --color-yellow-100: oklch(0.97 0 0);
+  --color-yellow-200: oklch(0.922 0 0);
+  --color-yellow-300: oklch(0.87 0 0);
+  --color-yellow-400: oklch(0.708 0 0);
+  --color-yellow-500: oklch(0.556 0 0);
+  --color-yellow-600: oklch(0.439 0 0);
+  --color-yellow-700: oklch(0.371 0 0);
+  --color-yellow-800: oklch(0.269 0 0);
+  --color-yellow-900: oklch(0.205 0 0);
+  --color-yellow-950: oklch(0.145 0 0);
+  --color-zinc-50: oklch(0.985 0 0);
+  --color-zinc-100: oklch(0.97 0 0);
+  --color-zinc-200: oklch(0.922 0 0);
+  --color-zinc-300: oklch(0.87 0 0);
+  --color-zinc-400: oklch(0.708 0 0);
+  --color-zinc-500: oklch(0.556 0 0);
+  --color-zinc-600: oklch(0.439 0 0);
+  --color-zinc-700: oklch(0.371 0 0);
+  --color-zinc-800: oklch(0.269 0 0);
+  --color-zinc-900: oklch(0.205 0 0);
+  --color-zinc-950: oklch(0.145 0 0);
+  --color-slate-50: oklch(0.985 0 0);
+  --color-slate-100: oklch(0.97 0 0);
+  --color-slate-200: oklch(0.922 0 0);
+  --color-slate-300: oklch(0.87 0 0);
+  --color-slate-400: oklch(0.708 0 0);
+  --color-slate-500: oklch(0.556 0 0);
+  --color-slate-600: oklch(0.439 0 0);
+  --color-slate-700: oklch(0.371 0 0);
+  --color-slate-800: oklch(0.269 0 0);
+  --color-slate-900: oklch(0.205 0 0);
+  --color-slate-950: oklch(0.145 0 0);
+  --color-gray-50: oklch(0.985 0 0);
+  --color-gray-100: oklch(0.97 0 0);
+  --color-gray-200: oklch(0.922 0 0);
+  --color-gray-300: oklch(0.87 0 0);
+  --color-gray-400: oklch(0.708 0 0);
+  --color-gray-500: oklch(0.556 0 0);
+  --color-gray-600: oklch(0.439 0 0);
+  --color-gray-700: oklch(0.371 0 0);
+  --color-gray-800: oklch(0.269 0 0);
+  --color-gray-900: oklch(0.205 0 0);
+  --color-gray-950: oklch(0.145 0 0);
+  --color-stone-50: oklch(0.985 0 0);
+  --color-stone-100: oklch(0.97 0 0);
+  --color-stone-200: oklch(0.922 0 0);
+  --color-stone-300: oklch(0.87 0 0);
+  --color-stone-400: oklch(0.708 0 0);
+  --color-stone-500: oklch(0.556 0 0);
+  --color-stone-600: oklch(0.439 0 0);
+  --color-stone-700: oklch(0.371 0 0);
+  --color-stone-800: oklch(0.269 0 0);
+  --color-stone-900: oklch(0.205 0 0);
+  --color-stone-950: oklch(0.145 0 0);
+  --color-rose-50: oklch(0.971 0.011 17);
+  --color-rose-100: oklch(0.936 0.026 18);
+  --color-rose-200: oklch(0.885 0.05 18);
+  --color-rose-300: oklch(0.808 0.09 20);
+  --color-rose-400: oklch(0.704 0.15 22);
+  --color-rose-500: oklch(0.637 0.185 25);
+  --color-rose-600: oklch(0.577 0.19 27);
+  --color-rose-700: oklch(0.505 0.165 27);
+  --color-rose-800: oklch(0.444 0.14 27);
+  --color-rose-900: oklch(0.396 0.11 26);
+  --color-rose-950: oklch(0.258 0.07 26);
+  --color-red-50: oklch(0.971 0.011 17);
+  --color-red-100: oklch(0.936 0.026 18);
+  --color-red-200: oklch(0.885 0.05 18);
+  --color-red-300: oklch(0.808 0.09 20);
+  --color-red-400: oklch(0.704 0.15 22);
+  --color-red-500: oklch(0.637 0.185 25);
+  --color-red-600: oklch(0.577 0.19 27);
+  --color-red-700: oklch(0.505 0.165 27);
+  --color-red-800: oklch(0.444 0.14 27);
+  --color-red-900: oklch(0.396 0.11 26);
+  --color-red-950: oklch(0.258 0.07 26);
+}
 
-   Previously this was the untouched shadcn greyscale default and was
-   never reachable — the root layout hardcoded `class="dark"`, so the
-   app was dark-only with no toggle. Plenty of SEO work happens in bright
-   offices, and a client-facing portal in forced dark reads as
-   unfinished.
-
-   Mirrors the dark palette's intent rather than inverting it: the same
-   cool-neutral base (hue 245) and the same electric-cyan brand accent,
-   darkened enough to hold contrast on white. Text/background pairs here
-   clear WCAG AA. */
+/* Light theme: white canvas, black text, teal accent. Every
+   text/background pair here clears WCAG AA. */
 :root {
-  --background: oklch(0.995 0.002 245);    /* page canvas — barely off-white */
-  --foreground: oklch(0.21 0.014 245);
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.17 0 0);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.21 0.014 245);
+  --card-foreground: oklch(0.17 0 0);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.21 0.014 245);
+  --popover-foreground: oklch(0.17 0 0);
 
-  /* Cyan needs to go considerably darker than the dark-mode value to
-     stay AA against white, both as a fill behind white text and as
-     link/active colour. */
-  --primary: oklch(0.55 0.14 220);
-  --primary-foreground: oklch(0.99 0 0);
-  --ring: oklch(0.55 0.14 220 / 0.45);
+  /* Dark enough for white text on it, and for teal text on white. */
+  --primary: oklch(0.511 0.092 186);
+  --primary-foreground: oklch(1 0 0);
+  --ring: oklch(0.511 0.092 186 / 0.45);
 
-  --secondary: oklch(0.965 0.004 245);
-  --secondary-foreground: oklch(0.26 0.014 245);
-  --muted: oklch(0.965 0.004 245);
-  /* 0.48 keeps "muted" text at ~4.6:1 on the canvas. The shadcn default
-     of 0.556 fails AA, and this app leans on muted-foreground heavily
-     for helper copy. */
-  --muted-foreground: oklch(0.48 0.012 245);
-  --accent: oklch(0.955 0.006 245);
-  --accent-foreground: oklch(0.26 0.014 245);
+  --secondary: oklch(0.965 0 0);
+  --secondary-foreground: oklch(0.24 0 0);
+  --muted: oklch(0.965 0 0);
+  /* The shadcn default of 0.556 is too faint for the amount of helper
+     copy this app sets in it. */
+  --muted-foreground: oklch(0.45 0 0);
+  --accent: oklch(0.955 0 0);
+  --accent-foreground: oklch(0.24 0 0);
 
-  --destructive: oklch(0.52 0.20 25);
-  --border: oklch(0.20 0.02 245 / 0.11);
-  --input: oklch(0.20 0.02 245 / 0.16);
+  --destructive: oklch(0.505 0.165 27);
+  --border: oklch(0 0 0 / 0.11);
+  --input: oklch(0 0 0 / 0.18);
 
-  /* Same five hues as dark, shifted darker for contrast on white. */
-  --chart-1: oklch(0.55 0.14 220);
-  --chart-2: oklch(0.55 0.13 155);
-  --chart-3: oklch(0.62 0.14 75);
-  --chart-4: oklch(0.52 0.17 295);
-  --chart-5: oklch(0.55 0.19 25);
+  /* Told apart by lightness, not hue. */
+  --chart-1: oklch(0.511 0.092 186);
+  --chart-2: oklch(0.7 0.12 183);
+  --chart-3: oklch(0.45 0 0);
+  --chart-4: oklch(0.35 0.06 188);
+  --chart-5: oklch(0.68 0 0);
 
   --radius: 0.625rem;
 
-  --sidebar: oklch(0.975 0.004 245);
-  --sidebar-foreground: oklch(0.21 0.014 245);
-  --sidebar-primary: oklch(0.55 0.14 220);
-  --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.93 0.008 245);
-  --sidebar-accent-foreground: oklch(0.21 0.014 245);
-  --sidebar-border: oklch(0.20 0.02 245 / 0.10);
-  --sidebar-ring: oklch(0.55 0.14 220 / 0.45);
+  --sidebar: oklch(0.98 0 0);
+  --sidebar-foreground: oklch(0.17 0 0);
+  --sidebar-primary: oklch(0.511 0.092 186);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.935 0 0);
+  --sidebar-accent-foreground: oklch(0.17 0 0);
+  --sidebar-border: oklch(0 0 0 / 0.10);
+  --sidebar-ring: oklch(0.511 0.092 186 / 0.45);
 }
 
 .dark {
   color-scheme: dark;
 
-  /* Premium SaaS palette — cool-neutral base + one owned brand accent.
-     Base picks up a hint of cool (hue 245) to avoid the muddy zinc
-     feel; brand is electric cyan, reserved for primary CTAs + active
-     states + brand mark. Status colors used SPARINGLY. */
+  /* Black canvas, white text, teal accent. The greys carry no hue. */
+  --background: oklch(0.13 0 0);
+  --foreground: oklch(0.97 0 0);
+  --card: oklch(0.17 0 0);
+  --card-foreground: oklch(0.97 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.97 0 0);
 
-  /* Surfaces — three weights for hierarchy */
-  --background: oklch(0.13 0.012 245);     /* page canvas */
-  --foreground: oklch(0.97 0.005 245);
-  --card: oklch(0.165 0.012 245);          /* standard cards */
-  --card-foreground: oklch(0.97 0.005 245);
-  --popover: oklch(0.20 0.014 245);        /* floating chrome */
-  --popover-foreground: oklch(0.97 0.005 245);
+  --border: oklch(1 0 0 / 0.09);
+  --input: oklch(1 0 0 / 0.14);
 
-  /* Borders — barely visible by default, slightly stronger on cards */
-  --border: oklch(1 0 0 / 0.06);
-  --input: oklch(1 0 0 / 0.10);
+  --primary: oklch(0.777 0.135 182);
+  --primary-foreground: oklch(0.13 0 0);
+  --ring: oklch(0.777 0.135 182 / 0.55);
 
-  /* THE signature accent — electric cyan, used for primary CTA + active
-     pill + brand mark. Nothing else. */
-  --primary: oklch(0.74 0.18 215);
-  --primary-foreground: oklch(0.13 0.012 245);
-  --ring: oklch(0.74 0.18 215 / 0.55);
+  --secondary: oklch(0.23 0 0);
+  --secondary-foreground: oklch(0.97 0 0);
+  --muted: oklch(0.21 0 0);
+  --muted-foreground: oklch(0.71 0 0);
+  --accent: oklch(0.245 0 0);
+  --accent-foreground: oklch(0.97 0 0);
 
-  /* Neutral interactive surfaces (hover, active rows) */
-  --secondary: oklch(0.22 0.014 245);
-  --secondary-foreground: oklch(0.97 0.005 245);
-  --muted: oklch(0.20 0.012 245);
-  --muted-foreground: oklch(0.70 0.012 245);
-  --accent: oklch(0.235 0.014 245);
-  --accent-foreground: oklch(0.97 0.005 245);
+  --destructive: oklch(0.704 0.15 22);
 
-  --destructive: oklch(0.70 0.20 25);
+  --chart-1: oklch(0.777 0.135 182);
+  --chart-2: oklch(0.6 0.11 185);
+  --chart-3: oklch(0.8 0 0);
+  --chart-4: oklch(0.91 0.096 180);
+  --chart-5: oklch(0.556 0 0);
 
-  /* Chart palette — distinct hues, equal luminance for color-blind
-     readability when stacked / overlaid. */
-  --chart-1: oklch(0.74 0.18 215);   /* brand cyan */
-  --chart-2: oklch(0.74 0.16 155);   /* emerald */
-  --chart-3: oklch(0.82 0.16 75);    /* gold */
-  --chart-4: oklch(0.68 0.16 295);   /* violet — AI features */
-  --chart-5: oklch(0.70 0.20 25);    /* coral */
-
-  /* Sidebar — marginally darker than canvas so the active pill pops */
-  --sidebar: oklch(0.115 0.010 245);
-  --sidebar-foreground: oklch(0.97 0.005 245);
-  --sidebar-primary: oklch(0.74 0.18 215);
-  --sidebar-primary-foreground: oklch(0.13 0.012 245);
-  --sidebar-accent: oklch(0.22 0.014 245);
-  --sidebar-accent-foreground: oklch(0.97 0.005 245);
-  --sidebar-border: oklch(1 0 0 / 0.06);
-  --sidebar-ring: oklch(0.74 0.18 215 / 0.55);
+  --sidebar: oklch(0.105 0 0);
+  --sidebar-foreground: oklch(0.97 0 0);
+  --sidebar-primary: oklch(0.777 0.135 182);
+  --sidebar-primary-foreground: oklch(0.13 0 0);
+  --sidebar-accent: oklch(0.225 0 0);
+  --sidebar-accent-foreground: oklch(0.97 0 0);
+  --sidebar-border: oklch(1 0 0 / 0.08);
+  --sidebar-ring: oklch(0.777 0.135 182 / 0.55);
 }
 
 @layer base {
@@ -178,6 +402,8 @@
        before CSS paints. Was pinned to dark, which made the light theme
        render with dark scrollbars and white-on-white date pickers. */
     color-scheme: light;
+    /* Native checkboxes, radios and sliders. */
+    accent-color: var(--primary);
     /* shadcn-admin uses default 16px html with text-sm (14px) as body.
        Matches every shadcn/ui example so component proportions look
        exactly like the reference template. */
@@ -194,13 +420,12 @@
     -moz-osx-font-smoothing: grayscale;
   }
   ::selection {
-    background-color: oklch(0.62 0.155 275 / 0.4);
-    color: oklch(0.99 0 0);
+    background-color: color-mix(in oklab, var(--primary) 35%, transparent);
   }
 
 
   *:focus-visible {
-    outline: 2px solid oklch(0.62 0.155 275 / 0.6);
+    outline: 2px solid var(--primary);
     outline-offset: 1px;
     border-radius: 3px;
   }
@@ -212,11 +437,11 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: oklch(1 0 0 / 0.08);
+    background: color-mix(in oklab, var(--foreground) 16%, transparent);
     border-radius: 999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: oklch(1 0 0 / 0.16);
+    background: color-mix(in oklab, var(--foreground) 28%, transparent);
   }
   /* Subtle heading polish — tighter letter-spacing + heavier weight */
   h1,
@@ -247,91 +472,15 @@
  * No overrides needed; the natural scale at 16px base is correct. */
 
 @layer utilities {
-  /* Gradient headings.
-     The stops below are the LIGHT-mode values; `.dark` overrides them
-     just after. The originals ran at 0.75-0.92 lightness, which is
-     near-invisible on a white canvas — the single biggest thing that
-     broke when the light theme became reachable, because these are used
-     on almost every page title. */
-  .text-gradient-brand {
-    background: linear-gradient(
-      135deg,
-      oklch(0.48 0.14 280),
-      oklch(0.45 0.2 290),
-      oklch(0.48 0.15 200)
-    );
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
-  .dark .text-gradient-brand {
-    background: linear-gradient(
-      135deg,
-      oklch(0.92 0.06 280),
-      oklch(0.75 0.2 290),
-      oklch(0.78 0.18 200)
-    );
-    -webkit-background-clip: text;
-    background-clip: text;
-  }
-  .text-gradient-violet {
-    background: linear-gradient(
-      135deg,
-      oklch(0.52 0.2 290),
-      oklch(0.42 0.24 270)
-    );
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
-  .dark .text-gradient-violet {
-    background: linear-gradient(
-      135deg,
-      oklch(0.85 0.18 290),
-      oklch(0.6 0.25 270)
-    );
-    -webkit-background-clip: text;
-    background-clip: text;
-  }
-  .text-gradient-cyan {
-    background: linear-gradient(
-      135deg,
-      oklch(0.85 0.16 200),
-      oklch(0.7 0.18 220)
-    );
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
-  .text-gradient-amber {
-    background: linear-gradient(
-      135deg,
-      oklch(0.88 0.16 80),
-      oklch(0.75 0.21 50)
-    );
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
-  .text-gradient-emerald {
-    background: linear-gradient(
-      135deg,
-      oklch(0.88 0.16 160),
-      oklch(0.7 0.2 155)
-    );
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
+  /* These were five gradients. The class names stay because pages use
+     them; they all mean "heading" now. */
+  .text-gradient-brand,
+  .text-gradient-violet,
+  .text-gradient-cyan,
+  .text-gradient-amber,
+  .text-gradient-emerald,
   .text-gradient-rose {
-    background: linear-gradient(
-      135deg,
-      oklch(0.85 0.16 20),
-      oklch(0.66 0.24 15)
-    );
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    color: var(--foreground);
   }
 
   /* shadcn-admin card style — these class names are kept for backwards
@@ -379,58 +528,27 @@
   }
   .lift-on-hover:hover {
     transform: translateY(-1px);
-    border-color: oklch(1 0 0 / 0.13);
-    box-shadow:
-      inset 0 1px 0 oklch(1 0 0 / 0.07),
-      0 2px 4px oklch(0 0 0 / 0.55),
-      0 12px 32px -12px oklch(0.7 0.22 275 / 0.35);
+    border-color: color-mix(in oklab, var(--primary) 45%, transparent);
+    box-shadow: 0 2px 8px -2px oklch(0 0 0 / 0.18);
   }
 
-  /* Accent glow shadows */
-  .glow-violet {
-    box-shadow:
-      0 0 0 1px oklch(0.7 0.22 275 / 0.25),
-      0 8px 32px -8px oklch(0.7 0.22 275 / 0.6);
-  }
-  .glow-cyan {
-    box-shadow:
-      0 0 0 1px oklch(0.78 0.17 200 / 0.25),
-      0 8px 32px -8px oklch(0.78 0.17 200 / 0.55);
-  }
-  .glow-amber {
-    box-shadow:
-      0 0 0 1px oklch(0.82 0.18 80 / 0.25),
-      0 8px 32px -8px oklch(0.82 0.18 80 / 0.55);
-  }
+  /* Were coloured glows. A thin teal ring keeps the emphasis. */
+  .glow-violet,
+  .glow-cyan,
+  .glow-amber,
   .glow-emerald {
-    box-shadow:
-      0 0 0 1px oklch(0.78 0.18 160 / 0.25),
-      0 8px 32px -8px oklch(0.78 0.18 160 / 0.55);
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--primary) 30%, transparent);
   }
 
-  /* Premium primary button — used on the main CTAs */
+  /* Main call-to-action button */
   .btn-premium {
-    background: linear-gradient(
-      135deg,
-      oklch(0.7 0.22 275),
-      oklch(0.62 0.25 285)
-    );
-    border: 1px solid oklch(1 0 0 / 0.18);
-    box-shadow:
-      inset 0 1px 0 oklch(1 0 0 / 0.18),
-      0 4px 12px -4px oklch(0.7 0.22 275 / 0.55),
-      0 1px 2px oklch(0 0 0 / 0.5);
-    color: oklch(0.99 0 0);
-    transition:
-      transform 0.15s ease-out,
-      box-shadow 0.15s ease-out;
+    background: var(--primary);
+    border: 1px solid transparent;
+    color: var(--primary-foreground);
+    transition: background-color 0.15s ease-out;
   }
   .btn-premium:hover {
-    transform: translateY(-1px);
-    box-shadow:
-      inset 0 1px 0 oklch(1 0 0 / 0.22),
-      0 6px 20px -4px oklch(0.7 0.22 275 / 0.65),
-      0 2px 4px oklch(0 0 0 / 0.5);
+    background: color-mix(in oklab, var(--primary) 88%, var(--foreground));
   }
 
   .ring-gradient {
@@ -531,13 +649,13 @@ html[data-ui-mode="pro"] {
     margin-left: 0.4rem;
     padding: 0.05rem 0.35rem;
     border-radius: 0.25rem;
-    background: rgba(124, 58, 237, 0.2);
-    color: rgb(196, 181, 253);
+    background: color-mix(in oklab, var(--primary) 14%, transparent);
+    color: var(--primary);
     font-size: 0.55rem;
     font-weight: 700;
     letter-spacing: 0.05em;
     line-height: 1;
-    border: 1px solid rgba(124, 58, 237, 0.4);
+    border: 1px solid color-mix(in oklab, var(--primary) 35%, transparent);
     vertical-align: middle;
   }
 }
@@ -649,13 +767,13 @@ html[data-embed="1"] main {
 
   /* Glass panels (bg-black/N + backdrop-blur) → light gray glass. */
   & .bg-black\/10 {
-    background-color: color-mix(in oklab, var(--foreground) 6%, transparent);
+    background-color: color-mix(in oklab, var(--foreground) 3%, transparent);
   }
   & .bg-black\/20 {
-    background-color: color-mix(in oklab, var(--foreground) 10%, transparent);
+    background-color: color-mix(in oklab, var(--foreground) 4%, transparent);
   }
   & .bg-black\/30 {
-    background-color: color-mix(in oklab, var(--foreground) 14%, transparent);
+    background-color: color-mix(in oklab, var(--foreground) 6%, transparent);
   }
   & .bg-black\/40 {
     background-color: color-mix(in oklab, var(--foreground) 18%, transparent);

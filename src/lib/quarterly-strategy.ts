@@ -62,7 +62,7 @@ const PALETTE = {
   ink: "#111111",
   mute: "#666666",
   light: "#F2F2F2",
-  brand: "#7C3AED",
+  brand: "#0f766e",
   emerald: "#10b981",
   rose: "#f87171",
 };

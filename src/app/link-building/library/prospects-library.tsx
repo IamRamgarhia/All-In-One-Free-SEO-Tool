@@ -23,7 +23,7 @@ type Props = {
 const COST_COLORS: Record<string, string> = {
   free: "bg-emerald-500/15 text-emerald-300 ring-emerald-500/30",
   freemium: "bg-amber-500/15 text-amber-300 ring-amber-500/30",
-  paid: "bg-rose-500/15 text-rose-300 ring-rose-500/30",
+  paid: "bg-zinc-500/15 text-zinc-300 ring-zinc-500/30",
 };
 
 const LINK_COLORS: Record<string, string> = {

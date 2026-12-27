@@ -20,6 +20,7 @@ import { ShortcutsHelpHotkey } from "@/components/shell/shortcuts-help-hotkey";
 import { getUnreadCounts } from "@/lib/unread-counts";
 import { getUiMode } from "./settings/ui-actions";
 import { getThemePreference } from "./settings/theme-actions";
+import { appVersion } from "@/lib/app-version";
 import "./globals.css";
 
 // Inter is warmer + more readable at small sizes than Geist's precise grotesk.
@@ -48,7 +49,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#7c3aed",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
+  ],
   width: "device-width",
   initialScale: 1,
 };
@@ -138,10 +142,17 @@ export default async function RootLayout({
                   <Sidebar
                     unreadByHref={unreadByHref}
                     uiMode={uiMode}
-                    hasAiKey={aiAvailability.available}
+                    aiReady={aiAvailability.available}
+                    chatApp={aiAvailability.hasSubscription}
+                    version={appVersion()}
                   />
                   <div className="flex h-full min-w-0 flex-1 flex-col">
-                    <TopBar unreadByHref={unreadByHref} theme={theme} />
+                    <TopBar
+                      unreadByHref={unreadByHref}
+                      theme={theme}
+                      aiReady={aiAvailability.available}
+                      chatApp={aiAvailability.hasSubscription}
+                    />
                     <main className="flex-1 overflow-y-auto p-4 md:p-6">
                       {/* One place, so all 38 AI pages say the same thing
                           — and /agent, /blog and the assistant too, not

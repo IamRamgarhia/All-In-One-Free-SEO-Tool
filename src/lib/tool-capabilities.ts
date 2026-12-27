@@ -315,7 +315,7 @@ export function badgeFor(
           tone: "key",
         }
       : {
-          label: "Partly needs a key",
+          label: "Partly needs AI",
           detail:
             "The main check here runs without a model. One feature on this page needs AI, and that feature alone is unavailable until you add a key or your connected chat app is waiting for work.",
           tone: "partial",
@@ -328,7 +328,7 @@ export function badgeFor(
   // wake a chat app up. Once one is waiting, the mode is "both".
   if (mode === "none" || mode === "mcp") {
     return {
-      label: "Needs a key",
+      label: "Needs AI",
       detail:
         "This page needs AI to write text: an API key, Ollama, or your connected chat app waiting for work.",
       tone: "key",

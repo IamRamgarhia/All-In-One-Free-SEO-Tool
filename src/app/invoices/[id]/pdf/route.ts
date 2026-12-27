@@ -57,7 +57,7 @@ export async function GET(
   const accent =
     brandColor && /^#[0-9a-f]{6}$/i.test(brandColor)
       ? brandColor
-      : "#6d49d6";
+      : "#0f766e";
 
   const ink = "#0f1117";
   const mute = "#5b6173";

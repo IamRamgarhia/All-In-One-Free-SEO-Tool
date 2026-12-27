@@ -56,7 +56,6 @@ export async function DailyAutomationCard({
 
   return (
     <section className="relative overflow-hidden rounded-2xl border border-white/5 bg-gradient-to-br from-cyan-500/[0.06] to-violet-500/[0.04] backdrop-blur-md">
-      <div className="pointer-events-none absolute -right-12 -top-12 size-40 rounded-full bg-cyan-500/15 blur-3xl" />
       <div className="relative flex flex-wrap items-center justify-between gap-4 p-5">
         <div className="min-w-0 flex items-start gap-3">
           <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-cyan-500/15 text-cyan-300 ring-1 ring-inset ring-cyan-500/30">

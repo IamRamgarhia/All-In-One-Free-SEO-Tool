@@ -108,7 +108,7 @@ export default async function MorningPage() {
       <section className="glass-apple relative overflow-hidden rounded-2xl">
         <header className="border-b border-white/[0.06] px-5 py-3">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <Sparkles className="size-4 text-amber-300" />
+            <Sparkles className="size-4 text-primary" />
             Today&apos;s priority items
           </h2>
         </header>

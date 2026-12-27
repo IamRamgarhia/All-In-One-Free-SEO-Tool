@@ -1,6 +1,21 @@
 import Link from "next/link";
 import { History, Wrench } from "lucide-react";
-import { recentTools, topToolsByUsage } from "@/lib/tool-runs";
+import { recentTools, topToolsByUsage, type ToolUsage } from "@/lib/tool-runs";
+import { toolByHref } from "@/lib/tool-registry";
+
+const hrefOf = (toolId: string) =>
+  toolId.startsWith("/") ? toolId : `/tools/${toolId}`;
+
+/**
+ * Name each entry after the tool. These showed the label of the last run,
+ * which is the address it was run on, so eight different tools read as
+ * the same cut-off URL. An id with no tool page behind it is left out.
+ */
+const named = (rows: ToolUsage[]) =>
+  rows.flatMap((r) => {
+    const tool = toolByHref(hrefOf(r.toolId));
+    return tool ? [{ ...r, label: tool.title, lastTarget: r.label }] : [];
+  });
 
 function ago(d: Date | null): string {
   if (!d) return "";
@@ -21,7 +36,7 @@ function Rail({
   title: string;
   hint: string;
   icon: typeof Wrench;
-  items: { toolId: string; label: string; runs: number; lastRunAt: Date | null }[];
+  items: ReturnType<typeof named>;
 }) {
   if (items.length === 0) return null;
   return (
@@ -35,10 +50,11 @@ function Rail({
         {items.map((t) => (
           <li key={t.toolId}>
             <Link
-              href={t.toolId.startsWith("/") ? t.toolId : `/tools/${t.toolId}`}
+              href={hrefOf(t.toolId)}
+              title={`Last run on ${t.lastTarget}`}
               className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-background/50 px-3 py-1.5 text-xs transition-colors hover:border-ring/50 hover:bg-accent"
             >
-              <span className="max-w-[18ch] truncate font-medium">
+              <span className="max-w-[28ch] truncate font-medium">
                 {t.label}
               </span>
               <span className="text-[10px] text-muted-foreground">
@@ -84,14 +100,14 @@ export async function MostUsedTools() {
         title="Pick up where you left off"
         hint="your most recent runs"
         icon={History}
-        items={recent}
+        items={named(recent)}
       />
       {showTop && (
         <Rail
           title="You use these most"
           hint="across this workspace"
           icon={Wrench}
-          items={top}
+          items={named(top)}
         />
       )}
     </>

@@ -9,13 +9,13 @@ type ScoreGaugeProps = {
 
 /**
  * Thresholds match the inline score panel used in the client-page
- * hero so a 76 reads the same shade of emerald in both places.
+ * hero so a 76 reads the same in both places.
  */
 function scoreColor(score: number | null) {
-  if (score === null) return { stroke: "#3a3f51", text: "text-muted-foreground" };
-  if (score >= 75) return { stroke: "url(#gauge-green)", text: "text-gradient-emerald" };
-  if (score >= 50) return { stroke: "url(#gauge-amber)", text: "text-gradient-amber" };
-  return { stroke: "url(#gauge-rose)", text: "text-gradient-rose" };
+  if (score === null) return { stroke: "var(--muted-foreground)", text: "text-muted-foreground" };
+  if (score >= 75) return { stroke: "var(--primary)", text: "text-foreground" };
+  if (score >= 50) return { stroke: "var(--muted-foreground)", text: "text-foreground" };
+  return { stroke: "var(--destructive)", text: "text-foreground" };
 }
 
 export function ScoreGauge({
@@ -39,26 +39,11 @@ export function ScoreGauge({
       style={{ width: size, height: size }}
     >
       <svg width={size} height={size} className="-rotate-90">
-        <defs>
-          <linearGradient id="gauge-green" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="oklch(0.85 0.18 160)" />
-            <stop offset="100%" stopColor="oklch(0.65 0.2 155)" />
-          </linearGradient>
-          <linearGradient id="gauge-amber" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="oklch(0.86 0.18 75)" />
-            <stop offset="100%" stopColor="oklch(0.7 0.21 50)" />
-          </linearGradient>
-          <linearGradient id="gauge-rose" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="oklch(0.85 0.16 20)" />
-            <stop offset="100%" stopColor="oklch(0.66 0.24 15)" />
-          </linearGradient>
-        </defs>
-
         <circle
           cx={size / 2}
           cy={size / 2}
           r={radius}
-          stroke="oklch(1 0 0 / 0.06)"
+          stroke="var(--border)"
           strokeWidth="10"
           fill="none"
         />

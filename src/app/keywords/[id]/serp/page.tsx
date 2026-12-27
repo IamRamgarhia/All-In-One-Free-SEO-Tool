@@ -210,10 +210,9 @@ function ScanCard({
       {/* AI Overview */}
       {scan.aiOverviewPresent && scan.aiOverviewText && (
         <section className="glass-apple relative overflow-hidden rounded-2xl">
-          <div className="pointer-events-none absolute -right-12 -top-12 size-40 rounded-full bg-rose-500/15 blur-3xl" />
           <header className="relative border-b border-white/[0.06] px-5 py-4">
             <h2 className="flex items-center gap-2 text-base font-semibold">
-              <Sparkles className="size-4 text-rose-300" />
+              <Sparkles className="size-4 text-primary" />
               AI Overview
               <span className="ml-1 rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-medium text-rose-300 ring-1 ring-inset ring-rose-500/30">
                 Captured

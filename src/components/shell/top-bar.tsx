@@ -11,14 +11,18 @@ import type { ThemePreference } from "@/app/settings/theme-actions";
 export async function TopBar({
   unreadByHref,
   theme = "system",
+  aiReady = false,
+  chatApp = false,
 }: {
   unreadByHref?: Record<string, number>;
   theme?: ThemePreference;
+  aiReady?: boolean;
+  chatApp?: boolean;
 }) {
   const mode = await getUiMode();
   return (
     <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background px-4">
-      <MobileNav unreadByHref={unreadByHref} />
+      <MobileNav unreadByHref={unreadByHref} aiReady={aiReady} chatApp={chatApp} />
       <SearchPalette />
       <NextStep />
       <div className="ml-auto flex items-center gap-1">

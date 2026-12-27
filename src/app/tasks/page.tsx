@@ -209,10 +209,9 @@ export default async function TasksPage({
 
       {filtered.length === 0 ? (
         <div className="relative overflow-hidden rounded-2xl border border-white/5 bg-card/40 px-6 py-16 text-center backdrop-blur-md">
-          <div className="pointer-events-none absolute left-1/2 top-1/2 size-72 -translate-x-1/2 -translate-y-1/2 rounded-full bg-amber-500/10 blur-3xl" />
           <div className="relative mx-auto flex max-w-md flex-col items-center gap-4">
             <div className="flex size-14 items-center justify-center rounded-2xl bg-amber-500/15 ring-1 ring-amber-400/30">
-              <Sparkles className="size-6 text-amber-300" />
+              <Sparkles className="size-6 text-primary" />
             </div>
             <div>
               <h2 className="text-lg font-semibold">No tasks in this view</h2>

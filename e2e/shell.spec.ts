@@ -118,6 +118,36 @@ test.describe("shell", () => {
     await expect(rail.getByRole("link", { name: "Settings" })).toBeVisible();
   });
 
+  test("everything beyond the daily pages is folded under More, and still reachable", async ({
+    page,
+    isMobile,
+  }) => {
+    await page.goto("/");
+    if (isMobile) await page.getByRole("button", { name: "Open menu" }).click();
+    const nav = isMobile ? page.getByRole("dialog") : page.locator("aside").first();
+
+    await expect(nav.getByText("Backlinks & outreach")).toHaveCount(0);
+    await nav.getByRole("button", { name: "More", exact: true }).click();
+    if (!isMobile) await nav.getByRole("button", { name: "Backlinks & outreach" }).click();
+    await nav.getByRole("link", { name: "Backlinks", exact: true }).click();
+    await expect(page).toHaveURL(/\/backlinks$/);
+
+    // You can see where you are without opening anything by hand.
+    if (!isMobile) {
+      await page.reload();
+      await expect(nav.getByRole("link", { name: "Backlinks", exact: true })).toBeVisible();
+    }
+  });
+
+  test("Use with Claude lists what to say and every tool", async ({ page }) => {
+    await page.goto("/use-with-claude");
+    const main = page.locator("main");
+    await expect(main.getByRole("heading", { level: 1, name: /Use with Claude/ })).toBeVisible();
+    await expect(main.getByRole("button", { name: /List my SEO clients/ })).toBeVisible();
+    await main.getByText(/tools your chat app can call/).click();
+    await expect(main.getByText("list_clients", { exact: true })).toBeVisible();
+  });
+
   test("theme toggle cycles and persists", async ({ page }) => {
     await page.goto("/");
     const html = page.locator("html");

@@ -128,7 +128,7 @@ export default async function PortalPage({
       <div
         className="pointer-events-none fixed inset-0"
         style={{
-          backgroundImage: `radial-gradient(ellipse 70% 50% at 12% -5%, ${brandColor ?? "oklch(0.65 0.22 285 / 0.22)"}, transparent 65%), radial-gradient(ellipse 55% 45% at 90% 8%, oklch(0.74 0.18 200 / 0.14), transparent 70%)`,
+          backgroundImage: `radial-gradient(ellipse 70% 50% at 12% -5%, ${brandColor ?? "oklch(0.6 0.11 185 / 0.12)"}, transparent 65%), radial-gradient(ellipse 55% 45% at 90% 8%, oklch(0.74 0.18 200 / 0.14), transparent 70%)`,
         }}
       />
 
@@ -146,7 +146,7 @@ export default async function PortalPage({
                 />
               </div>
             ) : (
-              <div className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-indigo-600 text-sm font-bold text-white shadow-lg shadow-violet-500/40 ring-1 ring-inset ring-white/30">
+              <div className="grid size-9 place-items-center rounded-xl bg-primary text-sm font-bold text-primary-foreground shadow-lg shadow-violet-500/40 ring-1 ring-inset ring-white/30">
                 {(brandName ?? client.name).slice(0, 1).toUpperCase()}
               </div>
             )}
@@ -169,9 +169,7 @@ export default async function PortalPage({
         </header>
 
         {/* Hero */}
-        <section className="relative overflow-hidden rounded-3xl border border-white/5 bg-gradient-to-br from-violet-500/10 via-card/40 to-cyan-500/5 p-8 backdrop-blur-md">
-          <div className="pointer-events-none absolute -left-20 -top-20 size-80 rounded-full bg-violet-500/30 blur-[100px]" />
-          <div className="pointer-events-none absolute -right-24 -bottom-24 size-72 rounded-full bg-cyan-500/20 blur-[100px]" />
+        <section className="relative overflow-hidden rounded-3xl border border-white/5 bg-card p-8 backdrop-blur-md">
 
           <div className="relative grid gap-8 lg:grid-cols-[1fr_auto] lg:items-center">
             <div className="space-y-4">
@@ -282,7 +280,7 @@ export default async function PortalPage({
           <section className="rounded-2xl border border-white/5 bg-card/40 backdrop-blur-md">
             <header className="flex items-center gap-3 border-b border-white/5 px-5 py-4">
               <div className="flex size-9 items-center justify-center rounded-xl bg-amber-500/15 ring-1 ring-amber-400/30">
-                <Sparkles className="size-4 text-amber-300" />
+                <Sparkles className="size-4 text-primary" />
               </div>
               <div>
                 <h2 className="text-base font-semibold">In progress</h2>

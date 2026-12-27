@@ -227,7 +227,7 @@ function Card({
             )}
             <Link
               href={i.setupHref}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-violet-500/90 px-3 py-2 text-sm font-medium text-white hover:bg-violet-500"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
             >
               {i.setupLabel}
               <ArrowRight className="size-3.5" />

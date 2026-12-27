@@ -38,17 +38,17 @@ type FeatureRow = {
 
 // Match the previous tremor palette (cyan / violet / amber / emerald / rose / indigo / pink / sky)
 const FEATURE_COLORS = [
-  "rgb(34 211 238)",   // cyan-400
-  "rgb(167 139 250)",  // violet-400
-  "rgb(251 191 36)",   // amber-400
-  "rgb(52 211 153)",   // emerald-400
-  "rgb(251 113 133)",  // rose-400
-  "rgb(129 140 248)",  // indigo-400
-  "rgb(244 114 182)",  // pink-400
-  "rgb(56 189 248)",   // sky-400
+  "var(--chart-1)",
+  "var(--chart-3)",
+  "var(--chart-2)",
+  "var(--chart-5)",
+  "var(--chart-4)",
+  "var(--color-teal-800)",
+  "var(--color-neutral-700)",
+  "var(--color-neutral-300)",
 ];
 
-const CYAN = "rgb(34 211 238)";
+const BRAND = "var(--primary)";
 
 export function UsageCharts({
   days,
@@ -73,7 +73,7 @@ export function UsageCharts({
       <section className="rounded-xl border border-border bg-card p-5 shadow lg:col-span-2">
         <header className="mb-4">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <Activity className="size-4 text-[oklch(0.74_0.18_215)]" />
+            <Activity className="size-4 text-primary" />
             Last 30 days · calls per day
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
@@ -83,15 +83,15 @@ export function UsageCharts({
         <div className="h-52">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={days} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgb(255 255 255 / 0.05)" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
               <XAxis
                 dataKey="day"
-                tick={{ fontSize: 10, fill: "rgb(148 163 184)" }}
+                tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
                 tickLine={false}
                 axisLine={false}
               />
               <YAxis
-                tick={{ fontSize: 10, fill: "rgb(148 163 184)" }}
+                tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
                 tickLine={false}
                 axisLine={false}
                 width={32}
@@ -99,15 +99,15 @@ export function UsageCharts({
               />
               <Tooltip
                 contentStyle={{
-                  background: "rgb(15 23 42)",
-                  border: "1px solid rgb(255 255 255 / 0.08)",
+                  background: "var(--popover)",
+                  border: "1px solid var(--border)",
                   borderRadius: 8,
                   fontSize: 11,
                 }}
                 formatter={(value) => [Number(value).toLocaleString(), "calls"]}
-                labelStyle={{ color: "rgb(226 232 240)" }}
+                labelStyle={{ color: "var(--foreground)" }}
               />
-              <Bar dataKey="calls" fill={CYAN} radius={[2, 2, 0, 0]} />
+              <Bar dataKey="calls" fill={BRAND} radius={[2, 2, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -117,7 +117,7 @@ export function UsageCharts({
       <section className="rounded-xl border border-border bg-card p-5 shadow">
         <header className="mb-4">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <PieChartIcon className="size-4 text-[oklch(0.68_0.16_295)]" />
+            <PieChartIcon className="size-4 text-primary" />
             Cost by feature
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
@@ -152,8 +152,8 @@ export function UsageCharts({
                   </Pie>
                   <Tooltip
                     contentStyle={{
-                      background: "rgb(15 23 42)",
-                      border: "1px solid rgb(255 255 255 / 0.08)",
+                      background: "var(--popover)",
+                      border: "1px solid var(--border)",
                       borderRadius: 8,
                       fontSize: 11,
                     }}

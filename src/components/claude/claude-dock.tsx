@@ -26,7 +26,7 @@ type Chat = {
 
 function Dot({ status }: { status: Chat["status"] | undefined }) {
   if (status === "running") {
-    return <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-[#d97757]" />;
+    return <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-[#2dd4bf]" />;
   }
   if (status === "error") return <span className="size-1.5 shrink-0 rounded-full bg-rose-400" />;
   return <span className="size-1.5 shrink-0 rounded-full bg-zinc-600" />;
@@ -94,11 +94,11 @@ export function ClaudeDock() {
         title="Claude chats"
         className="fixed bottom-5 right-36 z-40 flex h-12 items-center gap-2 rounded-full border border-white/10 bg-[#0c0c0e] px-4 font-mono text-xs text-zinc-200 shadow-xl shadow-black/40 transition-transform hover:scale-105"
       >
-        <span className="text-[15px] text-[#d97757]">✻</span>
+        <span className="text-[15px] text-[#2dd4bf]">✻</span>
         Claude
         {running > 0 ? (
-          <span className="flex items-center gap-1 text-[#d97757]">
-            <span className="size-1.5 animate-pulse rounded-full bg-[#d97757]" />
+          <span className="flex items-center gap-1 text-[#2dd4bf]">
+            <span className="size-1.5 animate-pulse rounded-full bg-[#2dd4bf]" />
             {running}
           </span>
         ) : dock.tabs.length > 0 ? (
@@ -116,7 +116,7 @@ export function ClaudeDock() {
         >
           {/* Title bar */}
           <div className="flex shrink-0 items-center gap-1 border-b border-white/10 bg-[#111114] px-3 py-1.5 font-mono text-[11px] text-zinc-400">
-            <span className="text-[#d97757]">✻</span>
+            <span className="text-[#2dd4bf]">✻</span>
             <span className="font-semibold text-zinc-200">Claude Code</span>
             {active?.client && <span className="truncate text-zinc-600">· {active.client}</span>}
             <span className="flex-1" />
@@ -166,7 +166,7 @@ export function ClaudeDock() {
                     key={id}
                     className={`group flex max-w-[11rem] shrink-0 items-center gap-1.5 border-b-2 px-2.5 py-1.5 ${
                       isActive
-                        ? "border-[#d97757] bg-[#0c0c0e] text-zinc-100"
+                        ? "border-[#2dd4bf] bg-[#0c0c0e] text-zinc-100"
                         : "border-transparent text-zinc-500 hover:text-zinc-300"
                     }`}
                   >

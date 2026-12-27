@@ -3,9 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, Search, X } from "lucide-react";
-import { NAV_GROUPS, type NavItem } from "./nav-items";
-import { capabilityOf } from "@/lib/tool-capabilities";
+import { ChevronDown, Menu, Search, X } from "lucide-react";
+import { NAV_GROUPS, navLayout, type NavGroup, type NavItem } from "./nav-items";
 
 /**
  * Mobile-only navigation drawer. Hidden ≥md where the regular sidebar
@@ -24,11 +23,18 @@ import { capabilityOf } from "@/lib/tool-capabilities";
  */
 export function MobileNav({
   unreadByHref,
+  aiReady = false,
+  chatApp = false,
 }: {
   unreadByHref?: Record<string, number>;
+  /** Same meaning as the sidebar's: decides what sits under "needs AI". */
+  aiReady?: boolean;
+  chatApp?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  // null = not touched yet, so it follows where you are.
+  const [moreChoice, setMoreChoice] = useState<boolean | null>(null);
   const pathname = usePathname();
   const unread = unreadByHref ?? {};
 
@@ -54,13 +60,61 @@ export function MobileNav({
   }, [open]);
 
   const q = query.trim().toLowerCase();
-  const groups = useMemo(() => {
-    if (!q) return NAV_GROUPS;
-    return NAV_GROUPS.map((g) => ({
-      ...g,
-      items: g.items.filter((it: NavItem) => it.label.toLowerCase().includes(q)),
-    })).filter((g) => g.items.length > 0);
-  }, [q]);
+  const layout = useMemo(() => navLayout({ aiReady, chatApp }), [aiReady, chatApp]);
+  // Filtering searches everything, folded or not.
+  const matches = useMemo(
+    () =>
+      NAV_GROUPS.map((g) => ({
+        ...g,
+        items: g.items.filter((it: NavItem) => it.label.toLowerCase().includes(q)),
+      })).filter((g) => g.items.length > 0),
+    [q],
+  );
+  const inMore = layout.more.some((g) =>
+    g.items.some((it) => pathname === it.href || pathname.startsWith(it.href + "/")),
+  );
+
+  const moreOpen = moreChoice ?? inMore;
+
+  const renderGroup = (group: NavGroup) => (
+    <div key={group.id} className="mb-1">
+      <div className="px-4 pb-1 pt-2 text-xs font-medium text-muted-foreground">
+        {group.title}
+      </div>
+      <ul>
+        {group.items.map(({ href, label, icon: Icon, external }: NavItem) => {
+          const isActive =
+            href === "/"
+              ? pathname === "/"
+              : pathname === href || pathname.startsWith(href + "/");
+          const badge = unread[href] ?? 0;
+          return (
+            <li key={href}>
+              <Link
+                href={href}
+                {...(external ? { target: "_blank", rel: "noreferrer noopener" } : {})}
+                className={`flex items-center gap-3 px-4 py-2.5 text-sm transition-colors ${
+                  isActive
+                    ? "bg-accent text-accent-foreground"
+                    : "text-foreground/80 hover:bg-accent/50"
+                }`}
+              >
+                <Icon
+                  className={`size-4 shrink-0 ${isActive ? "text-primary" : "text-muted-foreground"}`}
+                />
+                <span className="flex-1 truncate">{label}</span>
+                {badge > 0 && (
+                  <span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-bold text-primary">
+                    {badge > 9 ? "9+" : badge}
+                  </span>
+                )}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
 
   return (
     <>
@@ -117,62 +171,38 @@ export function MobileNav({
             </div>
 
             <nav className="flex-1 overflow-y-auto py-2">
-              {groups.length === 0 && (
-                <p className="px-4 py-6 text-center text-xs text-muted-foreground">
-                  Nothing matches &ldquo;{query}&rdquo;.
-                </p>
+              {q ? (
+                <>
+                  {matches.length === 0 && (
+                    <p className="px-4 py-6 text-center text-xs text-muted-foreground">
+                      Nothing matches &ldquo;{query}&rdquo;.
+                    </p>
+                  )}
+                  {matches.map(renderGroup)}
+                </>
+              ) : (
+                <>
+                  {renderGroup(layout.main)}
+                  <button
+                    type="button"
+                    onClick={() => setMoreChoice(!moreOpen)}
+                    aria-expanded={moreOpen}
+                    className="flex w-full items-center justify-between border-y border-border px-4 py-3 text-sm font-medium"
+                  >
+                    More
+                    <ChevronDown
+                      className={`size-4 text-muted-foreground transition-transform ${moreOpen ? "rotate-180" : ""}`}
+                    />
+                  </button>
+                  {moreOpen && layout.more.map(renderGroup)}
+                  {renderGroup(layout.account)}
+                </>
               )}
-              {groups.map((group) => (
-                <div key={group.id} className="mb-1">
-                  <div className="px-4 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground/70">
-                    {group.title}
-                  </div>
-                  <ul>
-                    {group.items.map(({ href, label, icon: Icon }: NavItem) => {
-                      const isActive =
-                        href === "/"
-                          ? pathname === "/"
-                          : pathname === href || pathname.startsWith(href + "/");
-                      const badge = unread[href] ?? 0;
-                      return (
-                        <li key={href}>
-                          <Link
-                            href={href}
-                            className={`flex items-center gap-3 px-4 py-2.5 text-sm transition-colors ${
-                              isActive
-                                ? "bg-accent text-accent-foreground"
-                                : "text-foreground/80 hover:bg-accent/50"
-                            }`}
-                          >
-                            <Icon
-                              className={`size-4 shrink-0 ${isActive ? "text-primary" : "text-muted-foreground"}`}
-                            />
-                            <span className="flex-1 truncate">{label}</span>
-                            {/* Same rule as the desktop sidebar: tag only
-                                what is certainly free. */}
-                            {badge === 0 &&
-                              capabilityOf(href)?.needsAI === false && (
-                                <span className="shrink-0 text-[9px] font-medium uppercase tracking-wide text-emerald-400/70">
-                                  free
-                                </span>
-                              )}
-                            {badge > 0 && (
-                              <span className="rounded-full bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-300 ring-1 ring-inset ring-rose-500/40">
-                                {badge > 9 ? "9+" : badge}
-                              </span>
-                            )}
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              ))}
             </nav>
 
-            {/* No "All tools" shortcut here — it's already the last item
-                in Essentials, which is pinned to the top of the list and
-                visible without scrolling. A second link to the same
+            {/* No "All tools" shortcut here: it's already in Essentials,
+                which is pinned to the top of the list and visible
+                without scrolling. A second link to the same
                 place is just another thing to read. */}
             <footer className="border-t border-border px-4 py-3 text-[10px] text-muted-foreground">
               Tap outside to close

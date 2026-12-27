@@ -70,7 +70,6 @@ export function ShareCard({
 
   return (
     <section className="relative overflow-hidden rounded-2xl border border-white/5 bg-card/40 backdrop-blur-md">
-      <div className="pointer-events-none absolute -right-12 -top-12 size-40 rounded-full bg-fuchsia-500/15 blur-3xl" />
       <header className="relative border-b border-white/5 px-5 py-4">
         <h2 className="flex items-center gap-2 text-base font-semibold">
           <Link2 className="size-4 text-fuchsia-300" />

@@ -32,7 +32,6 @@ const priorityConfig: Record<
     color: string;
     iconBg: string;
     iconText: string;
-    accent: string;
   }
 > = {
   high: {
@@ -40,21 +39,18 @@ const priorityConfig: Record<
     color: "text-gradient-rose",
     iconBg: "bg-rose-500/15 ring-rose-400/30",
     iconText: "text-rose-300",
-    accent: "from-rose-500/20",
   },
   medium: {
     label: "Medium priority",
     color: "text-gradient-amber",
     iconBg: "bg-amber-500/15 ring-amber-400/30",
     iconText: "text-amber-300",
-    accent: "from-amber-500/20",
   },
   low: {
     label: "Low priority",
     color: "text-gradient-cyan",
     iconBg: "bg-cyan-500/15 ring-cyan-400/30",
     iconText: "text-cyan-300",
-    accent: "from-cyan-500/20",
   },
 };
 
@@ -293,9 +289,6 @@ export function TasksBulkList({
             key={p}
             className="relative overflow-hidden rounded-2xl border border-white/5 bg-card/40 backdrop-blur-md"
           >
-            <div
-              className={`pointer-events-none absolute -left-16 -top-16 size-48 rounded-full bg-gradient-to-br ${cfg.accent} to-transparent blur-3xl`}
-            />
             <header className="relative flex items-center justify-between border-b border-white/5 px-5 py-4">
               <div className="flex items-center gap-3">
                 <div

@@ -61,7 +61,6 @@ const sevConfig: Record<
     iconText: string;
     icon: typeof AlertCircle;
     pill: string;
-    accent: string;
   }
 > = {
   critical: {
@@ -70,7 +69,6 @@ const sevConfig: Record<
     iconText: "text-rose-300",
     icon: AlertCircle,
     pill: "bg-rose-500/15 text-rose-300 ring-rose-500/30",
-    accent: "from-rose-500/25",
   },
   high: {
     label: "High",
@@ -78,7 +76,6 @@ const sevConfig: Record<
     iconText: "text-rose-300",
     icon: AlertTriangle,
     pill: "bg-rose-500/10 text-rose-300 ring-rose-500/20",
-    accent: "from-rose-500/15",
   },
   medium: {
     label: "Medium",
@@ -86,7 +83,6 @@ const sevConfig: Record<
     iconText: "text-amber-300",
     icon: AlertTriangle,
     pill: "bg-amber-500/15 text-amber-300 ring-amber-500/30",
-    accent: "from-amber-500/15",
   },
   low: {
     label: "Low",
@@ -94,7 +90,6 @@ const sevConfig: Record<
     iconText: "text-cyan-300",
     icon: Info,
     pill: "bg-cyan-500/15 text-cyan-300 ring-cyan-500/30",
-    accent: "from-cyan-500/15",
   },
 };
 
@@ -263,8 +258,6 @@ export default async function AuditDetailPage({
     <div className="mx-auto max-w-7xl space-y-6">
       {/* HERO */}
       <section className="relative overflow-hidden rounded-2xl border border-white/5 bg-card/40 px-6 py-7 backdrop-blur-md">
-        <div className="pointer-events-none absolute -left-20 -top-20 size-72 rounded-full bg-gradient-to-br from-cyan-500/30 to-violet-500/15 blur-[100px]" />
-        <div className="pointer-events-none absolute -right-16 -bottom-16 size-56 rounded-full bg-fuchsia-500/15 blur-[80px]" />
 
         <nav className="relative flex items-center gap-1 text-xs text-muted-foreground">
           <Link
@@ -381,9 +374,6 @@ export default async function AuditDetailPage({
               key={sev}
               className="relative overflow-hidden rounded-2xl border border-white/5 bg-card/40 p-5 backdrop-blur-md"
             >
-              <div
-                className={`pointer-events-none absolute -right-10 -top-10 size-32 rounded-full bg-gradient-to-br ${cfg.accent} to-transparent blur-3xl`}
-              />
               <div className="relative flex items-center justify-between">
                 <div
                   className={`flex size-9 items-center justify-center rounded-xl ring-1 ${cfg.iconBg}`}
@@ -409,8 +399,7 @@ export default async function AuditDetailPage({
 
       {/* TASKS LINK */}
       {issues.length > 0 && (
-        <section className="relative overflow-hidden rounded-2xl border border-white/5 bg-gradient-to-br from-violet-500/10 via-card/40 to-amber-500/5 px-5 py-4 backdrop-blur-md">
-          <div className="pointer-events-none absolute -right-12 -top-12 size-40 rounded-full bg-amber-500/15 blur-3xl" />
+        <section className="relative overflow-hidden rounded-2xl border border-white/5 bg-card px-5 py-4 backdrop-blur-md">
           <div className="relative flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm">
               <CheckCircle2 className="size-4 text-emerald-400" />
@@ -450,9 +439,6 @@ export default async function AuditDetailPage({
             key={sev}
             className="relative overflow-hidden rounded-2xl border border-white/5 bg-card/40 backdrop-blur-md"
           >
-            <div
-              className={`pointer-events-none absolute -left-12 -top-12 size-40 rounded-full bg-gradient-to-br ${cfg.accent} to-transparent blur-3xl`}
-            />
             <header className="relative flex items-center gap-3 border-b border-white/5 px-5 py-4">
               <div
                 className={`flex size-9 items-center justify-center rounded-xl ring-1 ${cfg.iconBg}`}
@@ -621,7 +607,6 @@ export default async function AuditDetailPage({
 
       {issues.length === 0 && audit.status === "completed" && (
         <div className="relative overflow-hidden rounded-2xl border border-emerald-500/20 bg-emerald-500/5 px-6 py-12 text-center backdrop-blur-md">
-          <div className="pointer-events-none absolute left-1/2 top-1/2 size-72 -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-500/15 blur-3xl" />
           <div className="relative mx-auto flex max-w-md flex-col items-center gap-3">
             <div className="flex size-14 items-center justify-center rounded-2xl bg-emerald-500/15 ring-1 ring-emerald-400/30">
               <CheckCircle2 className="size-6 text-emerald-300" />
@@ -647,7 +632,6 @@ export default async function AuditDetailPage({
       {audit.status === "running" && (
         <div className="relative overflow-hidden rounded-2xl border border-sky-500/20 bg-sky-500/5 px-6 py-12 text-center backdrop-blur-md">
           <meta httpEquiv="refresh" content="10" />
-          <div className="pointer-events-none absolute left-1/2 top-1/2 size-72 -translate-x-1/2 -translate-y-1/2 rounded-full bg-sky-500/10 blur-3xl" />
           <div className="relative mx-auto flex max-w-md flex-col items-center gap-3">
             <div className="flex size-14 items-center justify-center rounded-2xl bg-sky-500/15 ring-1 ring-sky-400/30">
               <Loader2 className="size-6 animate-spin text-sky-300" />
@@ -688,7 +672,6 @@ export default async function AuditDetailPage({
 
       {audit.status === "failed" && (
         <div className="relative overflow-hidden rounded-2xl border border-rose-500/20 bg-rose-500/5 px-6 py-12 text-center backdrop-blur-md">
-          <div className="pointer-events-none absolute left-1/2 top-1/2 size-72 -translate-x-1/2 -translate-y-1/2 rounded-full bg-rose-500/10 blur-3xl" />
           <div className="relative mx-auto flex max-w-md flex-col items-center gap-3">
             <div className="flex size-14 items-center justify-center rounded-2xl bg-rose-500/15 ring-1 ring-rose-400/30">
               <AlertCircle className="size-6 text-rose-300" />

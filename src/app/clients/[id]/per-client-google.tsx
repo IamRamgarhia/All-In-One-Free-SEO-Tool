@@ -77,7 +77,6 @@ export function PerClientGoogleConnect({
 
   return (
     <section className="relative overflow-hidden rounded-2xl border border-violet-500/20 bg-violet-500/[0.04] backdrop-blur-md">
-      <div className="pointer-events-none absolute -right-12 -top-12 size-40 rounded-full bg-violet-500/15 blur-3xl" />
       <header className="relative border-b border-white/[0.06] px-5 py-4">
         <h2 className="flex items-center gap-2 text-base font-semibold">
           <Plug className="size-4 text-violet-300" />

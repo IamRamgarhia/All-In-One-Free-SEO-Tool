@@ -61,7 +61,6 @@ export function ScreenshotImportForm() {
     <div className="space-y-6" onPaste={handlePaste}>
       {/* Upload card */}
       <div className="relative overflow-hidden rounded-2xl border border-white/5 bg-card/40 p-5 backdrop-blur-md">
-        <div className="pointer-events-none absolute -left-12 -top-12 size-40 rounded-full bg-fuchsia-500/15 blur-3xl" />
         {imageDataUrl ? (
           <div className="relative space-y-3">
             <div className="flex items-center justify-between">

@@ -31,8 +31,6 @@ export default async function NewClientPage({
       />
 
       <div className="relative overflow-hidden rounded-2xl border border-white/5 bg-card/40 backdrop-blur-md">
-        <div className="pointer-events-none absolute -left-16 -top-16 size-48 rounded-full bg-violet-500/15 blur-3xl" />
-        <div className="pointer-events-none absolute -right-16 -bottom-16 size-48 rounded-full bg-cyan-500/10 blur-3xl" />
         <div className="relative p-6">
           <NewClientForm
             initialUrl={url}

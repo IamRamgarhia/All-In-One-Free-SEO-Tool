@@ -155,9 +155,9 @@ export function ProspectFinder({
                       className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[10px] font-medium ring-1 ring-inset disabled:opacity-50"
                       style={{
                         background: isTracked
-                          ? "rgba(16,185,129,0.15)"
-                          : "rgba(255,255,255,0.05)",
-                        color: isTracked ? "#6ee7b7" : "var(--muted-foreground)",
+                          ? "color-mix(in oklab, var(--primary) 15%, transparent)"
+                          : "var(--muted)",
+                        color: isTracked ? "var(--primary)" : "var(--muted-foreground)",
                       }}
                     >
                       {isTracked ? (

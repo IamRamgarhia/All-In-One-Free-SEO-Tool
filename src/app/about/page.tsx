@@ -112,7 +112,7 @@ export default async function AboutPage() {
             with the payment ask reads as a paywall nagging. */}
         <section className="space-y-1 rounded-2xl border border-white/[0.06] bg-card/40 p-5 text-sm lg:col-span-2">
           <h2 className="flex items-center gap-2 font-semibold">
-            <Star className="size-4 text-amber-300" />
+            <Star className="size-4 text-primary" />
             Help without paying
           </h2>
           <p className="pb-1 text-xs text-muted-foreground">

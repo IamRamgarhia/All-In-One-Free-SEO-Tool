@@ -219,7 +219,7 @@ function TrialOffer({
         type="button"
         onClick={run}
         disabled={state === "running"}
-        className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-violet-500/90 px-3 py-1.5 text-xs font-medium text-white hover:bg-violet-500 disabled:opacity-60"
+        className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-60"
       >
         {state === "running" && <Loader2 className="size-3 animate-spin" />}
         {state === "running" ? "Applying…" : `Apply ${TRIAL_SIZE} and show me`}

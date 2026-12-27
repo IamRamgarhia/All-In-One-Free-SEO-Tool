@@ -76,7 +76,6 @@ export function FixWizard({
         </Button>
       ) : (
         <div className="relative overflow-hidden rounded-xl border border-violet-500/20 bg-gradient-to-br from-violet-500/8 via-card/40 to-fuchsia-500/5 p-4 backdrop-blur-md">
-          <div className="pointer-events-none absolute -right-12 -top-12 size-40 rounded-full bg-violet-500/15 blur-3xl" />
 
           <div className="relative flex items-start justify-between gap-3">
             <div className="flex items-center gap-2 text-sm font-semibold">

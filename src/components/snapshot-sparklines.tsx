@@ -27,22 +27,22 @@ export async function SnapshotSparklines({ clientId }: { clientId: number }) {
     {
       label: "Organic clicks (28d)",
       values: snapshots.map((s) => s.organicClicks),
-      tone: "#34d399",
+      tone: "var(--chart-1)",
     },
     {
       label: "GA4 sessions (28d)",
       values: snapshots.map((s) => s.ga4Sessions),
-      tone: "#a78bfa",
+      tone: "var(--chart-2)",
     },
     {
       label: "Top-10 keywords",
       values: snapshots.map((s) => s.top10Count),
-      tone: "#22d3ee",
+      tone: "var(--chart-4)",
     },
     {
       label: "Health score",
       values: snapshots.map((s) => s.healthScore),
-      tone: "#f59e0b",
+      tone: "var(--chart-3)",
     },
   ];
 
@@ -162,10 +162,10 @@ function Sparkline({
               const x2 = ((ue - minTs) / span) * W;
               const tone =
                 u.type === "spam"
-                  ? "#f43f5e"
+                  ? "var(--destructive)"
                   : u.type === "core"
-                    ? "#f59e0b"
-                    : "#a78bfa";
+                    ? "var(--chart-3)"
+                    : "var(--chart-2)";
               return (
                 <rect
                   key={`${u.name}-${u.date}`}

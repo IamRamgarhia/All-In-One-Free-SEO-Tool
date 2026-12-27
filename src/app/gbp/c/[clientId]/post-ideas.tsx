@@ -17,7 +17,7 @@ import { AiFeedback } from "@/components/ai-feedback";
 import { AiDisclaimer } from "@/components/ai-disclaimer";
 
 const TYPE_TONE: Record<GbpPostIdea["postType"], string> = {
-  offer: "bg-rose-500/15 text-rose-300 ring-rose-500/30",
+  offer: "bg-zinc-500/15 text-zinc-300 ring-zinc-500/30",
   event: "bg-amber-500/15 text-amber-300 ring-amber-500/30",
   update: "bg-cyan-500/15 text-cyan-300 ring-cyan-500/30",
   product: "bg-violet-500/15 text-violet-300 ring-violet-500/30",

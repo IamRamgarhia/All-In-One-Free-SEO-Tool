@@ -17,7 +17,6 @@ export async function OnboardingChecklistPanel() {
 
   return (
     <section className="relative overflow-hidden rounded-2xl border border-violet-500/20 bg-gradient-to-br from-violet-500/[0.08] via-card/40 to-card/40 backdrop-blur-md">
-      <div className="pointer-events-none absolute -right-12 -top-12 size-40 rounded-full bg-violet-500/15 blur-3xl" />
       <header className="relative flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
         <div className="flex items-center gap-2.5">
           <div className="grid size-9 place-items-center rounded-xl bg-violet-500/15 ring-1 ring-inset ring-violet-500/30">
@@ -50,7 +49,7 @@ export async function OnboardingChecklistPanel() {
       <div className="px-5 pt-3">
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-violet-400 via-fuchsia-400 to-violet-500 transition-[width] duration-500"
+            className="h-full rounded-full bg-primary transition-[width] duration-500"
             style={{ width: `${pct}%` }}
           />
         </div>

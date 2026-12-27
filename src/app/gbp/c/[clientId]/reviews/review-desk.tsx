@@ -57,7 +57,7 @@ function Stars({ rating }: { rating: number | null }) {
       {Array.from({ length: 5 }, (_, i) => (
         <Star
           key={i}
-          className={`size-3 ${i < rating ? "fill-amber-300 text-amber-300" : "text-white/20"}`}
+          className={`size-3 ${i < rating ? "fill-primary text-primary" : "text-white/20"}`}
         />
       ))}
     </span>

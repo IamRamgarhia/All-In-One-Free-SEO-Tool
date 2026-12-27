@@ -20,8 +20,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import os from "node:os";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { appVersion } from "@/lib/app-version";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -41,22 +40,11 @@ async function gitCommit(): Promise<string | null> {
   }
 }
 
-function packageVersion(): string | null {
-  try {
-    return (
-      JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8"))
-        .version ?? null
-    );
-  } catch {
-    return null;
-  }
-}
-
 export async function GET() {
   const [commit] = await Promise.all([gitCommit()]);
 
   return Response.json({
-    version: packageVersion(),
+    version: appVersion(),
     commit,
     node: process.version,
     platform: `${os.platform()} ${os.release()}`,

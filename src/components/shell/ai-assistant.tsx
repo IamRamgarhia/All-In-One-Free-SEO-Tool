@@ -85,13 +85,13 @@ export function AIAssistant() {
         Now it's one bubble; "I'm stuck" lives inside the chat as a
         quick-action button shown when the conversation is empty.
       */}
-      <div className="fixed bottom-5 right-5 z-40">
+      <div className="fixed bottom-5 right-5 z-20">
         <button
           type="button"
           onClick={() => setOpen(true)}
           aria-label="AI assistant"
           title="AI assistant — Esc to close"
-          className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 via-fuchsia-500 to-indigo-600 text-white shadow-xl shadow-violet-500/40 ring-1 ring-inset ring-white/30 transition-transform hover:scale-110"
+          className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xl transition-transform hover:scale-110"
         >
           <Sparkles className="size-5" />
         </button>
@@ -107,13 +107,13 @@ export function AIAssistant() {
             aria-hidden
           />
           <div
-            className="relative flex h-[80vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-card/95 shadow-2xl shadow-violet-500/20 backdrop-blur-xl sm:h-[70vh]"
+            className="relative flex h-[80vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-card/95 shadow-2xl backdrop-blur-xl sm:h-[70vh]"
             onClick={(e) => e.stopPropagation()}
           >
             <header className="flex shrink-0 items-center justify-between border-b border-white/5 px-5 py-3">
               <div className="flex items-center gap-3">
-                <div className="grid size-8 place-items-center rounded-lg bg-gradient-to-br from-violet-500 via-fuchsia-500 to-indigo-600 shadow-md shadow-violet-500/30 ring-1 ring-inset ring-white/30">
-                  <Bot className="size-4 text-white" />
+                <div className="grid size-8 place-items-center rounded-lg bg-primary shadow-md">
+                  <Bot className="size-4 text-primary-foreground" />
                 </div>
                 <div>
                   <div className="text-sm font-semibold">SEO assistant</div>
@@ -185,8 +185,8 @@ export function AIAssistant() {
                   ))}
                   {pending && (
                     <li className="flex items-start gap-3">
-                      <div className="grid size-7 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-violet-500 via-fuchsia-500 to-indigo-600 shadow-md shadow-violet-500/30 ring-1 ring-inset ring-white/30">
-                        <Bot className="size-3.5 text-white" />
+                      <div className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary shadow-md">
+                        <Bot className="size-3.5 text-primary-foreground" />
                       </div>
                       <div className="rounded-2xl bg-white/5 px-4 py-2.5 text-sm">
                         <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
@@ -229,7 +229,7 @@ export function AIAssistant() {
                 type="submit"
                 disabled={pending || input.trim().length === 0}
                 aria-label="Send"
-                className="grid size-9 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-violet-500 via-fuchsia-500 to-indigo-600 text-white shadow-md shadow-violet-500/30 ring-1 ring-inset ring-white/20 transition-opacity disabled:opacity-50"
+                className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground shadow-md ring-1 ring-inset ring-white/20 transition-opacity disabled:opacity-50"
               >
                 {pending ? (
                   <Loader2 className="size-4 animate-spin" />
@@ -257,8 +257,8 @@ function Bubble({ message }: { message: ChatMessage }) {
   }
   return (
     <li className="flex items-start gap-3">
-      <div className="grid size-7 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-violet-500 via-fuchsia-500 to-indigo-600 shadow-md shadow-violet-500/30 ring-1 ring-inset ring-white/30">
-        <Bot className="size-3.5 text-white" />
+      <div className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary shadow-md">
+        <Bot className="size-3.5 text-primary-foreground" />
       </div>
       <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-tl-sm bg-white/5 px-4 py-2.5 text-sm leading-relaxed">
         {message.content}

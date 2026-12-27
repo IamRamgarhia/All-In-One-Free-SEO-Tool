@@ -138,6 +138,9 @@ For work done in a client's own project folder (Astro, Next.js, any local repo).
 | `wait_for_ai_requests` | Waits for a page in the app to need something written, and returns the request. |
 | `answer_ai_request` | Sends the finished text back to that page. |
 
+The app has a "Use with Claude" page in its menu with things to ask, ready to
+copy, and every tool grouped by job.
+
 ## Be the AI inside the app
 
 The content briefs, title rewrites, summaries and assistant inside the app

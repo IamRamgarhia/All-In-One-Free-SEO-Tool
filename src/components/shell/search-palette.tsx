@@ -44,7 +44,7 @@ const typeTone: Record<SearchHit["type"], string> = {
   task: "text-amber-300 bg-amber-500/15 ring-amber-500/30",
   keyword: "text-cyan-300 bg-cyan-500/15 ring-cyan-500/30",
   audit: "text-cyan-300 bg-cyan-500/15 ring-cyan-500/30",
-  competitor: "text-rose-300 bg-rose-500/15 ring-rose-500/30",
+  competitor: "text-zinc-300 bg-zinc-500/15 ring-zinc-500/30",
   brief: "text-emerald-300 bg-emerald-500/15 ring-emerald-500/30",
   outreach: "text-violet-300 bg-violet-500/15 ring-violet-500/30",
   invoice: "text-amber-300 bg-amber-500/15 ring-amber-500/30",

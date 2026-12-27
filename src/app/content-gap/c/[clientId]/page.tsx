@@ -92,7 +92,7 @@ export default async function PerClientContentGapPage({
             <section className="glass-apple relative overflow-hidden rounded-2xl">
               <header className="border-b border-white/[0.06] px-5 py-4">
                 <h2 className="flex items-center gap-2 text-base font-semibold">
-                  <Sparkles className="size-4 text-rose-300" />
+                  <Sparkles className="size-4 text-primary" />
                   Gap opportunities ({result.gapKeywords.length})
                 </h2>
                 <p className="mt-0.5 text-xs text-muted-foreground">

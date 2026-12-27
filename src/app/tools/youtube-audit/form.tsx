@@ -22,7 +22,7 @@ const CAT_TONE: Record<string, string> = {
   description: "bg-cyan-500/10 text-cyan-300",
   discoverability: "bg-amber-500/10 text-amber-300",
   engagement: "bg-emerald-500/10 text-emerald-300",
-  freshness: "bg-rose-500/10 text-rose-300",
+  freshness: "bg-zinc-500/10 text-zinc-300",
   thumbnail: "bg-violet-500/10 text-violet-300",
   metadata: "bg-cyan-500/10 text-cyan-300",
 };

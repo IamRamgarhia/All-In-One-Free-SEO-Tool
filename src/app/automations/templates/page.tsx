@@ -25,7 +25,7 @@ const categoryIcon: Record<WorkflowTemplate["category"], typeof Bell> = {
 };
 
 const categoryTone: Record<WorkflowTemplate["category"], string> = {
-  alerts: "bg-rose-500/15 text-rose-300 ring-rose-500/30",
+  alerts: "bg-zinc-500/15 text-zinc-300 ring-zinc-500/30",
   tasks: "bg-amber-500/15 text-amber-300 ring-amber-500/30",
   logs: "bg-cyan-500/15 text-cyan-300 ring-cyan-500/30",
 };
