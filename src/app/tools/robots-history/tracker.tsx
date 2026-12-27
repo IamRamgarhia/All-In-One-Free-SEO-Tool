@@ -5,6 +5,7 @@ import { History, Loader2, Plus } from "lucide-react";
 import { runSnapshot, loadSnapshots, type SnapshotState } from "./actions";
 import { diffSnapshots, type DiffLine } from "@/lib/diff-text";
 import type { RobotsSnapshot } from "@/db/schema";
+import { LocalTime } from "@/components/ui/local-time";
 
 export function RobotsTracker({
   initialHosts,
@@ -106,7 +107,7 @@ export function RobotsTracker({
                 </button>
                 <span className="text-muted-foreground tabular-nums">
                   {h.snapshots} snapshot{h.snapshots === 1 ? "" : "s"} · last{" "}
-                  {h.lastFetched.toLocaleDateString()}
+                  <LocalTime value={h.lastFetched} dateOnly />
                 </span>
               </li>
             ))}
@@ -189,7 +190,7 @@ function SnapshotPicker({
         <option value="">Pick…</option>
         {snapshots.map((s) => (
           <option key={s.id} value={s.id}>
-            #{s.id} · {s.fetchedAt.toLocaleString()} · {s.status} · {s.content.length}b
+            #{s.id} · <LocalTime value={s.fetchedAt} /> · {s.status} · {s.content.length}b
           </option>
         ))}
       </select>

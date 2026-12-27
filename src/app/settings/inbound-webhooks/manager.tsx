@@ -17,6 +17,8 @@ import {
   toggleInboundWebhook,
   type CreateInboundState,
 } from "./actions";
+import { LocalTime } from "@/components/ui/local-time";
+import { useHydrated } from "@/components/use-hydrated";
 
 export type InboundWebhookRow = {
   id: number;
@@ -48,8 +50,9 @@ export function InboundWebhooksManager({
     });
   }
 
+  const hydrated = useHydrated();
   function urlFor(token: string) {
-    if (typeof window === "undefined") return `/api/webhooks/${token}`;
+    if (!hydrated) return `/api/webhooks/${token}`;
     return `${window.location.origin}/api/webhooks/${token}`;
   }
 
@@ -147,9 +150,14 @@ export function InboundWebhooksManager({
                     <div className="text-[10px] text-muted-foreground">
                       {h.eventType} · {h.receiveCount} event
                       {h.receiveCount === 1 ? "" : "s"}
-                      {h.lastReceivedAt
-                        ? ` · last ${new Date(h.lastReceivedAt).toLocaleString()}`
-                        : " · never received"}
+                      {h.lastReceivedAt ? (
+                        <>
+                          {" · last "}
+                          <LocalTime value={h.lastReceivedAt} />
+                        </>
+                      ) : (
+                        " · never received"
+                      )}
                     </div>
                   </div>
                 </div>

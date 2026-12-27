@@ -163,7 +163,8 @@ export function ClientToolHeader({
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-2.5">
       <div className="flex items-center gap-3 min-w-0">
         <Link
-          href={basePath}
+          // The picker lives at /keywords; /keywords/c alone is a 404.
+          href={basePath.replace(/\/c$/, "")}
           className="text-xs text-muted-foreground hover:text-foreground"
         >
           ← All clients

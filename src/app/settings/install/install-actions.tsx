@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { safeFetch } from "@/lib/safe-fetch";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { useHydrated } from "@/components/use-hydrated";
 
 // Chrome's beforeinstallprompt event isn't in the TS lib yet.
 type BeforeInstallPromptEvent = Event & {
@@ -124,8 +125,7 @@ export function InstallActions() {
     setShortcutBusy(false);
   }
 
-  const isWindows =
-    typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent);
+  const isWindows = useHydrated() && /Windows/i.test(navigator.userAgent);
 
   return (
     <div className="grid gap-4 sm:grid-cols-2">

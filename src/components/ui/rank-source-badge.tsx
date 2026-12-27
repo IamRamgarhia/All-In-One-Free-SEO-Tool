@@ -45,7 +45,7 @@ export function RankSourceBadge({
     const thin = n < 15;
     return (
       <span
-        className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${
+        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${
           thin
             ? "bg-amber-500/10 text-amber-300 ring-amber-500/25"
             : "bg-emerald-500/10 text-emerald-300 ring-emerald-500/25"
@@ -79,7 +79,7 @@ export function RankSourceBadge({
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full bg-white/5 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground ring-1 ring-inset ring-white/10 ${className ?? ""}`}
+      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-white/5 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground ring-1 ring-inset ring-white/10 ${className ?? ""}`}
       title={
         (meta?.provenance ?? rankProvenance(source)) +
         (source === "scrape"

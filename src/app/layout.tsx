@@ -153,7 +153,9 @@ export default async function RootLayout({
                       aiReady={aiAvailability.available}
                       chatApp={aiAvailability.hasSubscription}
                     />
-                    <main className="flex-1 overflow-y-auto p-4 md:p-6">
+                    {/* The bottom space is for the two floating buttons, which
+                        otherwise sit on the last row's own controls. */}
+                    <main className="flex-1 overflow-y-auto p-4 pb-24 md:p-6 md:pb-24">
                       {/* One place, so all 38 AI pages say the same thing
                           — and /agent, /blog and the assistant too, not
                           only /tools/*. */}

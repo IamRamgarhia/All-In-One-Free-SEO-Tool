@@ -28,6 +28,7 @@ import {
 } from "./actions";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
 import type { DailySchedule } from "@/db/schema";
+import { LocalTime } from "@/components/ui/local-time";
 
 type Kind = DailySchedule["kind"];
 
@@ -839,7 +840,7 @@ function ScheduleRow({
             {schedule.lastRunAt && (
               <>
                 {" · last run "}
-                {new Date(schedule.lastRunAt).toLocaleString().slice(0, 16)}
+                <LocalTime value={schedule.lastRunAt} />
               </>
             )}
           </p>
@@ -999,7 +1000,7 @@ function ScheduleRow({
           {schedule.nextRunAt && (
             <div>
               <span className="text-foreground/80">Next run:</span>{" "}
-              {new Date(schedule.nextRunAt).toLocaleString()}
+              <LocalTime value={schedule.nextRunAt} />
             </div>
           )}
         </div>

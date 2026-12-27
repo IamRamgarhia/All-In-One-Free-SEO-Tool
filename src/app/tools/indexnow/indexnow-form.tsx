@@ -55,16 +55,18 @@ export function IndexNowForm() {
           >
             {pending ? "Submitting…" : "Submit URLs"}
           </button>
-          <form action={verifyAction} className="inline">
-            <input type="hidden" name="host" value={host} />
-            <button
-              type="submit"
-              disabled={verifying || !host}
-              className="inline-flex h-9 items-center rounded-md bg-white/5 px-4 text-xs font-medium text-muted-foreground ring-1 ring-inset ring-white/10 hover:bg-white/10 hover:text-foreground disabled:opacity-50"
-            >
-              {verifying ? "Verifying…" : "Verify key file"}
-            </button>
-          </form>
+          {/* Its own action on the same form. A form inside a form is not
+              valid HTML: the browser drops the inner one, so until the
+              page finished loading this button submitted the URLs. */}
+          <button
+            type="submit"
+            formAction={verifyAction}
+            formNoValidate
+            disabled={verifying || !host}
+            className="inline-flex h-9 items-center rounded-md bg-white/5 px-4 text-xs font-medium text-muted-foreground ring-1 ring-inset ring-white/10 hover:bg-white/10 hover:text-foreground disabled:opacity-50"
+          >
+            {verifying ? "Verifying…" : "Verify key file"}
+          </button>
         </div>
 
         {state && state.ok && (

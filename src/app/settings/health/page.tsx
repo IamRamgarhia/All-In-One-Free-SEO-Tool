@@ -168,7 +168,7 @@ export default async function HealthPage() {
           that stopped moving. */}
       <NightlyJobs />
 
-      <section className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+      <section className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
         <Card
           icon={Database}
           title="Database"

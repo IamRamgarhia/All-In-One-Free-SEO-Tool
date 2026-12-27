@@ -26,6 +26,7 @@ import {
   undoAction,
 } from "./actions";
 import type { SerialisedAction } from "./page";
+import { LocalTime } from "@/components/ui/local-time";
 
 const LEVELS: AutonomyLevel[] = ["off", "suggest", "apply_safe", "apply_all"];
 
@@ -222,13 +223,13 @@ export function AutopilotPanel({
             {runs.map((r) => (
               <li key={r.id} className="flex flex-wrap gap-x-3 gap-y-1 py-2">
                 <span className="text-muted-foreground">
-                  {new Date(r.startedAt).toLocaleString()}
+                  <LocalTime value={r.startedAt} />
                 </span>
                 <span className="font-medium">{r.clientName}</span>
                 <span className="rounded bg-white/5 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
                   {r.trigger}
                 </span>
-                <span className="min-w-0 flex-1 text-muted-foreground">
+                <span className="min-w-0 flex-1 basis-60 break-words text-muted-foreground">
                   {r.error ? (
                     <span className="text-rose-300">{r.error}</span>
                   ) : (

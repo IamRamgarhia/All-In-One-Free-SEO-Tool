@@ -91,7 +91,7 @@ const nicheTone: Record<string, string> = {
   ecommerce: "bg-cyan-500/15 text-cyan-300 ring-cyan-500/20",
   saas: "bg-amber-500/15 text-amber-300 ring-amber-500/20",
   blog: "bg-emerald-500/15 text-emerald-300 ring-emerald-500/20",
-  services: "bg-rose-500/15 text-rose-300 ring-rose-500/20",
+  services: "bg-violet-500/15 text-violet-300 ring-violet-500/20",
 };
 
 /**

@@ -19,6 +19,7 @@ import {
   type ReviewWithDraft,
   type SubmitReplyState,
 } from "./actions";
+import { LocalTime } from "@/components/ui/local-time";
 
 export function ReplyClient({ locations }: { locations: ReplyLocation[] }) {
   const [locationName, setLocationName] = useState<string>(
@@ -158,7 +159,7 @@ function ReviewRow({
             </span>
             <StarRating value={review.starRating} />
             <span className="text-[10px] text-muted-foreground">
-              {new Date(review.createTime).toLocaleDateString()}
+              <LocalTime value={review.createTime} dateOnly />
             </span>
           </div>
           <p className="mt-1.5 whitespace-pre-wrap text-sm text-foreground/90">

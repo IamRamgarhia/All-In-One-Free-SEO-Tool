@@ -36,6 +36,7 @@ import {
 } from "./actions";
 import type { PublishQueueItem } from "@/db/schema";
 import { buildBlogMarkdown, htmlToMarkdown, slugify } from "@/lib/blog-export";
+import { LocalTime } from "@/components/ui/local-time";
 
 type Kind = PublishQueueItem["kind"];
 type Status = PublishQueueItem["status"];
@@ -327,7 +328,7 @@ ${item.title ? `<h1>${item.title}</h1>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
             {KIND_LABEL[item.kind]} ·{" "}
             <Clock className="inline size-3 -mt-0.5" />{" "}
-            {new Date(item.generatedAt).toLocaleString().slice(0, 16)}
+            <LocalTime value={item.generatedAt} />
             {item.publishedRef && item.status === "published" && (
               <>
                 {" · "}

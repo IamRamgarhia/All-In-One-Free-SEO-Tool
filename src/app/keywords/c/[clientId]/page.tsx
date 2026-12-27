@@ -9,7 +9,7 @@ import { clients, keywords, keywordRankings } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
 import { ClientToolHeader } from "@/components/shell/client-tool-grid";
 import { ResearchForm } from "@/app/keywords/research-form";
-import { CsvImportExport } from "@/app/keywords/import-form";
+import { CsvImport } from "@/app/keywords/import-form";
 import { CheckRankButton, CheckAllRanksButton } from "@/app/keywords/rank-buttons";
 import { ScanSerpButton } from "@/app/keywords/serp-button";
 import { untrackKeyword } from "@/app/keywords/actions";
@@ -240,7 +240,7 @@ export default async function PerClientKeywordsPage({
         clients={[{ id: client.id, name: client.name }]}
         defaultCountry={client.country ?? "US"}
       />
-      <CsvImportExport clients={[{ id: client.id, name: client.name }]} />
+      <CsvImport clients={[{ id: client.id, name: client.name }]} />
 
       {adsReady && <PlannerPanel clientId={client.id} />}
 

@@ -26,7 +26,7 @@ export function BrowserModeAiToggle({ initial }: { initial: boolean }) {
 
   return (
     <label
-      className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-medium transition ${
+      className={`inline-flex max-w-full cursor-pointer flex-wrap items-center gap-2 rounded-2xl border px-3 py-1.5 text-[11px] font-medium transition ${
         enabled
           ? "border-fuchsia-500/40 bg-fuchsia-500/10 text-fuchsia-200"
           : "border-white/10 bg-white/[0.03] text-muted-foreground hover:bg-white/[0.06]"
@@ -53,7 +53,7 @@ export function BrowserModeAiToggle({ initial }: { initial: boolean }) {
         }`}
       />
       <span className="ml-1 text-[9px] font-normal opacity-70">
-        (browser-mode, adds ~30s/keyword)
+        (uses a browser, adds about 30 seconds per keyword)
       </span>
     </label>
   );

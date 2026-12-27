@@ -20,6 +20,7 @@ import {
   parseAndStoreLog,
   type ParseResult,
 } from "./actions";
+import { LocalTime } from "@/components/ui/local-time";
 
 const AI_BOTS = new Set([
   "GPTBot",
@@ -347,7 +348,7 @@ export function BotLogsClient({
                       <div className="mt-0.5 text-[11px] text-muted-foreground">
                         {(u.lineCount ?? 0).toLocaleString()} lines ·{" "}
                         {((u.rawByteSize ?? 0) / 1024).toFixed(1)} KB ·{" "}
-                        {u.uploadedAt.toLocaleString()}
+                        <LocalTime value={u.uploadedAt} />
                       </div>
                       <div className="mt-2 flex flex-wrap gap-1">
                         {sorted.map(([bot, count]) => {

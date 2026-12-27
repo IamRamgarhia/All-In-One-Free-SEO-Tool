@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState } from "react";
 import { Loader2, Sparkles } from "lucide-react";
 import { listKpSnapshots, runKpCapture, type CaptureState } from "./actions";
 import type { KnowledgePanelSnapshot } from "@/db/schema";
+import { LocalTime } from "@/components/ui/local-time";
 
 export function KnowledgePanelClient({
   clients,
@@ -175,7 +176,7 @@ export function KnowledgePanelClient({
                 key={s.id}
                 className="flex items-center justify-between gap-3 px-5 py-2 text-xs"
               >
-                <span>{new Date(s.capturedAt).toLocaleString()}</span>
+                <span><LocalTime value={s.capturedAt} /></span>
                 <span
                   className={
                     s.present ? "text-emerald-300" : "text-muted-foreground"

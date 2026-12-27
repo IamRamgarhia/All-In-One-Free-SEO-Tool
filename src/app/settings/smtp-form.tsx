@@ -144,11 +144,15 @@ export function SmtpForm({ initial }: { initial: Initial }) {
             Test connection
           </Button>
           {(initial.host || initial.fromEmail) && (
-            <form action={clearSmtpConfig}>
-              <Button type="submit" variant="ghost" size="sm">
-                Clear all
-              </Button>
-            </form>
+            <Button
+              type="submit"
+              formAction={clearSmtpConfig}
+              formNoValidate
+              variant="ghost"
+              size="sm"
+            >
+              Clear all
+            </Button>
           )}
         </div>
       </form>

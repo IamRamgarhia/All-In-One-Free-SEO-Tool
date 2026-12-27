@@ -8,6 +8,7 @@ import { Heatmap } from "./heatmap";
 // here, in heatmap.tsx and in schema.ts, and the `error` field added on
 // 30 Oct 2026 would have reached exactly one of them.
 import type { GridCell } from "@/lib/local-grid";
+import { LocalTime } from "@/components/ui/local-time";
 
 type GridSnapshot = {
   id: number;
@@ -42,7 +43,7 @@ export function GridHistory({ grids }: { grids: GridSnapshot[] }) {
               <div className="min-w-0 flex-1">
                 <div className="font-medium">{g.query}</div>
                 <div className="mt-0.5 text-[11px] text-muted-foreground">
-                  {new Date(g.ranAt).toLocaleString()} · {g.gridSize}×{g.gridSize} ·{" "}
+                  <LocalTime value={g.ranAt} /> · {g.gridSize}×{g.gridSize} ·{" "}
                   {g.spacingM}m spacing
                 </div>
               </div>

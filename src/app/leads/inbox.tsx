@@ -10,6 +10,7 @@ import {
   setLeadStatus,
   type LeadStatus,
 } from "./actions";
+import { LocalTime } from "@/components/ui/local-time";
 
 type Lead = {
   id: number;
@@ -151,7 +152,7 @@ function LeadRow({
             </a>
             {serious > 0 && ` · ${serious} serious issue${serious === 1 ? "" : "s"}`}
             {" · "}
-            {new Date(lead.createdAt).toLocaleDateString()}
+            <LocalTime value={lead.createdAt} dateOnly />
           </div>
         </div>
 

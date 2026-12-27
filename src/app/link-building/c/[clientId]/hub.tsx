@@ -33,6 +33,7 @@ import {
 } from "@/lib/backlink-difficulty";
 import { CATEGORY_LABELS } from "@/lib/seo-resources-categories";
 import type { ScoredProspect } from "@/lib/backlink-niche-matcher";
+import { LocalTime } from "@/components/ui/local-time";
 
 type TrackedRow = {
   id: number;
@@ -367,7 +368,7 @@ function TrackerRow({
             {row.da !== null && <span>· DA {row.da}</span>}
             {row.submittedAt && (
               <span>
-                · {row.status} {row.submittedAt.toLocaleDateString()}
+                · {row.status} <LocalTime value={row.submittedAt} dateOnly />
               </span>
             )}
           </div>

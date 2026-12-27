@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { addFeed, removeFeed, toggleFeed } from "./actions";
+import { LocalTime } from "@/components/ui/local-time";
 
 export function AddFeedForm() {
   const [url, setUrl] = useState("");
@@ -179,7 +180,7 @@ export function FeedRow({
         )}
         {feed.lastFetchedAt && !feed.lastError && (
           <div className="text-[11px] text-muted-foreground/70">
-            Last fetched {feed.lastFetchedAt.toLocaleString()}
+            Last fetched <LocalTime value={feed.lastFetchedAt} />
           </div>
         )}
       </div>

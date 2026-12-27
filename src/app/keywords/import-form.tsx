@@ -1,12 +1,12 @@
 "use client";
 
 import { useActionState, useRef, useState } from "react";
-import { Upload, FileDown, CheckCircle2, AlertCircle } from "lucide-react";
+import { Upload, CheckCircle2, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { importKeywords, type ImportResult } from "./import-actions";
 
-export function CsvImportExport({
+export function CsvImport({
   clients,
 }: {
   clients: { id: number; name: string }[];
@@ -30,13 +30,6 @@ export function CsvImportExport({
 
   return (
     <div className="flex items-center gap-2">
-      <a
-        href="/keywords/export.csv"
-        className="inline-flex h-8 items-center gap-1 rounded-md border border-white/10 bg-white/5 px-2.5 text-xs hover:bg-white/10"
-      >
-        <FileDown className="size-3" />
-        Export CSV
-      </a>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}

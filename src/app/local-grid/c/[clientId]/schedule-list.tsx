@@ -5,6 +5,7 @@ import {
   deleteGridSchedule,
   toggleGridSchedule,
 } from "../../actions";
+import { LocalTime } from "@/components/ui/local-time";
 
 type Schedule = {
   id: number;
@@ -49,7 +50,7 @@ export function ScheduleList({ schedules }: { schedules: Schedule[] }) {
                 <span>· {s.spacingM}m</span>
                 <span>· ({(s.centerLat / 1_000_000).toFixed(4)}, {(s.centerLng / 1_000_000).toFixed(4)})</span>
                 {s.lastRanAt && (
-                  <span>· last ran {new Date(s.lastRanAt).toLocaleDateString()}</span>
+                  <span>· last ran <LocalTime value={s.lastRanAt} dateOnly /></span>
                 )}
               </div>
             </div>

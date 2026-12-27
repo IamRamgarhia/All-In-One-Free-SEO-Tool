@@ -38,6 +38,8 @@ import { SupportNudgeSlot } from "./support-nudge-slot";
 import { startScheduler, tickScheduler } from "@/lib/scheduler";
 import { redirect } from "next/navigation";
 import { getSetting } from "@/lib/settings-store";
+import { LISTED_TOOL_COUNT } from "@/lib/connection-coverage";
+import { summariseLatestScore } from "@/lib/latest-score";
 import { FreshnessBadge } from "@/components/ui/freshness-badge";
 
 const priorityVariant: Record<
@@ -112,8 +114,11 @@ export default async function DashboardPage() {
       score: audits.score,
       completedAt: audits.completedAt,
       createdAt: audits.createdAt,
+      clientId: audits.clientId,
+      clientName: clients.name,
     })
     .from(audits)
+    .leftJoin(clients, eq(audits.clientId, clients.id))
     .where(and(eq(audits.status, "completed"), eq(audits.kind, "crawler")))
     .orderBy(desc(audits.createdAt))
     .limit(30);
@@ -147,26 +152,12 @@ export default async function DashboardPage() {
     }
   }
 
-  // Latest score across all completed audits (for hero gauge)
-  const completedAudits = recentAudits.filter(
-    (a) => a.status === "completed" && a.score !== null,
-  );
-  const latestScore = completedAudits[0]?.score ?? null;
-  const previousScore = completedAudits[1]?.score ?? null;
-  const scoreDelta =
-    latestScore !== null && previousScore !== null
-      ? latestScore - previousScore
-      : null;
-
-  // Build score timeline for sparkline
-  const scoreTimeline = completedAudits
-    .map((a) => a.score!)
-    .reverse();
-
-  // Issue trend (placeholder pattern derived from real data)
-  const issueTimeline = recentAudits
-    .map((a) => a.issuesCount)
-    .reverse();
+  // One client's score, that client's name, and the change against that
+  // same client's previous audit. See latest-score.ts for why.
+  const latest = summariseLatestScore(trendAudits);
+  const latestScore = latest?.score ?? null;
+  const scoreDelta = latest?.delta ?? null;
+  const scoreTimeline = latest?.timeline ?? [];
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -234,16 +225,12 @@ export default async function DashboardPage() {
               <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
                 <span>Latest audit</span>
                 <FreshnessBadge
-                  capturedAt={
-                    recentAudits[0]?.completedAt ??
-                    recentAudits[0]?.createdAt ??
-                    null
-                  }
+                  capturedAt={latest?.at ?? null}
                   source="Audit"
                 />
               </div>
               <div className="text-sm font-medium text-foreground">
-                {recentAudits[0]?.clientName ?? "—"}
+                {latest?.clientName ?? "—"}
               </div>
               {scoreDelta !== null ? (
                 <div
@@ -281,7 +268,6 @@ export default async function DashboardPage() {
             hint={
               openTaskCount > 0 ? "Sorted by priority below" : "All caught up"
             }
-            spark={issueTimeline.length > 1 ? issueTimeline : undefined}
           />
           <StatCard
             className="animate-page-enter stagger-2"
@@ -297,14 +283,7 @@ export default async function DashboardPage() {
             value={auditCount}
             accent="amber"
             icon={ClipboardList}
-            hint={
-              scoreDelta !== null
-                ? `Score ${latestScore} (${scoreDelta > 0 ? "+" : ""}${scoreDelta})`
-                : completedAudits.length > 0
-                  ? `Latest ${latestScore}`
-                  : "Run your first"
-            }
-            spark={scoreTimeline.length > 1 ? scoreTimeline : undefined}
+            hint={auditCount > 0 ? "Across all clients" : "Run your first"}
           />
           <StatCard
             className="animate-page-enter stagger-4"
@@ -318,10 +297,9 @@ export default async function DashboardPage() {
             // because this is the figure that ends up in client reports.
             source="crawl"
             hint={
-              completedAudits.length > 0
-                ? `${completedAudits.length} completed`
-                : "Run an audit first"
+              latest ? (latest.clientName ?? "Latest audit") : "Run an audit first"
             }
+            spark={scoreTimeline.length > 1 ? scoreTimeline : undefined}
             delta={
               scoreDelta !== null
                 ? { value: scoreDelta, label: "vs previous" }
@@ -609,7 +587,7 @@ const BENTO_TILES: BentoTile[] = [
   {
     href: "/tools",
     title: "All tools",
-    desc: "100+ tools in one searchable grid.",
+    desc: `${LISTED_TOOL_COUNT} tools in one searchable grid.`,
     icon: Wrench,
     iconColor: "text-rose-300",
   },
@@ -651,7 +629,7 @@ function BentoQuickActions() {
 /**
  * "What you'll unlock" side panel shown on the fresh dashboard. Replaces
  * the old wordy WelcomeTour with a tighter visual: feature pills + the
- * "100+ tools" stat, anchoring the page right-hand column.
+ * tool count, anchoring the page right-hand column.
  */
 function FeatureHighlights() {
   const highlights = [
@@ -660,7 +638,7 @@ function FeatureHighlights() {
     { icon: FileDown, label: "White-label reports", tone: "text-amber-400" },
     { icon: Bot, label: "AI agent + chat", tone: "text-fuchsia-400" },
     { icon: Link2, label: "Backlink monitor", tone: "text-emerald-400" },
-    { icon: Wrench, label: "100+ free tools", tone: "text-rose-400" },
+    { icon: Wrench, label: `${LISTED_TOOL_COUNT} tools`, tone: "text-rose-400" },
   ];
   return (
     <aside className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 shadow">
@@ -672,7 +650,7 @@ function FeatureHighlights() {
           The full SEO stack, free
         </h3>
         <p className="mt-1 text-xs text-muted-foreground">
-          Replaces $140+/mo SaaS. Everything runs on this machine.
+          No subscription. Everything runs on this machine.
         </p>
       </div>
       <ul className="space-y-1.5">

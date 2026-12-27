@@ -96,7 +96,7 @@ export function OnboardingWizard({ client }: { client: WizardClient }) {
 function Stepper({ current }: { current: Step }) {
   const idx = STEPS.findIndex((s) => s.id === current);
   return (
-    <ol className="flex items-center gap-3 text-xs">
+    <ol className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
       {STEPS.map((s, i) => {
         const isDone = i < idx;
         const isCurrent = i === idx;

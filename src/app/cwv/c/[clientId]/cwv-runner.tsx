@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { runCwvScan, deleteCwvReport } from "@/app/cwv/actions";
+import { LocalTime } from "@/components/ui/local-time";
 
 export type CwvRow = {
   id: number;
@@ -199,7 +200,7 @@ function ReportCard({ r, clientId }: { r: CwvRow; clientId: number }) {
             </a>
           </div>
           <div className="mt-0.5 text-[11px] text-muted-foreground">
-            {r.scannedAt.toLocaleString()}
+            <LocalTime value={r.scannedAt} />
           </div>
         </div>
         <button

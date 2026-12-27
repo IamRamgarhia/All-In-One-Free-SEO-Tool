@@ -19,6 +19,7 @@ import {
   sendReportNow,
   type SaveScheduleResult,
 } from "./schedule-actions";
+import { LocalTime } from "@/components/ui/local-time";
 
 type ScheduleSnapshot = {
   id: number;
@@ -226,7 +227,7 @@ export function ReportScheduleCard({
         {state?.ok && (
           <div className="rounded-md bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300 ring-1 ring-emerald-500/30">
             Schedule saved. Next send:{" "}
-            {schedule?.nextSendAt?.toLocaleString() ?? "computed."}
+            {schedule?.nextSendAt ? <LocalTime value={schedule.nextSendAt} /> : "computed."}
           </div>
         )}
 
@@ -254,16 +255,18 @@ export function ReportScheduleCard({
             )}
           </Button>
           {schedule && (
-            <form
-              action={async () => {
+            <Button
+              type="submit"
+              formNoValidate
+              formAction={async () => {
                 await deleteSchedule(schedule.id, clientId);
               }}
+              variant="ghost"
+              size="sm"
             >
-              <Button type="submit" variant="ghost" size="sm">
-                <Trash2 className="size-3.5" />
-                Remove
-              </Button>
-            </form>
+              <Trash2 className="size-3.5" />
+              Remove
+            </Button>
           )}
         </div>
       </form>
@@ -310,10 +313,10 @@ export function ReportScheduleCard({
               {schedule.recipients.join(", ")}
             </div>
             {schedule.lastSentAt && (
-              <div>Last sent: {schedule.lastSentAt.toLocaleString()}</div>
+              <div>Last sent: <LocalTime value={schedule.lastSentAt} /></div>
             )}
             {schedule.nextSendAt && (
-              <div>Next send: {schedule.nextSendAt.toLocaleString()}</div>
+              <div>Next send: <LocalTime value={schedule.nextSendAt} /></div>
             )}
           </div>
         </div>

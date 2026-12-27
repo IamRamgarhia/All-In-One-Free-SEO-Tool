@@ -9,6 +9,7 @@ import {
   resolve404,
 } from "./actions";
 import type { RedirectRule, NotFoundLog } from "@/db/schema";
+import { LocalTime } from "@/components/ui/local-time";
 
 export function Manager({
   rules,
@@ -161,7 +162,7 @@ export function Manager({
                       <code className="truncate font-medium">{n.sourcePath}</code>
                       <span className="text-muted-foreground tabular-nums">
                         {n.hits} hit{n.hits === 1 ? "" : "s"} · last{" "}
-                        {n.lastSeen.toLocaleDateString()}
+                        <LocalTime value={n.lastSeen} dateOnly />
                       </span>
                       {!n.resolved && (
                         <button

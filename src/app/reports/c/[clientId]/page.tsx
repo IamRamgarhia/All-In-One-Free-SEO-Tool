@@ -133,7 +133,7 @@ const STAKEHOLDER_VARIANTS: {
       "Score snapshot",
       "Compact and skim-friendly",
     ],
-    accent: "rose",
+    accent: "violet",
   },
 ];
 

@@ -22,6 +22,7 @@ import {
   recentNotifications,
   type Notification,
 } from "@/app/notifications/actions";
+import { LocalTime } from "@/components/ui/local-time";
 
 const LAST_SEEN_KEY = "seo-notifications-last-seen";
 
@@ -219,7 +220,7 @@ export function NotificationsBell() {
                             {n.body}
                           </p>
                           <div className="text-[10px] text-muted-foreground">
-                            {n.at.toLocaleString()}
+                            <LocalTime value={n.at} />
                           </div>
                         </div>
                       </div>

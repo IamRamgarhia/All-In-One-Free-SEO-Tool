@@ -10,6 +10,7 @@ import {
 } from "@/app/api/tool-runs/actions";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
 import type { ToolRun } from "@/db/schema";
+import { LocalTime } from "@/components/ui/local-time";
 
 /**
  * Browse + manage prior runs of a single tool. Drop-in component:
@@ -140,7 +141,7 @@ export function RecentRuns({
                           dateTime={new Date(r.createdAt).toISOString()}
                           className="shrink-0"
                         >
-                          {new Date(r.createdAt).toLocaleString()}
+                          <LocalTime value={r.createdAt} />
                         </time>
                       </div>
                     </>

@@ -79,7 +79,7 @@ export function PageHeader({
           `noHelp` is for the handful of screens that are already an
           explanation: the docs index, the welcome flow, the learn
           section. */}
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex max-w-full flex-wrap items-center gap-2">
         {actions}
         {!noHelp && <HelpLink />}
       </div>

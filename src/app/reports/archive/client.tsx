@@ -14,6 +14,7 @@ import {
   deleteArchivedReport,
   pinArchivedReport,
 } from "./actions";
+import { LocalTime } from "@/components/ui/local-time";
 
 type Row = {
   id: number;
@@ -83,7 +84,7 @@ export function ArchiveClient({
                   {" · "}
                   {a.pdfBytes ? `${Math.round(a.pdfBytes / 1024)} KB` : "no PDF"}
                   {" · "}
-                  {new Date(a.createdAt).toLocaleDateString()}
+                  <LocalTime value={a.createdAt} dateOnly />
                 </p>
               </div>
               {a.pdfBytes && a.pdfBytes > 0 && (

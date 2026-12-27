@@ -13,6 +13,7 @@ import {
   setActive,
   setClientAccess,
 } from "./actions";
+import { LocalTime } from "@/components/ui/local-time";
 
 const ROLES: { value: Role; label: string; blurb: string }[] = [
   {
@@ -283,9 +284,14 @@ function PersonRow({
           </p>
           <p className="truncate text-xs text-muted-foreground">
             {user.email}
-            {user.lastLoginAt
-              ? ` · last signed in ${new Date(user.lastLoginAt).toLocaleDateString()}`
-              : " · never signed in"}
+            {user.lastLoginAt ? (
+              <>
+                {" · last signed in "}
+                <LocalTime value={user.lastLoginAt} dateOnly />
+              </>
+            ) : (
+              " · never signed in"
+            )}
           </p>
         </div>
 

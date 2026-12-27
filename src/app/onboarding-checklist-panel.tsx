@@ -13,7 +13,8 @@ export async function OnboardingChecklistPanel() {
   if (done === total) return null; // hide once everything is set up
 
   const pct = Math.round((done / total) * 100);
-  const nextSteps = steps.filter((s) => !s.done).slice(0, 3);
+  const pending = steps.filter((s) => !s.done);
+  const finished = steps.filter((s) => s.done);
 
   return (
     <section className="relative overflow-hidden rounded-2xl border border-violet-500/20 bg-gradient-to-br from-violet-500/[0.08] via-card/40 to-card/40 backdrop-blur-md">
@@ -27,9 +28,9 @@ export async function OnboardingChecklistPanel() {
               Get set up · {done} of {total} done
             </h2>
             <p className="text-[11px] text-muted-foreground">
-              {nextSteps.length === 1
+              {pending.length === 1
                 ? "One step left and you're fully running."
-                : `Finish ${nextSteps.length} more steps to unlock the full tool.`}
+                : `Finish ${pending.length} more steps to unlock the full tool.`}
             </p>
           </div>
         </div>
@@ -56,46 +57,38 @@ export async function OnboardingChecklistPanel() {
       </div>
 
       <ul className="relative space-y-2 p-5">
-        {steps.map((step) => (
+        {pending.map((step) => (
           <li key={step.id}>
-            <div
-              className={
-                step.done
-                  ? "flex items-start gap-3 rounded-lg bg-emerald-500/[0.04] p-3 ring-1 ring-inset ring-emerald-500/20"
-                  : "flex items-start gap-3 rounded-lg bg-white/[0.02] p-3 ring-1 ring-inset ring-white/[0.05] transition-colors hover:bg-white/[0.05]"
-              }
-            >
-              {step.done ? (
-                <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-400" />
-              ) : (
-                <Circle className="mt-0.5 size-5 shrink-0 text-muted-foreground/40" />
-              )}
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <p
-                  className={
-                    step.done
-                      ? "text-sm font-medium text-emerald-200 line-through decoration-emerald-500/40"
-                      : "text-sm font-medium"
-                  }
-                >
-                  {step.title}
-                </p>
+            <div className="flex flex-wrap items-start gap-3 rounded-lg bg-white/[0.02] p-3 ring-1 ring-inset ring-white/[0.05] transition-colors hover:bg-white/[0.05]">
+              <Circle className="mt-0.5 size-5 shrink-0 text-muted-foreground/40" />
+              <div className="min-w-0 flex-1 basis-52 space-y-0.5">
+                <p className="text-sm font-medium">{step.title}</p>
                 <p className="text-[11px] text-muted-foreground">
                   {step.description}
                 </p>
               </div>
-              {!step.done && (
-                <Link
-                  href={step.href}
-                  className="inline-flex h-8 items-center gap-1 rounded-md bg-violet-500/15 px-3 text-xs font-medium text-violet-200 ring-1 ring-inset ring-violet-500/30 transition-colors hover:bg-violet-500/25"
-                >
-                  {step.cta}
-                  <ArrowRight className="size-3" />
-                </Link>
-              )}
+              <Link
+                href={step.href}
+                className="inline-flex h-8 items-center gap-1 rounded-md bg-violet-500/15 px-3 text-xs font-medium text-violet-200 ring-1 ring-inset ring-violet-500/30 transition-colors hover:bg-violet-500/25"
+              >
+                {step.cta}
+                <ArrowRight className="size-3" />
+              </Link>
             </div>
           </li>
         ))}
+        {/* What is finished needs a line, not a card each: at four of
+            five done, the one thing left was the third box of five. */}
+        {finished.length > 0 && (
+          <li className="flex flex-wrap gap-x-4 gap-y-1.5 px-3 pt-1 text-xs text-muted-foreground">
+            {finished.map((step) => (
+              <span key={step.id} className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="size-3.5 shrink-0 text-primary" aria-label="Done" />
+                {step.title}
+              </span>
+            ))}
+          </li>
+        )}
       </ul>
     </section>
   );

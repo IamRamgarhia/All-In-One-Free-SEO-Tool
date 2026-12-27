@@ -107,10 +107,8 @@ export function SentimentChart({
                     fill={s.color}
                     rx={1}
                   >
-                    <title>
-                      {b.date}: {b.positive} positive, {b.neutral} neutral,{" "}
-                      {b.negative} negative
-                    </title>
+                    {/* One string: React does not hydrate a <title> with several children. */}
+                    <title>{`${b.date}: ${b.positive} positive, ${b.neutral} neutral, ${b.negative} negative`}</title>
                   </rect>
                 );
               })}

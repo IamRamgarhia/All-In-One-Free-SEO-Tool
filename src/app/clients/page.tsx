@@ -26,7 +26,7 @@ const nicheTone: Record<string, string> = {
   ecommerce: "bg-cyan-500/15 text-cyan-300 ring-cyan-500/20",
   saas: "bg-amber-500/15 text-amber-300 ring-amber-500/20",
   blog: "bg-emerald-500/15 text-emerald-300 ring-emerald-500/20",
-  services: "bg-rose-500/15 text-rose-300 ring-rose-500/20",
+  services: "bg-violet-500/15 text-violet-300 ring-violet-500/20",
 };
 
 export default async function ClientsPage() {
@@ -41,7 +41,7 @@ export default async function ClientsPage() {
         icon={Users}
         accent="violet"
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {googleStatus.configured && (
               <Link
                 href="/clients/import"
@@ -124,10 +124,10 @@ export default async function ClientsPage() {
             <thead>
               <tr className="border-b border-white/5 text-[11px] uppercase tracking-wider text-muted-foreground">
                 <th className="px-5 py-3 text-left font-medium">Name</th>
-                <th className="px-5 py-3 text-left font-medium">URL</th>
+                <th className="hidden px-5 py-3 text-left font-medium md:table-cell">URL</th>
                 <th className="px-5 py-3 text-left font-medium">Niche</th>
-                <th className="px-5 py-3 text-left font-medium">Tech</th>
-                <th className="px-5 py-3 text-left font-medium">Added</th>
+                <th className="hidden px-5 py-3 text-left font-medium md:table-cell">Tech</th>
+                <th className="hidden px-5 py-3 text-left font-medium sm:table-cell">Added</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
@@ -144,12 +144,18 @@ export default async function ClientsPage() {
                       <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground shadow-md shadow-violet-500/25 ring-1 ring-inset ring-white/20">
                         {c.name.slice(0, 1).toUpperCase()}
                       </div>
-                      <span className="font-medium group-hover:underline">
-                        {c.name}
+                      <span className="min-w-0">
+                        <span className="font-medium group-hover:underline">
+                          {c.name}
+                        </span>
+                        {/* The URL column is dropped on a phone; the address is not. */}
+                        <span className="block break-all text-xs text-muted-foreground md:hidden">
+                          {c.url.replace(/^https?:\/\//, "")}
+                        </span>
                       </span>
                     </Link>
                   </td>
-                  <td className="px-5 py-4 text-muted-foreground">
+                  <td className="hidden px-5 py-4 text-muted-foreground md:table-cell">
                     <a
                       href={c.url}
                       target="_blank"
@@ -170,7 +176,7 @@ export default async function ClientsPage() {
                       <span className="text-muted-foreground">—</span>
                     )}
                   </td>
-                  <td className="px-5 py-4">
+                  <td className="hidden px-5 py-4 md:table-cell">
                     {c.techStack && c.techStack.length > 0 ? (
                       <div className="flex flex-wrap gap-1">
                         {c.techStack.slice(0, 3).map((t) => (
@@ -195,7 +201,7 @@ export default async function ClientsPage() {
                       <span className="text-xs text-muted-foreground">—</span>
                     )}
                   </td>
-                  <td className="px-5 py-4 text-xs text-muted-foreground">
+                  <td className="hidden px-5 py-4 text-xs text-muted-foreground sm:table-cell">
                     {c.createdAt.toLocaleDateString()}
                   </td>
                 </tr>

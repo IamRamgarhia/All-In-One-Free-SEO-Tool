@@ -7,6 +7,7 @@ import {
   revokeApiKey,
   type CreateApiKeyState,
 } from "./actions";
+import { LocalTime } from "@/components/ui/local-time";
 
 export type ApiKeyRow = {
   id: number;
@@ -123,9 +124,13 @@ export function ApiKeyManager({ initial }: { initial: ApiKeyRow[] }) {
                   <div className="truncate font-medium">{k.name}</div>
                   <div className="text-[10px] text-muted-foreground">
                     <code>{k.keyPrefix}</code> · scopes: {k.scopes.join(", ")} ·{" "}
-                    {k.lastUsedAt
-                      ? `used ${k.lastUsedAt.toLocaleString()}`
-                      : "never used"}
+                    {k.lastUsedAt ? (
+                      <>
+                        used <LocalTime value={k.lastUsedAt} />
+                      </>
+                    ) : (
+                      "never used"
+                    )}
                   </div>
                 </div>
               </div>
@@ -145,7 +150,7 @@ export function ApiKeyManager({ initial }: { initial: ApiKeyRow[] }) {
               )}
               {k.revokedAt && (
                 <span className="text-[10px] text-muted-foreground">
-                  revoked {k.revokedAt.toLocaleDateString()}
+                  revoked <LocalTime value={k.revokedAt} dateOnly />
                 </span>
               )}
             </li>

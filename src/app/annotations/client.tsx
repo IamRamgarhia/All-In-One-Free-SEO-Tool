@@ -10,6 +10,7 @@ import {
   KIND_LABEL,
   type AnnotationKind,
 } from "@/lib/annotations-constants";
+import { LocalTime } from "@/components/ui/local-time";
 
 const KIND_TONE: Record<AnnotationKind, string> = {
   algo: "bg-zinc-500/15 text-zinc-300 ring-zinc-500/30",
@@ -178,7 +179,7 @@ export function AnnotationsClient({
               <div className="min-w-0 flex-1 space-y-0.5">
                 <p className="font-medium">{a.label}</p>
                 <p className="text-[11px] text-muted-foreground">
-                  {a.eventDate.toLocaleDateString()} · scope: {a.scope}
+                  <LocalTime value={a.eventDate} dateOnly /> · scope: {a.scope}
                   {a.clientId &&
                     clients.find((c) => c.id === a.clientId) &&
                     ` · ${clients.find((c) => c.id === a.clientId)?.name}`}

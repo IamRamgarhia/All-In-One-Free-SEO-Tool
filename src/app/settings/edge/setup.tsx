@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Check, Copy, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { rotateEdgeTokenAction } from "./actions";
+import { useHydrated } from "@/components/use-hydrated";
 
 type ClientRow = { id: number; name: string; url: string | null };
 
@@ -44,6 +45,8 @@ export function EdgeSetup({
       setToken(r.token);
     });
   };
+
+  const hydrated = useHydrated();
 
   return (
     <section className="glass-apple space-y-4 rounded-2xl p-5">
@@ -103,7 +106,7 @@ export function EdgeSetup({
           <span className="text-foreground">Add three variables</span> under the
           worker&apos;s Settings, then Variables.
           <pre className="mt-2 overflow-x-auto rounded-lg bg-black/40 p-3 text-[12px] leading-relaxed text-foreground/90">
-            {`SEO_TOOL_URL    ${typeof window === "undefined" ? "https://your-seo-tool" : window.location.origin}
+            {`SEO_TOOL_URL    ${hydrated ? window.location.origin : "https://your-seo-tool"}
 SEO_TOOL_TOKEN  the token from step 1
 SEO_CLIENT_ID   ${clientId ?? "…"}`}
           </pre>

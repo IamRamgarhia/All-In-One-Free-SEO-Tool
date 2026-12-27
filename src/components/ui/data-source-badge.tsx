@@ -143,7 +143,7 @@ export function DataSourceBadge({
       title={[meta.detail, note, asOfLabel ? `Figures for ${asOfLabel}.` : null]
         .filter(Boolean)
         .join(" ")}
-      className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${meta.tone} ${className ?? ""}`}
+      className={`inline-flex items-center whitespace-nowrap gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${meta.tone} ${className ?? ""}`}
     >
       <Icon className="size-2.5" />
       {meta.label}

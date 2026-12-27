@@ -24,6 +24,8 @@ import {
 import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { isOpenTask, isClosedTask } from "@/lib/task-status";
 import { OpenInClaude } from "./open-in-claude";
+import { LocalTime } from "@/components/ui/local-time";
+import type { ReactNode } from "react";
 
 const priorityConfig: Record<
   string,
@@ -91,12 +93,16 @@ function dueBadgeProps(
   dueDate: Date,
   done: boolean,
   nowMs: number,
-): { tone: string; label: string } {
+): { tone: string; label: ReactNode } {
   const days = Math.round((dueDate.getTime() - nowMs) / 86_400_000);
   if (done) {
     return {
       tone: "bg-white/5 text-muted-foreground ring-white/10",
-      label: `was due ${dueDate.toLocaleDateString()}`,
+      label: (
+        <>
+          was due <LocalTime value={dueDate} dateOnly />
+        </>
+      ),
     };
   }
   if (days < 0)

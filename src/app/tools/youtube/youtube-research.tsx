@@ -6,6 +6,7 @@ import {
   researchOnYouTube,
   type YouTubeResearchState,
 } from "./actions";
+import { LocalTime } from "@/components/ui/local-time";
 
 export function YouTubeResearch() {
   const [state, formAction, pending] = useActionState<
@@ -111,7 +112,7 @@ export function YouTubeResearch() {
                     </a>
                     <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
                       {v.channelTitle} ·{" "}
-                      {new Date(v.publishedAt).toLocaleDateString()}
+                      <LocalTime value={v.publishedAt} dateOnly />
                     </div>
                     <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground tabular-nums">
                       <span className="inline-flex items-center gap-1">

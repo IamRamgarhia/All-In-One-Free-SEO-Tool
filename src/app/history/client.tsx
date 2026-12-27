@@ -17,6 +17,7 @@ import {
 import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { toast } from "sonner";
 import type { ToolRun } from "@/db/schema";
+import { LocalTime } from "@/components/ui/local-time";
 
 const TOOL_HREF: Record<string, string> = {
   "crux-origin": "/tools/crux-origin",
@@ -140,7 +141,7 @@ export function HistoryClient({
                   <span className="font-medium">{r.label}</span>
                 </div>
                 <p className="text-[11px] text-muted-foreground">
-                  {new Date(r.createdAt).toLocaleString()}
+                  <LocalTime value={r.createdAt} />
                   {r.clientId &&
                     clients.find((c) => c.id === r.clientId) && (
                       <span>

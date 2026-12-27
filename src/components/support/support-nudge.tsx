@@ -83,7 +83,7 @@ export function SupportNudge({
                   className="mt-1 h-1.5 max-w-sm overflow-hidden rounded-full bg-white/[0.06]"
                 >
                   <div
-                    className="h-full rounded-full bg-rose-400/80"
+                    className="h-full rounded-full bg-primary"
                     style={{ width: `${goalPercent(total, goal.amount)}%` }}
                   />
                 </div>
@@ -98,7 +98,7 @@ export function SupportNudge({
       <Link
         href="/about#support"
         onClick={() => put("today")}
-        className="inline-flex h-8 items-center gap-1.5 rounded-md bg-rose-500/15 px-3 text-xs font-medium text-rose-300 ring-1 ring-inset ring-rose-500/30 transition-colors hover:bg-rose-500/25"
+        className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary/10 px-3 text-xs font-medium text-primary ring-1 ring-inset ring-primary/30 transition-colors hover:bg-primary/20"
       >
         <Heart className="size-3.5" />
         Support this project

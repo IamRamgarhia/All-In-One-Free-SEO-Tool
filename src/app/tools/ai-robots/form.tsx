@@ -5,6 +5,7 @@ import { Loader2, Check, X, Circle, Copy } from "lucide-react";
 import { runAiRobotsAudit } from "./actions";
 import { usePresetClientId, usePresetUrl } from "@/components/use-preset-url";
 import type { RobotsAudit } from "@/lib/ai-bot-robots";
+import { LocalTime } from "@/components/ui/local-time";
 
 const STATUS_META: Record<
   "explicit-allow" | "explicit-block" | "star-default" | "missing",
@@ -134,7 +135,7 @@ export function AiRobotsForm() {
             <header className="border-b border-white/[0.06] px-5 py-3">
               <h2 className="text-base font-semibold">Per-crawler status</h2>
               <p className="mt-0.5 text-[11px] text-muted-foreground">
-                Fetched {result.url} · {new Date(result.fetchedAt).toLocaleString()}
+                Fetched {result.url} · <LocalTime value={result.fetchedAt} />
               </p>
             </header>
             <table className="w-full text-sm">

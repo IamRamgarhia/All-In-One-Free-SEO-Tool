@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { searchReddit, type RedditResearchResult } from "./actions";
+import { LocalTime } from "@/components/ui/local-time";
 
 export default function RedditResearchPage() {
   const [query, setQuery] = useState("");
@@ -250,7 +251,7 @@ export default function RedditResearchPage() {
                           <MessageCircle className="size-3" />
                           {p.numComments}
                         </span>
-                        <span>· {p.createdAt.toLocaleDateString()}</span>
+                        <span>· <LocalTime value={p.createdAt} dateOnly /></span>
                         <a
                           href={p.permalink}
                           target="_blank"

@@ -73,7 +73,7 @@ export function SupportersTracker({
                 className="h-2 overflow-hidden rounded-full bg-white/[0.06]"
               >
                 <div
-                  className="h-full rounded-full bg-rose-400/80"
+                  className="h-full rounded-full bg-primary"
                   style={{ width: `${goalPercent(totalReceived, goal.amount)}%` }}
                 />
               </div>
@@ -88,12 +88,12 @@ export function SupportersTracker({
 }
 
 function formatDay(iso: string): string {
-  // Midday, not midnight: a date-only string parsed as UTC midnight can
-  // render as the previous day for anyone west of Greenwich.
-  const d = new Date(`${iso}T12:00:00`);
+  // A calendar day, not a moment: fixed zone and locale so the server and
+  // every browser print the same one.
+  const d = new Date(`${iso}T00:00:00Z`);
   return Number.isNaN(d.getTime())
     ? iso
-    : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+    : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 
 /**

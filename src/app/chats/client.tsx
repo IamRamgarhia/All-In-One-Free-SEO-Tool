@@ -26,6 +26,7 @@ import type {
   ChatConversation,
   ChatMessage,
 } from "@/db/schema";
+import { LocalTime } from "@/components/ui/local-time";
 
 const KIND_LABEL: Record<string, string> = {
   seo_chat: "SEO chat",
@@ -185,7 +186,7 @@ function ConvRow({ conv }: { conv: ChatConversation }) {
             <p className="truncate font-medium">{conv.title}</p>
           )}
           <p className="text-[11px] text-muted-foreground">
-            {new Date(conv.updatedAt).toLocaleString()}
+            <LocalTime value={conv.updatedAt} />
           </p>
         </div>
         <button

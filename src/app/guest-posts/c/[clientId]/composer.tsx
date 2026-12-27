@@ -37,6 +37,7 @@ import {
   AiModelPicker,
   type ModelSelection,
 } from "@/components/ai-model-picker";
+import { LocalTime } from "@/components/ui/local-time";
 
 function TitleSuggester({
   clientId,
@@ -275,6 +276,13 @@ function NewDraft({
         </div>
       </section>
 
+      {/* Has a form of its own, so it cannot sit inside the next one. */}
+      <TitleSuggester
+        clientId={clientId}
+        siteId={siteId}
+        onPick={setTopic}
+      />
+
       <form
         action={formAction}
         className="glass-apple relative overflow-hidden rounded-2xl p-5 space-y-3"
@@ -311,12 +319,6 @@ function NewDraft({
             </div>
           </div>
         )}
-
-        <TitleSuggester
-          clientId={clientId}
-          siteId={siteId}
-          onPick={setTopic}
-        />
 
         <div className="grid gap-3 md:grid-cols-2">
           <label className="space-y-1 text-xs">
@@ -663,7 +665,7 @@ function DraftRow({
           <p className="font-medium">{draft.topic}</p>
           <p className="text-[11px] text-muted-foreground">
             {draft.siteName} · target: {draft.targetKeyword} · created{" "}
-            {draft.createdAt.toLocaleDateString()}
+            <LocalTime value={draft.createdAt} dateOnly />
           </p>
         </div>
         <div className="flex items-center gap-2">

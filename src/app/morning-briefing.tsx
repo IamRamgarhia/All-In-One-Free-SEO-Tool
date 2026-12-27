@@ -111,9 +111,14 @@ async function gatherBriefing(): Promise<BriefItem[]> {
       ),
     )
     .orderBy(desc(audits.completedAt))
-    .limit(10);
+    .limit(100);
 
+  // Newest audit per client. A site checked three times this morning is
+  // one piece of news, and three identical rows push out the rest.
+  const seenClients = new Set<number | null>();
   for (const a of recentAudits) {
+    if (seenClients.has(a.clientId)) continue;
+    seenClients.add(a.clientId);
     if (a.issuesCount === null || a.issuesCount === 0) continue;
     if (!a.completedAt) continue;
     items.push({
@@ -194,7 +199,7 @@ export async function MorningBriefing() {
           <div>
             <h2 className="text-base font-semibold">Today&apos;s briefing</h2>
             <p className="text-[11px] text-muted-foreground">
-              What changed in the last 24h across your portfolio.
+              What changed in the last day, and tasks that have been waiting.
             </p>
           </div>
         </div>
