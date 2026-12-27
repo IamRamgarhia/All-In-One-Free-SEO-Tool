@@ -9,7 +9,7 @@
  */
 
 import { guardedFetch } from "./url-guard";
-import { decodeEntities, jsonLdItems } from "./html-text";
+import { decodeEntities, jsonLdItems, capHtml } from "./html-text";
 
 const USER_AGENT =
   "Mozilla/5.0 (compatible; SeoToolBot/1.0; +https://example.com/bot)";
@@ -25,7 +25,7 @@ async function fetchHtml(url: string): Promise<string | null> {
     if (!res.ok) return null;
     const ct = res.headers.get("content-type") ?? "";
     if (!/text\/html/i.test(ct)) return null;
-    return (await res.text()).slice(0, 1_500_000);
+    return capHtml(await res.text()).replace(/<!--[\s\S]*?-->/g, "");
   } catch {
     return null;
   } finally {
@@ -211,14 +211,14 @@ export async function extractSocialPreviews(url: string): Promise<SocialPreview>
     url: get(/<meta[^>]+property=["']og:url["'][^>]+content=["']([^"']+)/i),
   };
   const twitter = {
-    card: get(/<meta[^>]+name=["']twitter:card["'][^>]+content=["']([^"']+)/i),
-    title: get(/<meta[^>]+name=["']twitter:title["'][^>]+content=["']([^"']+)/i),
+    card: get(/<meta[^>]+(?:name|property)=["']twitter:card["'][^>]+content=["']([^"']+)/i),
+    title: get(/<meta[^>]+(?:name|property)=["']twitter:title["'][^>]+content=["']([^"']+)/i),
     description: get(
-      /<meta[^>]+name=["']twitter:description["'][^>]+content=["']([^"']+)/i,
+      /<meta[^>]+(?:name|property)=["']twitter:description["'][^>]+content=["']([^"']+)/i,
     ),
-    image: get(/<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)/i),
-    site: get(/<meta[^>]+name=["']twitter:site["'][^>]+content=["']([^"']+)/i),
-    creator: get(/<meta[^>]+name=["']twitter:creator["'][^>]+content=["']([^"']+)/i),
+    image: get(/<meta[^>]+(?:name|property)=["']twitter:image["'][^>]+content=["']([^"']+)/i),
+    site: get(/<meta[^>]+(?:name|property)=["']twitter:site["'][^>]+content=["']([^"']+)/i),
+    creator: get(/<meta[^>]+(?:name|property)=["']twitter:creator["'][^>]+content=["']([^"']+)/i),
   };
 
   const warnings: string[] = [];
@@ -313,6 +313,8 @@ export async function checkMobileFriendliness(
   const imageCount = (html.match(/<img\b/gi) ?? []).length;
   const responsiveImages =
     /\bsrcset=/i.test(html) || /class=["'][^"']*(responsive|img-fluid)/i.test(html);
+  // Most sites do this in a stylesheet, which is not read here.
+  const cssResizes = /<link[^>]+rel=["'][^"']*stylesheet/i.test(html) || /max-width:\s*100%/i.test(html);
 
   const hasReadableFontHints =
     /(font-size:\s*1[6-9]px|font-size:\s*[2-9]\d+px|font-size:\s*1\.\d+rem)/i.test(html);
@@ -340,7 +342,7 @@ export async function checkMobileFriendliness(
       warnings.push("user-scalable=no — accessibility violation. Remove it.");
   }
   if (!hasCharset) warnings.push("No charset declaration — non-ASCII content may render incorrectly.");
-  if (imageCount > 0 && !responsiveImages)
+  if (imageCount > 0 && !responsiveImages && !cssResizes)
     warnings.push("No srcset or responsive image classes detected — images may overflow on mobile.");
   if (fixedWidthElements > 3)
     warnings.push(`${fixedWidthElements} elements with fixed pixel widths — these break responsive layout.`);

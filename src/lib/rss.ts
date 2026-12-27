@@ -205,7 +205,7 @@ export async function discoverFeedUrl(siteUrl: string): Promise<string | null> {
     });
     clearTimeout(t);
     if (res.ok) {
-      html = (await res.text()).slice(0, 200_000);
+      html = capHtml(await res.text());
       finalUrl = res.url;
     }
   } catch {
@@ -318,4 +318,5 @@ export async function fetchAndParseFeed(url: string): Promise<ParsedFeed> {
   } finally {
     clearTimeout(t);
   }
-}
+}import { capHtml } from "./html-text";
+

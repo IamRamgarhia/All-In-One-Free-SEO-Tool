@@ -1,3 +1,4 @@
+import { decodeEntities } from "./html-text";
 import { guardedFetch } from "./url-guard";
 import { createHash } from "node:crypto";
 
@@ -17,15 +18,7 @@ import { createHash } from "node:crypto";
 const USER_AGENT =
   "Mozilla/5.0 (compatible; SeoToolBot/0.1; +https://localhost)";
 
-function decode(s: string): string {
-  return s
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, " ");
-}
+const decode = decodeEntities;
 
 function extractMeta(html: string, name: string): string | null {
   const re1 = new RegExp(
@@ -229,8 +222,17 @@ const blocksIndexing = (robots: string | null | undefined) =>
  * "noindex added" against a value that was never read would be an alarm
  * about the upgrade, not about the page.
  */
-export function diffSnapshots(prev: Partial<Snapshot> | null, next: Snapshot): FieldDiff[] {
-  if (!prev) return []; // first snapshot — nothing to diff against
+export function diffSnapshots(stored: Partial<Snapshot> | null, next: Snapshot): FieldDiff[] {
+  if (!stored) return []; // first snapshot — nothing to diff against
+  // Older snapshots kept "&rsquo;" as written. Read the same way now, or
+  // the first check after updating reports a change nobody made.
+  const plain = (s: string | null | undefined) => (s ? decode(s) : s);
+  const prev = {
+    ...stored,
+    title: plain(stored.title),
+    description: plain(stored.description),
+    h1: plain(stored.h1),
+  };
   const diffs: FieldDiff[] = [];
   const legacy = prev.status === undefined;
   const prevStatus = prev.status ?? 200;

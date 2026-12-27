@@ -82,6 +82,41 @@ export function quoteAttributes(html: string): string {
   );
 }
 
+/**
+ * `quoteAttributes`, plus every <meta> and <link> written one way: what it
+ * is first, what it says last.
+ *
+ * HTML allows any order and platforms differ: Webflow writes
+ * `<meta content="…" property="og:title">`. Some thirty patterns across the
+ * tools look for the name first, so on those sites they reported no
+ * description, no preview image and no canonical. Quotes inside a value are
+ * written as entities, because the same patterns stop at an apostrophe.
+ */
+export function tidyHtml(html: string): string {
+  return quoteAttributes(html).replace(
+    /<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1\s*>|<(meta|link)\b((?:"[^"]*"|'[^']*'|[^'">])*)>/gi,
+    (whole, _raw?: string, name?: string, attrs?: string) => {
+      if (!name) return whole;
+      const found = [
+        ...(attrs ?? "").matchAll(/([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g),
+      ].map((m) => ({ key: m[1], value: m[2] ?? m[3] }));
+      if (found.length === 0) return whole;
+      const place = (key: string) => {
+        const i = ["rel", "name", "property", "http-equiv", "itemprop", "hreflang"].indexOf(key.toLowerCase());
+        if (i >= 0) return i;
+        return /^(content|href)$/i.test(key) ? 99 : 50;
+      };
+      found.sort((a, b) => place(a.key) - place(b.key));
+      const body = found.map(({ key, value }) =>
+        value === undefined
+          ? key
+          : `${key}="${value.replace(/"/g, "&quot;").replace(/'/g, "&#39;").replace(/>/g, "&gt;")}"`,
+      );
+      return `<${name} ${body.join(" ")}>`;
+    },
+  );
+}
+
 function quoteValues(attrs: string): string {
   if (!/=\s*[^\s"']/.test(attrs)) return attrs;
   return attrs.replace(
@@ -203,5 +238,79 @@ export function isArticle(
 export function isPrivatePage(url: string): boolean {
   return /\/(?:(?:sign|log)-?(?:in|out|up)|register|(?:my-)?account|cart|basket|checkout|(?:forgot|reset)-password|wp-login\.php|wp-admin|admin|dashboard)(?:\/|$)/i.test(
     new URL(url).pathname,
+  );
+}
+
+/**
+ * A page cut to a size that is safe to search, without losing the page.
+ *
+ * Site builders put megabytes of code before the content: Wix's own home
+ * page has its first link after 2 MB. A plain cut at that point left
+ * "no links, no images, no hreflang" for a page that has all three. Only
+ * when a page is over the limit, the code goes first and the cut second.
+ */
+export function capHtml(html: string, max = 1_500_000): string {
+  if (html.length <= max) return html;
+  return html
+    .replace(
+      /(<(script|style)\b(?:"[^"]*"|'[^']*'|[^'">])*>)[\s\S]*?(<\/\2\s*>)/gi,
+      (whole, open: string, _name: string, close: string) =>
+        /ld\+json/i.test(open) ? whole : open + close,
+    )
+    .replace(/\bdata:[^"'\s)]{200,}/g, "data:,")
+    .slice(0, max);
+}
+
+/**
+ * Where an image comes from, including one a script loads later.
+ *
+ * Lazy-loading scripts put a blank placeholder in `src` and the picture
+ * in `data-src` or a relative of it. Reading `src` alone skipped nine
+ * images in ten on a newspaper home page.
+ */
+export function imageSource(tag: string): { src: string; lazy: boolean } | null {
+  const src = attr(tag, "src")?.trim();
+  if (src && !/^(?:data:|about:)/i.test(src)) return { src, lazy: false };
+  for (const name of ["data-src", "data-lazy-src", "data-original", "data-lazy", "data-image"]) {
+    const later = attr(tag, name)?.trim();
+    if (later && !/^data:/i.test(later) && !/\s/.test(later)) return { src: later, lazy: true };
+  }
+  for (const name of ["data-srcset", "data-lazy-srcset", "srcset"]) {
+    const first = attr(tag, name)?.trim().split(/\s+/)[0]?.replace(/,$/, "");
+    if (first && !/^data:/i.test(first)) return { src: first, lazy: name !== "srcset" };
+  }
+  return null;
+}
+
+/** The page's main heading as a reader gets it: a logo counts by its alt text. */
+export function headingText(html: string): string {
+  let logo = "";
+  for (const m of html.replace(/<!--[\s\S]*?-->/g, "").matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)) {
+    const text = decodeEntities(m[1].replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " "))
+      .replace(/\s+/g, " ")
+      .trim();
+    if (text) return text;
+    logo ||= imgTags(m[1]).map((t) => attr(t, "alt")?.trim() ?? "").find(Boolean) ?? "";
+  }
+  return logo;
+}
+
+/** Every structured-data type the page declares, single or in a list. */
+export function schemaTypesOf(html: string): string[] {
+  const types = new Set<string>();
+  for (const m of html.matchAll(/"@type"\s*:\s*(\[[^\]]*\]|"[^"]*")/g)) {
+    for (const t of m[1].matchAll(/"([^"]+)"/g)) types.add(t[1].replace(/^https?:\/\/schema\.org\//i, ""));
+  }
+  return [...types];
+}
+
+/**
+ * Does the page say which business it belongs to? Schema.org has over a
+ * hundred kinds of organisation, and a plumber marked up as "Plumber" was
+ * told to add Organization.
+ */
+export function namesABusiness(types: string[]): boolean {
+  return types.some((t) =>
+    /(?:Organization|Business|Corporation|Store|Shop|Restaurant|Cafe\w*|Bakery|Hotel|Resort|Plumber|Electrician|Locksmith|Contractor|Dentist|Physician|Clinic|Hospital|Pharmacy|Attorney|Notary|LegalService|FinancialService|Agency|Agent|Salon|Spa|School|College\w*|University|Library|Museum|Dealer|Repair|Rental|Airline|NGO|Brand|Gym|Team)$/.test(t),
   );
 }

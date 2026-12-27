@@ -1,6 +1,6 @@
 "use server";
 
-import { decodeEntities } from "@/lib/html-text";
+import { decodeEntities, capHtml } from "@/lib/html-text";
 import { fetchSiteMetadata } from "@/lib/site-metadata";
 import { callAI, lastAiFailure } from "@/lib/ai-call";
 import { recordToolRun } from "@/lib/tool-findings";
@@ -60,7 +60,7 @@ async function fetchPageContent(
     });
     clearTimeout(t);
     if (!res.ok) return { title: null, description: null, bodyText: null };
-    const html = (await res.text()).slice(0, 600_000);
+    const html = capHtml(await res.text());
     const title =
       decodeEntities(html.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1] ?? "").trim() || null;
     const desc =

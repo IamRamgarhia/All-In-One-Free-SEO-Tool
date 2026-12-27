@@ -1,6 +1,7 @@
 "use server";
 
 import { recordToolRun, type FindingDraft } from "@/lib/tool-findings";
+import { capHtml } from "@/lib/html-text";
 import { guardedFetch } from "@/lib/url-guard";
 import { guardAction } from "@/lib/action-guard";
 import { errorText } from "@/lib/network-error";
@@ -32,7 +33,7 @@ export type ReciprocalCheck = {
   langDeclared: string | null;
 };
 
-const VALID_LANG = /^([a-z]{2,3}(-[A-Za-z0-9]+)?|x-default)$/;
+const VALID_LANG = /^([a-z]{2,3}(-[a-z]{4})?(-([a-z]{2}|\d{3}))?|x-default)$/i;
 
 function normalize(input: string): string {
   return /^https?:\/\//i.test(input) ? input : `https://${input}`;
@@ -75,7 +76,7 @@ async function fetchHtml(url: string, timeoutMs = 12_000) {
 
 function parseHtmlLinks(html: string): { lang: string; href: string }[] {
   const out: { lang: string; href: string }[] = [];
-  const head = html.slice(0, 200_000);
+  const head = capHtml(html);
   const re =
     /<link\b[^>]*rel=["']alternate["'][^>]*hreflang=["']([^"']+)["'][^>]*href=["']([^"']+)["']/gi;
   let m: RegExpExecArray | null;

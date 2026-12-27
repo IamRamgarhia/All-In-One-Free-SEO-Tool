@@ -19,6 +19,7 @@ export type GeneratedBrief = {
   competitorTitles: { title: string; url: string }[];
 };
 
+import { wordCountOf } from "./html-text";
 import { guardedFetch } from "./url-guard";
 import { suggest } from "./search-suggest";
 
@@ -170,7 +171,7 @@ export async function fetchOutline(
     .replace(/<script[\s\S]*?<\/script>/gi, " ")
     .replace(/<style[\s\S]*?<\/style>/gi, " ")
     .replace(/<[^>]+>/g, " ");
-  const wordCount = decode(stripped).trim().split(/\s+/).length;
+  const wordCount = wordCountOf(decode(stripped));
 
   return { url, title, headings, wordCount };
 }

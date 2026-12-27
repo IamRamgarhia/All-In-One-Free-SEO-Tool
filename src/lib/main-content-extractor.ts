@@ -15,7 +15,7 @@
 
 import { guardedFetch } from "./url-guard";
 import { REPO_UA_SUFFIX } from "./repo";
-import { decodeEntities } from "./html-text";
+import { decodeEntities, wordCountOf } from "./html-text";
 
 const USER_AGENT =
   `Mozilla/5.0 (compatible; SEO-Tool-Extractor/1.0; ${REPO_UA_SUFFIX})`;
@@ -46,8 +46,9 @@ const CHROME_TAGS = [
   "figcaption",
 ];
 
+// "has-sidebar" and "no-header" describe the page, not a sidebar or a header.
 const CHROME_CLASS_RE =
-  /\b(nav|menu|sidebar|footer|header|banner|ad-|advert|newsletter|subscribe|comment|share|social|breadcrumb|related|recommend|cookie|popup|modal|widget|toolbar|byline|meta|tag|category)\b/i;
+  /\b(?<!(?:has|with|no|is|without)-)(nav|menu|sidebar|footer|header|banner|ad-|advert|newsletter|subscribe|comment|share|social|breadcrumb|related|recommend|cookie|popup|modal|widget|toolbar|byline|meta|tag|category)\b/i;
 
 export async function extractMainContent(
   url: string,
@@ -103,7 +104,7 @@ export async function extractMainContent(
       url,
       title: parsed.title,
       markdown: parsed.markdown,
-      wordCount: parsed.markdown.split(/\s+/).filter(Boolean).length,
+      wordCount: wordCountOf(parsed.markdown),
     };
   } catch (err) {
     return {
@@ -140,7 +141,15 @@ export function parseHtmlToMarkdown(html: string): {
   // 3. Drop chrome tags entirely (including their contents)
   for (const tag of CHROME_TAGS) {
     const re = new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?</${tag}>`, "gi");
-    body = body.replace(re, " ");
+    // ASP.NET wraps the whole page in one <form>, and many themes put the
+    // article's heading in a <header>. Dropping those dropped the page.
+    body = body.replace(re, (whole) =>
+      tag === "form" && (/<(?:h1|main|article)\b/i.test(whole) || (whole.match(/<p\b/gi)?.length ?? 0) > 4)
+        ? whole
+        : tag === "header"
+          ? (whole.match(/<h1\b[\s\S]*?<\/h1>/gi)?.join(" ") ?? " ")
+          : " ",
+    );
   }
 
   // 4. Drop chrome-class containers by best-effort scan of div/section
@@ -185,10 +194,10 @@ export function parseHtmlToMarkdown(html: string): {
       .split(/\n+/)
       .map((s) => decodeEntities(s).replace(/\s+/g, " ").trim())
       .filter((s) => s.length >= 50);
-    return {
-      title,
-      markdown: stripped.join("\n\n"),
-    };
+    // A short page is still a page: keep its blocks when this finds less.
+    const loose = stripped.join("\n\n");
+    const kept = blocks.join("\n\n");
+    return { title, markdown: loose.length > kept.length ? loose : kept };
   }
 
   return { title, markdown: blocks.join("\n\n") };

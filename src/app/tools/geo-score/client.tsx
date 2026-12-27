@@ -122,6 +122,14 @@ export function GeoScoreClient({
               ] as const
             ).map(([key, label, weightLabel]) => {
               const d = state.dimensions[key];
+              if (d.score === null) {
+                return (
+                  <div key={key} className="rounded-xl border px-4 py-3">
+                    <p className="font-medium">{label}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{d.note}</p>
+                  </div>
+                );
+              }
               return (
                 <div
                   key={key}

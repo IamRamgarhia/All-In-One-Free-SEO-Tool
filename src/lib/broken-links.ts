@@ -4,6 +4,8 @@
  * detect 404/410/timeouts.
  */
 
+import { attr, decodeEntities, imgTags } from "./html-text";
+import { errorText } from "./network-error";
 import { guardedFetch } from "./url-guard";
 
 export type LinkCheck = {
@@ -23,7 +25,10 @@ export type BrokenLinksResult =
       ok: true;
       sourceUrl: string;
       totalLinks: number;
+      /** The address doesn't work: 404, 410, a server error, or no such site. */
       broken: LinkCheck[];
+      /** No verdict: the site refused this check or was too slow for it. */
+      unchecked: LinkCheck[];
       ok_links: LinkCheck[];
     }
   | { ok: false; error: string };
@@ -66,43 +71,24 @@ async function checkLink(
   finalUrl: string | null;
   error?: string;
 }> {
-  const c = new AbortController();
-  const t = setTimeout(() => c.abort(), timeoutMs);
+  const ask = (method: "HEAD" | "GET") =>
+    guardedFetch(url, {
+      method,
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: {
+        "user-agent": "Mozilla/5.0 (compatible; SeoToolBot/0.1; +https://localhost)",
+        accept: "text/html,*/*;q=0.8",
+      },
+    });
   try {
-    // Try HEAD first; many CDNs/origin servers don't support it cleanly,
-    // so fall through to GET on common failure codes.
-    let res: Response;
-    try {
-      res = await guardedFetch(url, {
-        method: "HEAD",
-        signal: c.signal,
-        headers: {
-          "user-agent":
-            "Mozilla/5.0 (compatible; SeoToolBot/0.1; +https://localhost)",
-        },
-      });
-      if (res.status === 405 || res.status === 501) {
-        res = await guardedFetch(url, {
-          method: "GET",
-          signal: c.signal,
-          headers: {
-            "user-agent":
-              "Mozilla/5.0 (compatible; SeoToolBot/0.1; +https://localhost)",
-          },
-        });
-      }
-    } catch {
-      // Some hosts close the connection on HEAD — retry as GET
-      res = await guardedFetch(url, {
-        method: "GET",
-        signal: c.signal,
-        headers: {
-          "user-agent":
-            "Mozilla/5.0 (compatible; SeoToolBot/0.1; +https://localhost)",
-        },
-      });
+    // HEAD is quicker, but plenty of servers answer it with an error for a
+    // page that opens fine, so only a GET can call a link broken.
+    let res = await ask("HEAD").catch(() => null);
+    if (!res?.ok) {
+      await res?.body?.cancel().catch(() => undefined);
+      res = await ask("GET");
+      await res.body?.cancel().catch(() => undefined);
     }
-
     return {
       status: res.status,
       ok: res.ok,
@@ -115,11 +101,19 @@ async function checkLink(
       ok: false,
       redirected: false,
       finalUrl: null,
-      error: (err as Error).message,
+      error: /abort|timeout/i.test(`${(err as Error).name} ${(err as Error).message}`)
+        ? `No answer within ${timeoutMs / 1000} seconds.`
+        : errorText(err),
     };
-  } finally {
-    clearTimeout(t);
   }
+}
+
+/** Broken for a visitor, as opposed to closed to this check. */
+export function isBroken(r: { status: number; ok: boolean; error?: string }): boolean {
+  if (r.ok) return false;
+  if (r.status === 0) return /ENOTFOUND|ECONNREFUSED|getaddrinfo|certificate|CERT_|does(?:n't| not) (?:exist|resolve)/i.test(r.error ?? "");
+  // 503 is what several firewalls send to a visitor they take for a robot.
+  return r.status === 404 || r.status === 410 || (r.status >= 500 && r.status !== 503);
 }
 
 function extractLinks(
@@ -127,10 +121,12 @@ function extractLinks(
   baseUrl: string,
 ): { href: string; anchor: string }[] {
   const links: { href: string; anchor: string }[] = [];
-  const re = /<a\b[^>]*\bhref=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  const re = /<a\b[^>]*\bhref=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(html))) {
-    const rawHref = m[1].trim();
+  const page = html.replace(/<!--[\s\S]*?-->/g, "");
+  while ((m = re.exec(page))) {
+    // A link to a section still needs its page to exist.
+    const rawHref = decodeEntities(m[1]).trim().split("#")[0];
     if (!rawHref) continue;
     if (
       rawHref.startsWith("javascript:") ||
@@ -147,11 +143,10 @@ function extractLinks(
     }
     if (absolute.protocol !== "http:" && absolute.protocol !== "https:")
       continue;
-    const anchor = (m[2] ?? "")
-      .replace(/<[^>]+>/g, "")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 80);
+    const words = decodeEntities((m[2] ?? "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+    const anchor = (
+      words || (imgTags(m[2] ?? "").map((t) => attr(t, "alt")?.trim()).find(Boolean) ?? "")
+    ).slice(0, 80);
     links.push({ href: absolute.toString(), anchor });
   }
   // De-dupe by URL
@@ -199,11 +194,12 @@ export async function findBrokenLinks(
       sourceUrl: page.finalUrl,
       totalLinks: 0,
       broken: [],
+      unchecked: [],
       ok_links: [],
     };
   }
 
-  // Concurrency-limited check (max 6 in flight)
+  // Concurrency-limited check (max 10 in flight)
   const results: LinkCheck[] = [];
   const queue = [...links];
   async function worker() {
@@ -226,9 +222,10 @@ export async function findBrokenLinks(
       });
     }
   }
-  await Promise.all(Array.from({ length: 6 }, () => worker()));
+  await Promise.all(Array.from({ length: 10 }, () => worker()));
 
-  const broken = results.filter((r) => !r.ok);
+  const broken = results.filter(isBroken);
+  const unchecked = results.filter((r) => !r.ok && !isBroken(r));
   const ok_links = results.filter((r) => r.ok);
 
   return {
@@ -236,6 +233,7 @@ export async function findBrokenLinks(
     sourceUrl: page.finalUrl,
     totalLinks: results.length,
     broken,
+    unchecked,
     ok_links,
   };
 }

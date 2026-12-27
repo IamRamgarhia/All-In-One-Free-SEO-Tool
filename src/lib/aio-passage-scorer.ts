@@ -19,6 +19,7 @@
  *      and a one-line rewrite suggestion per low-scoring passage.
  */
 
+import { wordCountOf } from "./html-text";
 import { callAI } from "./ai-call";
 
 export type PassageScore = {
@@ -89,7 +90,7 @@ export function splitIntoPassages(md: string): string[] {
       // Don't include headings as standalone passages — too short
       continue;
     }
-    const blockWords = block.split(/\s+/).length;
+    const blockWords = wordCountOf(block);
     if (bufferWords + blockWords > 220 && bufferWords > 0) {
       passages.push(buffer.join("\n\n"));
       buffer = [block];
@@ -100,7 +101,7 @@ export function splitIntoPassages(md: string): string[] {
     }
   }
   if (buffer.length > 0) passages.push(buffer.join("\n\n"));
-  return passages.filter((p) => p.split(/\s+/).length >= 25);
+  return passages.filter((p) => wordCountOf(p) >= 25);
 }
 
 function scoreLength(words: number): { score: number; note: string } {
@@ -187,7 +188,7 @@ function scoreCitesSource(text: string): { score: number; note: string } {
 }
 
 export function scorePassage(text: string, idx: number): PassageScore {
-  const words = text.split(/\s+/).filter(Boolean).length;
+  const words = wordCountOf(text);
   const length = scoreLength(words);
   const selfContained = scoreSelfContained(text);
   const answersAQuestion = scoreAnswersAQuestion(text);

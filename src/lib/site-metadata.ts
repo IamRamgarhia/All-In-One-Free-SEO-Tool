@@ -1,7 +1,7 @@
 import type { ClientSocialLinks } from "@/db/schema";
 import { guardedFetch } from "./url-guard";
 import { errorText } from "./network-error";
-import { decodeEntities, metaContent as readMeta } from "./html-text";
+import { decodeEntities, metaContent as readMeta, capHtml } from "./html-text";
 
 export type SiteMetadata = {
   /** Final URL after redirects (origin-normalized). */
@@ -32,6 +32,9 @@ export type SiteMetadata = {
    */
   unreachableReason?: string;
 };
+
+/** Site builders send 2 to 3 MB home pages; this is well past those. */
+const MAX_PAGE_MB = 12;
 
 const SOCIAL_PATTERNS: Array<{
   key: keyof ClientSocialLinks;
@@ -103,18 +106,18 @@ export async function fetchSiteMetadata(rawUrl: string): Promise<SiteMetadata> {
   }
 
   // Guard against pathological responses (huge SPAs, accidental binary
-  // downloads). Cap at 2 MB before reading the body fully.
+  // downloads). Cap before reading the body fully.
   const cl = parseInt(res.headers.get("content-length") ?? "0", 10);
-  if (cl > 2 * 1024 * 1024) {
+  if (cl > MAX_PAGE_MB * 1024 * 1024) {
     return {
       ...empty,
-      unreachableReason: `the page is ${Math.round(cl / 1048576)} MB, larger than the 2 MB this reads`,
+      unreachableReason: `the page is ${Math.round(cl / 1048576)} MB, larger than the ${MAX_PAGE_MB} MB this reads`,
     };
   }
 
   const finalUrl = res.url || url;
-  const html = (await res.text()).slice(0, 600_000);
-  const headOnly = html.slice(0, 120_000);
+  const html = capHtml(await res.text());
+  const headOnly = capHtml(html.split(/<body\b/i)[0], 120_000);
 
   const name = businessName(headOnly, finalUrl);
   const description = extractDescription(headOnly);
@@ -122,7 +125,10 @@ export async function fetchSiteMetadata(rawUrl: string): Promise<SiteMetadata> {
   const { address, phone, email } = extractFromJsonLd(html);
   const phoneFromHtml = phone ?? extractPhone(html);
   const emailFromHtml = email ?? extractEmail(html);
-  const { socialLinks, gbpUrl } = extractSocialAndGbp(html);
+  const { socialLinks, gbpUrl } = extractSocialAndGbp(
+    html,
+    `${name ?? ""} ${new URL(finalUrl).hostname}`,
+  );
 
   return {
     url: finalUrl,
@@ -183,7 +189,8 @@ export function businessName(html: string, url: string): string | null {
         labels.some((l) => s.startsWith(l) || (s.length >= 4 && l.startsWith(s)))
       );
     })
-    .sort((a, b) => a.length - b.length)[0];
+    // The same length: "Wix.com" before "wix.com".
+    .sort((a, b) => a.length - b.length || Number(/^\p{Lu}/u.test(b)) - Number(/^\p{Lu}/u.test(a)))[0];
   if (near) return near;
 
   if (site && site.split(/\s+/).length <= 6) return site;
@@ -325,7 +332,19 @@ function extractEmail(html: string): string | null {
   return mail ? decode(mail) : null;
 }
 
-function extractSocialAndGbp(html: string): {
+/** "jane-doe-4a1b" and "Jane Doe janedoe.com" are the same person. */
+function sameName(slug: string, owner: string): boolean {
+  const flat = owner.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const parts = slug.toLowerCase().split(/[^\p{L}]+/u).filter((w) => w.length >= 3);
+  return parts.length > 0 && parts.slice(0, 2).every((w) => flat.includes(w));
+}
+
+/**
+ * `owner` is the site's name and address. A linkedin.com/in/ page is one
+ * person: it is the site's own only when it carries the site's name, and
+ * otherwise an author or a member of staff.
+ */
+export function extractSocialAndGbp(html: string, owner: string): {
   socialLinks: ClientSocialLinks;
   gbpUrl: string | null;
 } {
@@ -363,6 +382,10 @@ function extractSocialAndGbp(html: string): {
           /\/(sharer|share|intent|tr\?)/i.test(parsed.pathname + parsed.search)
         )
           continue;
+        const person = parsed.pathname.match(/^\/in\/([^/]+)/i)?.[1];
+        if (key === "linkedin" && person && !sameName(person, owner)) continue;
+        // facebook.com on its own is a logo link, not a profile.
+        if (parsed.pathname.length <= 1) continue;
         if (!socialLinks[key]) socialLinks[key] = href;
         break;
       }

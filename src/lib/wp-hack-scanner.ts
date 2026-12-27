@@ -20,6 +20,7 @@
  * prevention).
  */
 
+import { attr } from "./html-text";
 import { guardedFetch } from "./url-guard";
 
 const USER_AGENT_REAL =
@@ -79,7 +80,6 @@ const BACKDOOR_FILES = [
   "wp-content/uploads/2024/wp-class.php",
   "wp-content/uploads/wp-class.php",
   "wp-includes/wp-class.php",
-  "wp-content/plugins/hello.php",
   "wp-content/themes/admin.php",
   "wp-content/wp-login.php",
 ];
@@ -94,7 +94,7 @@ const SPAM_PATTERNS = [
   /\b(porn|xxx|sex\s+(chat|video|cam))/i,
 ];
 
-async function probe(url: string): Promise<{ status: number; bytes: number }> {
+async function probe(url: string): Promise<{ status: number; bytes: number; text: string }> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 8_000);
   try {
@@ -104,16 +104,10 @@ async function probe(url: string): Promise<{ status: number; bytes: number }> {
       signal: ctrl.signal,
       headers: { "user-agent": USER_AGENT_REAL, accept: "text/html,*/*;q=0.5" },
     });
-    let bytes = 0;
-    try {
-      const text = await res.text();
-      bytes = text.length;
-    } catch {
-      // ignore
-    }
-    return { status: res.status, bytes };
+    const text = await res.text().catch(() => "");
+    return { status: res.status, bytes: text.length, text: text.slice(0, 20_000) };
   } catch {
-    return { status: 0, bytes: 0 };
+    return { status: 0, bytes: 0, text: "" };
   } finally {
     clearTimeout(t);
   }
@@ -134,13 +128,72 @@ async function fetchHomepage(
         accept: "text/html",
       },
     });
-    const html = (await res.text()).slice(0, 800_000);
+    const html = (await res.text()).slice(0, 4_000_000);
     return { html, status: res.status, headers: res.headers };
   } catch {
     return null;
   } finally {
     clearTimeout(t);
   }
+}
+
+/** Services that legitimately load an invisible frame. */
+const KNOWN_FRAMES =
+  /(?:^|\.)(?:googletagmanager|google|doubleclick|googlesyndication|google-analytics|recaptcha|gstatic|facebook|youtube|youtube-nocookie|vimeo|linkedin|twitter|x|pinterest|tiktok|snapchat|bing|clarity|hotjar|hubspot|hsforms|adsrvr|demdex|criteo|stripe|paypal|klarna|cloudflare|onetrust|cookiebot|cookielaw|trustarc|usercentrics|intercom|zendesk|yandex|baidu)\.[a-z.]+$/i;
+
+/** Addresses of hidden frames that are neither the site's own nor a known service's. */
+export function hiddenFrames(html: string, domain: string): string[] {
+  const out: string[] = [];
+  for (const tag of html.replace(/<!--[\s\S]*?-->/g, "").match(/<iframe\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi) ?? []) {
+    const isHidden =
+      /^0(?:px)?$/.test(attr(tag, "width") ?? "") ||
+      /^0(?:px)?$/.test(attr(tag, "height") ?? "") ||
+      /display\s*:\s*none/i.test(attr(tag, "style") ?? "");
+    const src = attr(tag, "src") ?? attr(tag, "data-src");
+    if (!isHidden || !src) continue;
+    try {
+      const u = new URL(src, `https://${domain}`);
+      const host = u.hostname.replace(/^www\./, "");
+      if (!/^https?:$/.test(u.protocol) || host === domain || host.endsWith(`.${domain}`) || KNOWN_FRAMES.test(host)) continue;
+      out.push(u.toString());
+    } catch {
+      // Not an address.
+    }
+  }
+  return out;
+}
+
+/** A script host whose ending is mostly used for throwaway sites. */
+export function isUnlikelyScriptHost(src: string, domain: string, html: string): boolean {
+  const host = new URL(src).hostname;
+  const ending = host.split(".").pop() ?? "";
+  if (ending === domain.split(".").pop()) return false;
+  if (/^(?:tk|ml|ga|cf|gq|top|xyz|club|cricket|loan|stream)$/i.test(ending)) return true;
+  // Russian and Chinese addresses are only odd on a site that isn't.
+  if (!/^(?:ru|cn)$/i.test(ending)) return false;
+  const lang = attr(html.match(/<html\b[^>]*>/i)?.[0] ?? "<html>", "lang") ?? "";
+  return !/^(?:ru|uk|be|kk|zh)/i.test(lang) && !/(?:^|\.)(?:yandex|mail|vk|ok)\.ru$/i.test(host);
+}
+
+const visibleWords = (html: string) =>
+  new Set(
+    html
+      .replace(/<!--[\s\S]*?-->/g, " ")
+      .replace(/<(script|style|template)\b[\s\S]*?<\/\1\s*>/gi, " ")
+      .replace(/<[^>]+>/g, " ")
+      .toLowerCase()
+      .match(/\p{L}{4,}/gu) ?? [],
+  );
+
+/** Words in `a` that `b` lacks, when they are too many to be chance. */
+export function wordsOnlyIn(a: string, b: string): string[] {
+  const inA = visibleWords(a);
+  const inB = visibleWords(b);
+  // Too little text for visitors: the page is built by script, and serving
+  // crawlers a finished version of it is something Google itself suggested.
+  if (inB.size < 60) return [];
+  const extra = [...inA].filter((w) => !inB.has(w));
+  return extra.length >= 40 && extra.length / inA.size > 0.35 ? extra : [];
 }
 
 function severityWeight(s: HackIoc["severity"]): number {
@@ -195,19 +248,28 @@ export async function scanWordPressHack(
   const isWp =
     /wp-content|wp-includes|wp-json|<meta[^>]+generator[^>]+wordpress/i.test(html);
 
-  // 2. Cloaking detection — does Googlebot version differ significantly?
+  // 2. Cloaking detection — words only Googlebot is shown.
+  // Not the size: Wix sends crawlers a page without its editor code, less
+  // than half the bytes and the same words, and was called hacked for it.
   // A firewall refusing a visitor that only claims to be Googlebot is not
-  // cloaking; the real one is recognised by its address.
-  if (bot && bot.status < 400 && Math.abs(bot.html.length - html.length) > 50_000) {
+  // cloaking either; the real one is recognised by its address.
+  const extra = bot && bot.status < 400 ? wordsOnlyIn(bot.html, html) : [];
+  if (extra.length > 0) {
     iocs.push({
       id: "cloaking-suspected",
       severity: "high",
       category: "cloaking",
-      title: "Possible cloaking — Googlebot sees different content",
-      detail: `Googlebot view is ${bot.html.length} bytes vs ${html.length} for a real browser. Healthy sites should be near-identical (small variation OK).`,
-      evidence: `Δ ${Math.abs(bot.html.length - html.length)} bytes`,
+      title: "Googlebot is shown text that visitors are not",
+      detail:
+        "A large part of the words sent to Googlebot are missing from the page a visitor gets. That is how hacked sites hide spam. It can also be a harmless difference, so read the words before acting.",
+      evidence: extra.slice(0, 12).join(", "),
     });
   }
+
+  // Many sites answer 200 to any address at all. There, a file "existing"
+  // means nothing.
+  const madeUp = await probe(`${origin}/seo-tool-no-such-file-${Date.now()}.php`);
+  const answersAnything = madeUp.status === 200;
 
   // 3. Backdoor file probes (parallel, capped to ~20 concurrent)
   const backdoorResults = await Promise.all(
@@ -217,7 +279,7 @@ export async function scanWordPressHack(
     })),
   );
   const foundBackdoors = backdoorResults.filter(
-    (r) => r.status === 200 && r.bytes > 0,
+    (r) => r.status === 200 && r.bytes > 0 && !answersAnything,
   );
   if (foundBackdoors.length > 0) {
     iocs.push({
@@ -235,7 +297,7 @@ export async function scanWordPressHack(
 
   // 4. /wp-content/uploads/ directory listing
   const uploadsListing = await probe(`${origin}/wp-content/uploads/`);
-  if (uploadsListing.status === 200 && uploadsListing.bytes > 1000) {
+  if (uploadsListing.status === 200 && /<title>\s*Index of|Directory listing/i.test(uploadsListing.text)) {
     iocs.push({
       id: "uploads-directory-listing",
       severity: "medium",
@@ -275,7 +337,12 @@ export async function scanWordPressHack(
     })),
   );
   const exposures = exposureResults.filter(
-    (r) => r.status === 200 && r.bytes > 100,
+    // Judged by what is in the file, not by an answer: a page saying "not
+    // found" is an answer too.
+    (r) =>
+      r.status === 200 &&
+      !/<html|<!doctype/i.test(r.text.slice(0, 500)) &&
+      /DB_(?:NAME|PASSWORD)|\[core\]|PHP (?:Notice|Warning|Fatal|Deprecated)|^\s*[A-Z][A-Z0-9_]+=/m.test(r.text),
   );
   if (exposures.length > 0) {
     iocs.push({
@@ -297,7 +364,7 @@ export async function scanWordPressHack(
   // version to target, which turns a scan for "sites running 6.4.2" into
   // a list. Worth removing, not worth an alarm.
   const readme = await probe(`${origin}/readme.html`);
-  if (readme.status === 200 && readme.bytes > 100) {
+  if (readme.status === 200 && /wordpress/i.test(readme.text)) {
     iocs.push({
       id: "readme-exposed",
       severity: "low",
@@ -314,7 +381,7 @@ export async function scanWordPressHack(
 
   // 6. xmlrpc.php exposed (DDoS amp + brute-force vector)
   const xmlrpc = await probe(`${origin}/xmlrpc.php`);
-  if (xmlrpc.status === 200 || xmlrpc.status === 405) {
+  if (/XML-RPC server accepts POST requests only/i.test(xmlrpc.text)) {
     iocs.push({
       id: "xmlrpc-exposed",
       severity: "medium",
@@ -363,16 +430,15 @@ export async function scanWordPressHack(
         return false;
       }
     });
-  const sketchyHostRe = /\.(ru|cn|tk|ml|ga|cf|gq|top|xyz|club|cricket|loan|stream)(\/|$)/i;
-  const sketchyRemoteScripts = remoteScripts.filter((s) => sketchyHostRe.test(s));
+  const sketchyRemoteScripts = remoteScripts.filter((src) => isUnlikelyScriptHost(src, domain, html));
   if (sketchyRemoteScripts.length > 0) {
     iocs.push({
       id: "sketchy-remote-scripts",
-      severity: "critical",
+      severity: "high",
       category: "injection",
-      title: `${sketchyRemoteScripts.length} script${sketchyRemoteScripts.length === 1 ? "" : "s"} loaded from suspicious TLDs`,
+      title: `${sketchyRemoteScripts.length} script${sketchyRemoteScripts.length === 1 ? "" : "s"} loaded from an unusual address`,
       detail:
-        "Scripts loading from .ru / .cn / .tk / .ml / .top etc. on a WP install are nearly always injected malware.",
+        "These addresses use endings that cost next to nothing and are common in injected code. If you or a plugin didn't add them, treat it as a hack.",
       evidence: sketchyRemoteScripts.slice(0, 3).join("\n"),
     });
   }
@@ -389,19 +455,16 @@ export async function scanWordPressHack(
   }
 
   // 9. Hidden iframe injection
-  const hiddenIframes = (
-    html.match(
-      /<iframe[^>]*(?:width\s*=\s*["']?0|height\s*=\s*["']?0|style\s*=\s*["'][^"']*display\s*:\s*none)/gi,
-    ) ?? []
-  ).length;
-  if (hiddenIframes > 0) {
+  const hidden = hiddenFrames(html, domain);
+  if (hidden.length > 0) {
     iocs.push({
       id: "hidden-iframes",
       severity: "high",
       category: "injection",
-      title: `${hiddenIframes} hidden iframe${hiddenIframes === 1 ? "" : "s"} on homepage`,
+      title: `${hidden.length} hidden frame${hidden.length === 1 ? "" : "s"} from an address we don't recognise`,
       detail:
-        "Hidden (0×0 or display:none) iframes are a classic drive-by infection pattern. Inspect what's being loaded.",
+        "Hidden frames are a common way to load something visitors don't see. Tag managers and ad services use them too and are already left out. Check that you know this one.",
+      evidence: hidden.slice(0, 3).join("\n"),
     });
   }
 
@@ -441,7 +504,12 @@ export async function scanWordPressHack(
   }
 
   // 12. Compute risk score + level
-  const riskScore = iocs.reduce((s, i) => s + severityWeight(i.severity), 0);
+  // Signs of a break-in only. A visible version number and xmlrpc.php come
+  // with every WordPress install, and adding them up called healthy sites
+  // "suspicious". They are still listed as things to tidy.
+  const riskScore = iocs
+    .filter((i) => !(i.category === "version" || (i.category === "exposure" && i.severity !== "critical")))
+    .reduce((s, i) => s + severityWeight(i.severity), 0);
   let riskLevel: HackScanReport["riskLevel"] = "clean";
   if (riskScore >= 60) riskLevel = "critical";
   else if (riskScore >= 25) riskLevel = "compromised";
@@ -496,7 +564,7 @@ export async function scanWordPressHack(
       `8. Block exposed files in .htaccess: <FilesMatch "(wp-config\\.php\\.bak|debug\\.log|\\.env|\\.git)"> Order Deny,Allow; Deny from all; </FilesMatch>`,
     );
   }
-  if (xmlrpc.status === 200 || xmlrpc.status === 405) {
+  if (/XML-RPC server accepts POST requests only/i.test(xmlrpc.text)) {
     cleanupSteps.push(
       "9. Disable xmlrpc.php — add to .htaccess: <Files xmlrpc.php> Order Deny,Allow; Deny from all; </Files>",
     );

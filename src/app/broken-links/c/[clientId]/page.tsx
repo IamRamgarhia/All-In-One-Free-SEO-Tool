@@ -106,11 +106,24 @@ export default function PerClientBrokenLinks({
               tone={result.broken.length === 0 ? "emerald" : "rose"}
             />
             <Tile label="OK" value={result.ok_links.length} tone="emerald" />
+            {result.unchecked.length > 0 && (
+              <Tile label="Couldn't check" value={result.unchecked.length} tone="violet" />
+            )}
           </div>
 
           {result.broken.length > 0 && (
             <Section title={`Broken (${result.broken.length})`} accent="rose">
               <LinkList rows={result.broken} />
+            </Section>
+          )}
+
+          {result.unchecked.length > 0 && (
+            <Section title={`Couldn't check (${result.unchecked.length})`} accent="rose">
+              <p className="px-5 pt-3 text-sm text-muted-foreground">
+                These sites refused an automated visit or were too slow. The links may
+                well work: open one to see.
+              </p>
+              <LinkList rows={result.unchecked} />
             </Section>
           )}
 

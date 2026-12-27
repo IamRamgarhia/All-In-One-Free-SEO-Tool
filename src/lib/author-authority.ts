@@ -20,6 +20,7 @@
  *      worth recruiting.
  */
 
+import { capHtml, decodeEntities } from "./html-text";
 import { guardedFetch } from "./url-guard";
 import { db } from "@/db/client";
 import {
@@ -69,6 +70,9 @@ function extractAllLinks(html: string, base: string): string[] {
   while ((m = re.exec(html)) && out.length < 600) {
     try {
       const u = new URL(m[1], base);
+      // This site's own pages. A YouTube or Reddit profile is not an author here.
+      const bare = (h: string) => h.replace(/^www\./, "");
+      if (bare(u.hostname) !== bare(new URL(base).hostname)) continue;
       out.push(u.toString());
     } catch {
       // ignore
@@ -86,13 +90,17 @@ async function fetchHtml(url: string): Promise<string | null> {
       signal: ctrl.signal,
     });
     if (!res.ok) return null;
-    return (await res.text()).slice(0, 600_000);
+    return capHtml(await res.text());
   } catch {
     return null;
   } finally {
     clearTimeout(t);
   }
 }
+
+/** Author pages, as sites in several languages name them. */
+const AUTHOR_PAGE =
+  /\/(?:authors?|writers?|contributors?|by|team|experts?|people|autore?n?|autores?|autori|auteurs?|redaktion|redacteurs?|forfatter|yazar|penulis|user|profile)\/[^/?#]+\/?(?:[?#].*)?$/i;
 
 export type AuthorObservation = {
   domain: string;
@@ -152,7 +160,7 @@ export async function scanDomainAuthors(opts: {
   const authorUrls = new Set<string>();
   for (const href of links) {
     if (
-      /\/(author|authors|writer|writers|contributor|contributors|by|team)\/[^/?#]+\/?$/i.test(
+      AUTHOR_PAGE.test(
         href,
       )
     ) {
@@ -169,7 +177,7 @@ export async function scanDomainAuthors(opts: {
       const blogLinks = extractAllLinks(blogHtml, blogLink);
       for (const href of blogLinks) {
         if (
-          /\/(author|authors|writer|writers|contributor|contributors|by|team)\/[^/?#]+\/?$/i.test(
+          AUTHOR_PAGE.test(
             href,
           )
         ) {
@@ -187,16 +195,26 @@ export async function scanDomainAuthors(opts: {
     if (!html) continue;
 
     // Author name from h1 or title
-    const stripTags = (s: string) => s.replace(/<[^>]+>/g, "").trim();
+    const stripTags = (s: string) =>
+      decodeEntities(s.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+    // The menu and footer are on every page and say nothing about the author.
+    const main = html
+      .replace(/<(script|style|nav|footer|form|noscript)\b[\s\S]*?<\/\1\s*>/gi, " ")
+      .replace(/<!--[\s\S]*?-->/g, " ");
     const h1 = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1] ?? "";
     const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "";
     let authorName = stripTags(h1) || stripTags(title);
-    authorName = authorName.replace(/\s*[|·-].*/, "").trim().slice(0, 80);
+    authorName = authorName
+      .replace(/^(?:author|posts? by|articles? by|all posts by|written by|by)\b[:\s]+/i, "")
+      // " - Site name", but not the hyphen in Jean-Luc.
+      .replace(/\s*[|·–—].*|\s-\s.*/, "")
+      .trim()
+      .slice(0, 80);
     if (!authorName) continue;
 
     // Bio = longest paragraph between 40 and 1500 chars
     let bio = "";
-    const paragraphs = html.match(/<p[^>]*>([\s\S]*?)<\/p>/gi) ?? [];
+    const paragraphs = main.match(/<p[^>]*>([\s\S]*?)<\/p>/gi) ?? [];
     for (const para of paragraphs) {
       const txt = stripTags(para);
       if (txt.length > bio.length && txt.length > 40 && txt.length < 1500) {
@@ -204,12 +222,13 @@ export async function scanDomainAuthors(opts: {
       }
     }
     // Also check for explicit bio classes
-    const bioClassMatch = html.match(
+    const bioClassMatch = main.match(
       /<[^>]*class=["'][^"']*(?:bio|author-bio|description)[^"']*["'][^>]*>([\s\S]{0,2000}?)<\/[^>]+>/i,
     );
     if (bioClassMatch) {
       const txt = stripTags(bioClassMatch[1]);
-      if (txt.length > 40 && txt.length < 1500) bio = txt;
+      // A sentence, not a list of links run together.
+      if (txt.length > 40 && txt.length < 1500 && /[.!?。।؟]/.test(txt)) bio = txt;
     }
 
     // Job title heuristic — meta tag or itemprop
@@ -227,7 +246,7 @@ export async function scanDomainAuthors(opts: {
     const sameAs = new Set<string>();
     const linkRe = /<a[^>]*\shref=["']([^"']+)["']/gi;
     let lm;
-    while ((lm = linkRe.exec(html))) {
+    while ((lm = linkRe.exec(main))) {
       const href = lm[1];
       try {
         const u = new URL(href, authorUrl);
@@ -251,7 +270,7 @@ export async function scanDomainAuthors(opts: {
         return "";
       }
     })();
-    while ((pm = sameDomainRe.exec(html))) {
+    while ((pm = sameDomainRe.exec(main))) {
       try {
         const u = new URL(pm[1], authorUrl);
         if (

@@ -1,6 +1,7 @@
 "use server";
 
 import { saveToolRun } from "@/lib/tool-runs";
+import { capHtml, attr, decodeEntities, imgTags } from "@/lib/html-text";
 import { guardedFetch } from "@/lib/url-guard";
 import { guardAction } from "@/lib/action-guard";
 
@@ -39,22 +40,14 @@ function registrableDomain(host: string): string {
   // double-suffix TLDs like co.uk). Not exhaustive — for an SEO check, OK.
   const parts = host.toLowerCase().split(".");
   if (parts.length <= 2) return host.toLowerCase();
-  const doubleSuffix = /^(co|com|org|net|gov|edu|ac)\.[a-z]{2}$/.test(
+  const doubleSuffix = /^(co|com|org|net|gov|gob|go|edu|ac|or|ne|nic|ltd|plc|sch|nhs)\.[a-z]{2}$/.test(
     parts.slice(-2).join("."),
   );
   return parts.slice(doubleSuffix ? -3 : -2).join(".");
 }
 
 function decode(s: string): string {
-  return s
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&nbsp;/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return decodeEntities(s).replace(/\s+/g, " ").trim();
 }
 
 export async function analyzeLinks(rawUrl: string): Promise<LinkAnalysisResult> {
@@ -87,7 +80,7 @@ export async function analyzeLinks(rawUrl: string): Promise<LinkAnalysisResult> 
     return { ok: false, error: `Server returned ${res.status}.` };
   }
   const finalUrl = res.url || url;
-  const html = (await res.text()).slice(0, 1_500_000);
+  const html = capHtml(await res.text()).replace(/<!--[\s\S]*?-->/g, "");
 
   const baseHost = new URL(finalUrl).hostname;
   const baseRegistrable = registrableDomain(baseHost);
@@ -95,7 +88,7 @@ export async function analyzeLinks(rawUrl: string): Promise<LinkAnalysisResult> 
   const links: AnalyzedLink[] = [];
   // Match <a ...> with attributes in any order. We grab the full opening tag
   // then inspect its attribute string.
-  const aTagRegex = /<a\s+([^>]*?)>([\s\S]*?)<\/a>/gi;
+  const aTagRegex = /<a\s+((?:"[^"]*"|'[^']*'|[^'">])*)>([\s\S]*?)<\/a>/gi;
   let m: RegExpExecArray | null;
   while ((m = aTagRegex.exec(html))) {
     const attrs = m[1];
@@ -104,7 +97,7 @@ export async function analyzeLinks(rawUrl: string): Promise<LinkAnalysisResult> 
     const hrefMatch =
       attrs.match(/\bhref=(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i) ?? null;
     if (!hrefMatch) continue;
-    const rawHref = hrefMatch[1] ?? hrefMatch[2] ?? hrefMatch[3] ?? "";
+    const rawHref = decode(hrefMatch[1] ?? hrefMatch[2] ?? hrefMatch[3] ?? "");
     if (!rawHref || rawHref.startsWith("#") || rawHref.startsWith("javascript:")) {
       continue;
     }
@@ -124,7 +117,10 @@ export async function analyzeLinks(rawUrl: string): Promise<LinkAnalysisResult> 
     const targetMatch = attrs.match(/\btarget=(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
     const target = (targetMatch?.[1] ?? targetMatch?.[2] ?? targetMatch?.[3] ?? "").toLowerCase();
 
-    const anchorClean = decode(inner.replace(/<[^>]+>/g, " "));
+    const words = decode(inner.replace(/<[^>]+>/g, " "));
+    // A linked logo or picture is read out by its alt text.
+    const anchorClean =
+      words || (imgTags(inner).map((t) => attr(t, "alt")?.trim()).find(Boolean) ?? "");
     const sameRegistrable =
       registrableDomain(abs.hostname) === baseRegistrable;
 

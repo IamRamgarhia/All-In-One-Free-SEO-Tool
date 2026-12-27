@@ -1,6 +1,7 @@
 "use server";
 
 import { recordToolRun, type FindingDraft } from "@/lib/tool-findings";
+import { capHtml } from "@/lib/html-text";
 import { guardedFetch, SsrfBlockedError } from "@/lib/url-guard";
 import { guardAction } from "@/lib/action-guard";
 
@@ -201,7 +202,7 @@ export async function checkRobots(
       continue;
     }
 
-    const body = res.body.slice(0, 1_500_000);
+    const body = capHtml(res.body);
     if (/<sitemapindex/i.test(body)) {
       const childMatches = [...body.matchAll(/<loc>([^<]+)<\/loc>/gi)].map(
         (m) => m[1].trim(),

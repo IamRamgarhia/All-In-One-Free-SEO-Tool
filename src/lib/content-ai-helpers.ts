@@ -3,6 +3,7 @@
  * generator, News SEO headline tester, paste-from-Docs content scorer.
  */
 
+import { capHtml } from "./html-text";
 import { guardedFetch } from "./url-guard";
 import { callAI, lastAiFailure } from "./ai-call";
 
@@ -209,7 +210,7 @@ export async function fetchImagesFromUrl(url: string): Promise<{
       signal: AbortSignal.timeout(12_000),
     });
     if (!res.ok) return null;
-    html = (await res.text()).slice(0, 1_500_000);
+    html = capHtml(await res.text());
   } catch {
     return null;
   }

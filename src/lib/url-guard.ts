@@ -28,7 +28,7 @@
  */
 
 import { lookup } from "node:dns/promises";
-import { quoteAttributes } from "./html-text";
+import { tidyHtml } from "./html-text";
 
 export type UrlGuardResult =
   | { ok: true; url: URL }
@@ -51,7 +51,7 @@ export function isPrivateIp(ip: string): boolean {
   if (/^\d+\.\d+\.\d+\.\d+$/.test(v4)) {
     const p = v4.split(".").map(Number);
     if (p.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
-    const [a, b] = p;
+    const [a, b, c] = p;
     if (a === 0) return true; // 0.0.0.0/8
     if (a === 10) return true; // RFC1918
     if (a === 127) return true; // loopback
@@ -59,7 +59,11 @@ export function isPrivateIp(ip: string): boolean {
     if (a === 172 && b >= 16 && b <= 31) return true; // RFC1918
     if (a === 192 && b === 168) return true; // RFC1918
     if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
-    if (a === 192 && b === 0) return true; // 192.0.0.0/24 + test nets
+    // 192.0.0.0/24 and the test nets. Not the whole of 192.0.x.x: that is
+    // where WordPress.com hosts (192.0.78.0/24), and refusing it made every
+    // site on WordPress.com unreadable.
+    if (a === 192 && b === 0 && (c === 0 || c === 2)) return true;
+    if ((a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113)) return true;
     if (a === 198 && (b === 18 || b === 19)) return true; // benchmarking
     if (a >= 224) return true; // multicast + reserved + broadcast
     return false;
@@ -227,12 +231,12 @@ export async function guardedFetch(
     // Redirects are followed by hand above, so the response itself thinks
     // there were none and "this link redirects" was never reported.
     if (hop > 0) Object.defineProperty(res, "redirected", { value: true });
-    // Every tool reads pages through here, so unquoted attributes are
-    // tidied once rather than in each tool's own pattern.
+    // Every tool reads pages through here, so differences in how
+    // platforms write HTML are settled once rather than in each tool's own pattern.
     if (/html/i.test(res.headers.get("content-type") ?? "")) {
       const read = res.text.bind(res);
       Object.defineProperty(res, "text", {
-        value: async () => quoteAttributes(await read()),
+        value: async () => tidyHtml(await read()),
       });
     }
     return res;

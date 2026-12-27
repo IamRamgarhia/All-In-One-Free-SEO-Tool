@@ -20,6 +20,7 @@
  * post style stays consistent with single-post writing.
  */
 
+import { capHtml } from "./html-text";
 import { guardedFetch } from "./url-guard";
 import { callAI } from "./ai-call";
 
@@ -61,7 +62,7 @@ async function fetchHomepage(url: string): Promise<string> {
       signal: ctrl.signal,
     });
     if (!res.ok) return "";
-    return (await res.text()).slice(0, 400_000);
+    return capHtml(await res.text());
   } catch {
     return "";
   } finally {

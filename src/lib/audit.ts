@@ -13,7 +13,7 @@ import {
   isPrivatePage,
   lacksDimensions,
   metaContent,
-  quoteAttributes,
+  tidyHtml,
   wordCountOf,
 } from "./html-text";
 import { guardedFetch, guardUrl } from "./url-guard";
@@ -1704,7 +1704,7 @@ async function renderIfClientSide(
       { blockHeavyResources: true },
     );
     if (html && countWords(html) > wordCount) {
-      return { ...page, html: quoteAttributes(html), renderedWithJs: true };
+      return { ...page, html: tidyHtml(html), renderedWithJs: true };
     }
   } catch {
     // Browser unavailable / lean mode / navigation failed — fall back

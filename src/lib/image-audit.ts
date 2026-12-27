@@ -11,7 +11,7 @@
  */
 
 import { guardedFetch } from "./url-guard";
-import { attr, imgTags, lacksDimensions } from "./html-text";
+import { attr, imgTags, lacksDimensions, imageSource } from "./html-text";
 
 export type ImageIssue =
   | "missing_alt"
@@ -42,7 +42,10 @@ export type ImageAuditResult =
   | {
       ok: true;
       sourceUrl: string;
+      /** Images checked. */
       total: number;
+      /** Different images on the page, which can be more than were checked. */
+      onPage: number;
       withIssues: number;
       images: ImageEntry[];
     }
@@ -61,6 +64,9 @@ const ISSUE_LABELS: Record<ImageIssue, string> = {
 };
 
 export const ISSUE_LABEL_OF: Record<ImageIssue, string> = ISSUE_LABELS;
+
+/** Each one costs a request to the site. */
+const MAX_CHECKED = 100;
 
 const FILENAME_RE = /^[a-z0-9_-]+\.(jpe?g|png|gif|webp|avif|svg)$/i;
 const LEGACY_RE = /\.(jpe?g|png)(\?|$)/i;
@@ -99,9 +105,9 @@ function parseImages(
   const images: ReturnType<typeof parseImages> = [];
   const seen = new Set<string>();
   for (const tag of imgTags(html)) {
-    const src = attr(tag, "src");
-    if (!src) continue;
-    if (src.startsWith("data:")) continue;
+    const found = imageSource(tag);
+    if (!found) continue;
+    const { src, lazy } = found;
     let absSrc = src;
     try {
       absSrc = new URL(src, baseUrl).toString();
@@ -121,10 +127,9 @@ function parseImages(
       alt: attr(tag, "alt"),
       width: num("width"),
       height: num("height"),
-      loading: attr(tag, "loading"),
+      loading: attr(tag, "loading") ?? (lazy ? "lazy" : null),
       reservesSpace: !lacksDimensions(tag),
     });
-    if (images.length >= 100) break;
   }
   return images;
 }
@@ -224,12 +229,14 @@ export async function auditImages(
     return { ok: false, error: `Page returned ${page.status}` };
   }
 
-  const parsed = parseImages(page.body, page.finalUrl);
+  const all = parseImages(page.body, page.finalUrl);
+  const parsed = all.slice(0, MAX_CHECKED);
   if (parsed.length === 0) {
     return {
       ok: true,
       sourceUrl: page.finalUrl,
       total: 0,
+      onPage: 0,
       withIssues: 0,
       images: [],
     };
@@ -272,6 +279,7 @@ export async function auditImages(
     ok: true,
     sourceUrl: page.finalUrl,
     total: enriched.length,
+    onPage: all.length,
     withIssues: enriched.filter((e) => e.issues.length > 0).length,
     images: enriched,
   };

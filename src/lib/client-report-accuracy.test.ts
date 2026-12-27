@@ -77,11 +77,14 @@ describe("the daily re-audit", () => {
 });
 
 describe("the hack scan", () => {
-  const cloaked = async (botStatus: number) => {
+  /** A hundred different words starting with `stem`. */
+  const words = (stem: string) =>
+    Array.from({ length: 100 }, (_, i) => stem + String.fromCharCode(97 + (i % 26), 97 + Math.floor(i / 26))).join(" ");
+  const cloaked = async (botStatus: number, botPage = `${words("page")} ${words("spam")}`) => {
     vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
       const agent = new Headers(init.headers).get("user-agent") ?? "";
-      if (/googlebot/i.test(agent)) return new Response("small", { status: botStatus });
-      return new Response("x".repeat(100_000), { status: 200 });
+      if (/googlebot/i.test(agent)) return new Response(botPage, { status: botStatus });
+      return new Response(`<script>${"x".repeat(100_000)}</script>${words("page")}`, { status: 200 });
     });
     const report = await scanWordPressHack("https://example.com");
     return report.iocs.some((i) => i.category === "cloaking");
@@ -90,5 +93,9 @@ describe("the hack scan", () => {
   it("does not call a firewall refusing a fake Googlebot cloaking", async () => {
     expect(await cloaked(403)).toBe(false);
     expect(await cloaked(200)).toBe(true);
+  });
+
+  it("does not call a lighter page with the same words cloaking", async () => {
+    expect(await cloaked(200, words("page"))).toBe(false);
   });
 });

@@ -50,6 +50,7 @@ import {
   type WpCreds,
 } from "../wp-bridge";
 import { callAIResult } from "../ai-call";
+import { capHtml } from "../html-text";
 import { guardedFetch } from "../url-guard";
 import type { PlannedAction } from "./planner";
 
@@ -1076,7 +1077,7 @@ async function linkIsLive(
         ? await fetch(pageUrl, { redirect: "follow" })
         : await guardedFetch(pageUrl, { redirect: "follow" });
     if (!res.ok) return false;
-    const html = (await res.text()).slice(0, 400_000);
+    const html = capHtml(await res.text());
 
     let path = target;
     try {

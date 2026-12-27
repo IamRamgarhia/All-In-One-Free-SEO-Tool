@@ -9,6 +9,7 @@
  * template feel.
  */
 
+import { capHtml } from "./html-text";
 import { guardedFetch } from "./url-guard";
 import { callAI, lastAiFailure } from "./ai-call";
 
@@ -233,7 +234,7 @@ async function fetchHtml(url: string): Promise<string | null> {
     if (!res.ok) return null;
     const ct = res.headers.get("content-type") ?? "";
     if (!/text\/html/i.test(ct)) return null;
-    return (await res.text()).slice(0, 600_000);
+    return capHtml(await res.text());
   } catch {
     return null;
   } finally {

@@ -11,12 +11,8 @@
  * Distinct from /tools/link-graph which does TF-IDF orphan suggestions.
  */
 
-import { guardedFetch } from "./url-guard";
 import { crawlSite } from "./sitemap-generator";
 import { decodeEntities } from "./html-text";
-
-const USER_AGENT =
-  "Mozilla/5.0 (compatible; SeoToolBot/1.0; +https://example.com/bot)";
 
 export type PageRankRow = {
   url: string;
@@ -49,56 +45,43 @@ export async function simulatePageRank(opts: {
 }): Promise<PageRankResult> {
   const maxPages = Math.min(opts.maxPages ?? 150, 300);
 
-  const { pages: crawled } = await crawlSite({
+  // Read as the crawl goes, see onPage.
+  const html = new Map<string, { url: string; title: string; links: string[] }>();
+  await crawlSite({
     startUrl: opts.startUrl,
     maxPages,
     maxDepth: 4,
     respectRobots: true,
-  });
-
-  let host = "";
-  try {
-    host = new URL(opts.startUrl).hostname;
-  } catch {
-    return empty("Invalid start URL.");
-  }
-
-  const knownUrls = new Set<string>();
-  for (const p of crawled) {
-    if (p.isHtml) knownUrls.add(canonicalize(p.url));
-  }
-  if (knownUrls.size === 0) {
-    return empty("Crawl returned no HTML pages.");
-  }
-
-  // For each page, fetch HTML, parse outbound internal links + title
-  const titles = new Map<string, string>();
-  const adjacency = new Map<string, Set<string>>();
-  for (const url of knownUrls) adjacency.set(url, new Set());
-
-  await Promise.all(
-    Array.from(knownUrls).map(async (u) => {
-      const html = await fetchHtml(u);
-      if (!html) return;
-      const titleM = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-      titles.set(u, titleM ? decodeEntities(stripTags(titleM[1])).slice(0, 200) : u);
-      for (const m of html.matchAll(
-        /<a\s[^>]*href=["']([^"']+)["']/gi,
-      )) {
+    onPage: (page, markup) => {
+      const links: string[] = [];
+      for (const m of markup.matchAll(/<a\s[^>]*href=["']([^"']+)["']/gi)) {
         const href = decodeEntities(m[1]);
         if (!href || /^(javascript:|mailto:|tel:|#)/i.test(href)) continue;
         try {
-          const abs = new URL(href, u);
-          if (abs.hostname !== host) continue;
-          const target = canonicalize(abs.toString());
-          if (!knownUrls.has(target) || target === u) continue;
-          adjacency.get(u)?.add(target);
+          links.push(canonicalize(new URL(href, page.url).toString()));
         } catch {
-          // ignore
+          // Not an address.
         }
       }
-    }),
+      const title = decodeEntities(stripTags(markup.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? ""));
+      html.set(canonicalize(page.url), { url: page.url, title: title.slice(0, 200) || page.url, links });
+    },
+  });
+
+  const knownUrls = new Set(html.keys());
+  if (knownUrls.size === 0) {
+    return empty("Couldn't read any page. Check the address, or the site may be refusing automated visits.");
+  }
+  const titles = new Map([...html].map(([url, p]) => [url, p.title]));
+  const adjacency = new Map<string, Set<string>>(
+    [...html].map(([url, p]) => [url, new Set(p.links.filter((l) => l !== url && knownUrls.has(l)))]),
   );
+  // Every page tied for first is not a ranking.
+  if (knownUrls.size > 1 && [...adjacency.values()].every((outs) => outs.size === 0)) {
+    return empty(
+      "The pages were read, but no links between them were found. The menu may be built with JavaScript, which this check doesn't run.",
+    );
+  }
 
   // Iterative PageRank
   const N = knownUrls.size;
@@ -137,7 +120,7 @@ export async function simulatePageRank(opts: {
   const rows: PageRankRow[] = Array.from(knownUrls).map((u) => {
     const r = ranks.get(u) ?? 0;
     return {
-      url: u,
+      url: html.get(u)?.url ?? u,
       title: titles.get(u) ?? u,
       inbound: inbound.get(u) ?? 0,
       outbound: adjacency.get(u)?.size ?? 0,
@@ -188,29 +171,12 @@ function empty(error: string): PageRankResult {
   };
 }
 
-async function fetchHtml(url: string): Promise<string | null> {
-  const ac = new AbortController();
-  const t = setTimeout(() => ac.abort(), 12_000);
-  try {
-    const res = await guardedFetch(url, {
-      headers: { "user-agent": USER_AGENT, accept: "text/html" },
-      signal: ac.signal,
-    });
-    if (!res.ok) return null;
-    const ct = res.headers.get("content-type") ?? "";
-    if (!/text\/html/i.test(ct)) return null;
-    return (await res.text()).slice(0, 800_000);
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(t);
-  }
-}
-
 function canonicalize(url: string): string {
   try {
     const u = new URL(url);
     u.hash = "";
+    u.hostname = u.hostname.replace(/^www\./i, "");
+    u.protocol = "https:";
     const params = Array.from(u.searchParams.entries()).sort(([a], [b]) =>
       a.localeCompare(b),
     );

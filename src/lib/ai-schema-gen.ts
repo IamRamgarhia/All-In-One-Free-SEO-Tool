@@ -10,7 +10,7 @@
 
 import { guardedFetch } from "./url-guard";
 import { callAI, lastAiFailure } from "./ai-call";
-import { decodeEntities } from "./html-text";
+import { decodeEntities, capHtml, schemaTypesOf } from "./html-text";
 
 const USER_AGENT =
   "Mozilla/5.0 (compatible; SeoToolBot/1.0; +https://example.com/bot)";
@@ -143,7 +143,7 @@ async function fetchHtml(url: string): Promise<string | null> {
     if (!res.ok) return null;
     const ct = res.headers.get("content-type") ?? "";
     if (!/text\/html/i.test(ct)) return null;
-    return (await res.text()).slice(0, 800_000);
+    return capHtml(await res.text());
   } catch {
     return null;
   } finally {
@@ -207,10 +207,7 @@ function extractFacts(html: string): Facts {
       /<meta[^>]+(?:property|name)=["'](?:article:modified_time|dateModified)["'][^>]+content=["']([^"']+)["']/i,
     ) ?? html.match(/"dateModified"\s*:\s*"([^"]+)"/i);
 
-  const existingSchemaTypes: string[] = [];
-  for (const m of html.matchAll(/"@type"\s*:\s*"([^"]+)"/g)) {
-    if (!existingSchemaTypes.includes(m[1])) existingSchemaTypes.push(m[1]);
-  }
+  const existingSchemaTypes = schemaTypesOf(html);
 
   return {
     title: titleM ? decodeEntities(titleM[1]).trim() : null,

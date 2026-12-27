@@ -18,13 +18,15 @@
  */
 
 import { callAI } from "./ai-call";
-import { attr, imgTags } from "./html-text";
+import { attr, capHtml, decodeEntities, imgTags, isArticle, namesABusiness, schemaTypesOf } from "./html-text";
 import { guardedFetch } from "./url-guard";
 
 const USER_AGENT =
   "Mozilla/5.0 (compatible; SeoToolBot/1.0; +https://example.com/bot)";
 
 export type EeatSignals = {
+  /** A post, guide or story. A byline and a date are only asked of these. */
+  isArticle: boolean;
   hasAuthorByline: boolean;
   authorName: string | null;
   hasAuthorBio: boolean;
@@ -50,7 +52,8 @@ export type EeatSignals = {
 
 export type EeatScore = {
   experience: number;
-  expertise: number;
+  /** Null when the page is not one that shows it, like a home page. */
+  expertise: number | null;
   authority: number;
   trust: number;
   total: number;
@@ -86,6 +89,14 @@ const AUTHORITATIVE_HOSTS = [
   "mit.edu",
 ];
 
+/** The same three pages, as sites in other languages name them. */
+const ABOUT =
+  /\babout\b|who[- ]we[- ]are|our[- ]story|\b(?:über|ueber|uber)[- ]uns|unternehmen|à[- ]propos|a-propos|qui[- ]sommes|\bsobre\b|qui[eé]n(?:es)?[- ]somos|nosotros|chi[- ]siamo|over[- ]ons|\bom[- ](?:oss|os)\b|o[- ]nas|hakk[iı]m[iı]zda|会社概要|会社案内|私たちについて|关于|關於|회사\s?소개|من نحن|हमारे बारे|о (?:компании|нас)|tentang/i;
+const CONTACT =
+  /contact|kontakt|contatt|contato|yhteystiedot|iletisim|iletişim|お問い?合わ?せ|联系|聯絡|聯繫|문의|اتصل|تواصل|संपर्क|контакты|hubungi/i;
+const PRIVACY =
+  /privacy|datenschutz|confidentialit|privacidad|privacidade|integritetspolicy|personvern|privatliv|gizlilik|tietosuoja|prywatno|プライバシー|個人情報|隐私|隱私|개인정보|الخصوصية|गोपनीयता|конфиденциальност|privasi/i;
+
 export async function auditEeat(opts: {
   url: string;
   clientId?: number;
@@ -109,8 +120,9 @@ export async function auditEeat(opts: {
   return { url: opts.url, signals, score, missing, brief };
 }
 
-function extractSignals(html: string, url: string): EeatSignals {
-  const lower = html.toLowerCase();
+export function extractSignals(html: string, url: string): EeatSignals {
+  const types = schemaTypesOf(html);
+  const article = isArticle(url, html, false) && new URL(url).pathname !== "/";
   const isHttps = /^https:\/\//i.test(url);
 
   // Author byline detection — common patterns: "By X", rel="author",
@@ -130,6 +142,7 @@ function extractSignals(html: string, url: string): EeatSignals {
     byMatch?.[1]?.trim() ??
     authorMetaMatch?.[1]?.trim() ??
     authorClassMatch?.[1]?.trim() ??
+    html.match(/"author"\s*:\s*\[?\s*\{[^{}]*"name"\s*:\s*"([^"]+)"/i)?.[1]?.trim() ??
     null;
   const hasAuthorByline = !!authorName;
 
@@ -181,28 +194,31 @@ function extractSignals(html: string, url: string): EeatSignals {
     }
   }
 
-  const hasArticleSchema =
-    /"@type"\s*:\s*"(?:Article|NewsArticle|BlogPosting|MedicalWebPage)"/i.test(
-      html,
-    );
-  const hasOrganizationSchema = /"@type"\s*:\s*"Organization"/i.test(html);
+  const hasArticleSchema = types.some((t) => /(?:Article|BlogPosting|MedicalWebPage)$/.test(t));
+  const hasOrganizationSchema = namesABusiness(types);
 
   const hasReviewerLine =
     /\b(?:medically reviewed|fact[- ]checked|reviewed by|edited by)\b/i.test(
       html,
     );
 
-  const hasAboutLink = /<a[^>]+href=["'][^"']*\babout(?:-us)?\b[^"']*["']/i.test(
-    lower,
+  const links = [...html.matchAll(/<a\b((?:"[^"]*"|'[^']*'|[^'">])*)>([\s\S]*?)<\/a>/gi)].map((m) => {
+    let href = attr(`<a${m[1]}>`, "href") ?? "";
+    try {
+      href = decodeURIComponent(href);
+    } catch {
+      // Not valid encoding: compare it as written.
+    }
+    const text = decodeEntities(m[2].replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+    return { href, text: text.length <= 40 ? text : "" };
+  });
+  const linksTo = (words: RegExp) => links.some((l) => words.test(l.href) || words.test(l.text));
+  const hasAboutLink = linksTo(ABOUT);
+  const hasContactLink = linksTo(CONTACT) || links.some((l) => /^(?:tel|mailto):/i.test(l.href));
+  const hasPrivacyLink = linksTo(PRIVACY);
+  const hasEditorialPolicy = linksTo(
+    /\b(?:editorial(?:[- ]policy)?|fact-checking|methodology|standards)\b/i,
   );
-  const hasContactLink = /<a[^>]+href=["'][^"']*\bcontact(?:-us)?\b[^"']*["']/i.test(
-    lower,
-  );
-  const hasPrivacyLink = /<a[^>]+href=["'][^"']*\bprivacy\b[^"']*["']/i.test(lower);
-  const hasEditorialPolicy =
-    /<a[^>]+href=["'][^"']*\b(?:editorial(?:-policy)?|fact-checking|methodology|standards)\b[^"']*["']/i.test(
-      lower,
-    );
 
   // Images
   // Decorative images (alt="") are left out: they have nothing to describe.
@@ -213,6 +229,7 @@ function extractSignals(html: string, url: string): EeatSignals {
   const describedImageCount = alts.filter((alt) => (alt ?? "").trim().length >= 3).length;
 
   return {
+    isArticle: article,
     hasAuthorByline,
     authorName,
     hasAuthorBio,
@@ -236,74 +253,80 @@ function extractSignals(html: string, url: string): EeatSignals {
   };
 }
 
-function scoreSignals(s: EeatSignals): EeatScore {
-  // Each pillar maxes at 25.
-  let experience = 0;
-  if (s.hasAuthorByline) experience += 6;
-  if (s.hasAuthorBio) experience += 6;
-  if (s.imageCount >= 3) experience += 5;
-  if (s.describedImageCount >= 3) experience += 4;
-  if (s.imageCount > 0 && s.describedImageCount / Math.max(1, s.imageCount) >= 0.7)
-    experience += 4;
-
-  let expertise = 0;
-  if (s.hasAuthorBio) expertise += 6;
-  if (s.hasAuthorSchema) expertise += 6;
-  if (s.hasReviewerLine) expertise += 7;
-  if (s.outboundCitationCount >= 3) expertise += 3;
-  if (s.outboundCitationCount >= 8) expertise += 3;
-
-  let authority = 0;
-  if (s.hasArticleSchema) authority += 6;
-  if (s.hasOrganizationSchema) authority += 5;
-  if (s.authoritativeCitationCount >= 1) authority += 4;
-  if (s.authoritativeCitationCount >= 3) authority += 4;
-  if (s.hasAboutLink) authority += 3;
-  if (s.hasEditorialPolicy) authority += 3;
-
-  let trust = 0;
-  if (s.hasHttps) trust += 5;
-  if (s.hasPublishedDate) trust += 4;
-  if (s.hasUpdatedDate) trust += 5;
-  if (s.hasContactLink) trust += 4;
-  if (s.hasPrivacyLink) trust += 3;
-  if (s.hasOrganizationSchema) trust += 4;
-
-  experience = Math.min(25, experience);
-  expertise = Math.min(25, expertise);
-  authority = Math.min(25, authority);
-  trust = Math.min(25, trust);
-
+export function scoreSignals(s: EeatSignals): EeatScore {
+  // Each pillar is 25 points for an article. Other pages are marked only on
+  // what belongs on them: a plumber's home page has no author and no date,
+  // and used to lose half its marks for that.
+  const a = s.isArticle;
+  const pillar = (rows: [points: number, has: boolean, applies?: boolean][]): number | null => {
+    const asked = rows.filter(([, , applies]) => applies !== false);
+    const possible = asked.reduce((n, [p]) => n + p, 0);
+    if (possible === 0) return null;
+    return Math.round((asked.reduce((n, [p, has]) => n + (has ? p : 0), 0) / possible) * 25);
+  };
+  const experience =
+    pillar([
+      [6, s.hasAuthorByline, a],
+      [6, s.hasAuthorBio, a],
+      [5, s.imageCount >= 3],
+      [4, s.describedImageCount >= 3],
+      [4, s.imageCount > 0 && s.describedImageCount / s.imageCount >= 0.7],
+    ]) ?? 0;
+  const expertise = pillar([
+    [6, s.hasAuthorBio, a],
+    [6, s.hasAuthorSchema, a],
+    [7, s.hasReviewerLine, a],
+    [3, s.outboundCitationCount >= 3, a],
+    [3, s.outboundCitationCount >= 8, a],
+  ]);
+  const authority =
+    pillar([
+      [6, s.hasArticleSchema, a],
+      [5, s.hasOrganizationSchema],
+      [4, s.authoritativeCitationCount >= 1, a],
+      [4, s.authoritativeCitationCount >= 3, a],
+      [3, s.hasAboutLink],
+      [3, s.hasEditorialPolicy, a],
+    ]) ?? 0;
+  const trust =
+    pillar([
+      [5, s.hasHttps],
+      [4, s.hasPublishedDate, a],
+      [5, s.hasUpdatedDate, a],
+      [4, s.hasContactLink],
+      [3, s.hasPrivacyLink],
+      [4, s.hasOrganizationSchema],
+    ]) ?? 0;
+  const scored = [experience, expertise, authority, trust].filter((n) => n !== null);
   return {
     experience,
     expertise,
     authority,
     trust,
-    total: experience + expertise + authority + trust,
+    total: Math.round((scored.reduce((x, y) => x + y, 0) / (scored.length * 25)) * 100),
   };
 }
 
-function listMissing(s: EeatSignals): string[] {
+export function listMissing(s: EeatSignals): string[] {
   const out: string[] = [];
-  if (!s.hasAuthorByline) out.push("Author byline (visible name with link to author page)");
-  if (!s.hasAuthorBio)
-    out.push("Author bio (1-2 sentences with credentials and topical background)");
-  if (!s.hasAuthorSchema) out.push("Person schema for the author");
-  if (!s.hasPublishedDate) out.push("Visible / structured published date");
-  if (!s.hasUpdatedDate) out.push("Last-updated date (Google rewards demonstrable freshness)");
-  if (!s.hasReviewerLine && !s.hasAuthorBio)
-    out.push("Reviewer / fact-checker line (e.g. 'Medically reviewed by Dr. X')");
-  if (s.outboundCitationCount < 3)
-    out.push("Outbound citations to authoritative sources (currently " +
-      s.outboundCitationCount + ")");
-  if (s.authoritativeCitationCount === 0)
-    out.push(".gov / .edu / Wikipedia / known-publisher citations");
-  if (!s.hasArticleSchema) out.push("Article / NewsArticle / BlogPosting schema");
-  if (!s.hasOrganizationSchema) out.push("Organization schema with sameAs links");
+  if (s.isArticle) {
+    if (!s.hasAuthorByline) out.push("Author byline (visible name with link to author page)");
+    if (!s.hasAuthorBio)
+      out.push("Author bio (1-2 sentences with credentials and topical background)");
+    if (!s.hasAuthorSchema) out.push("Person schema for the author");
+    if (!s.hasPublishedDate) out.push("Visible / structured published date");
+    if (!s.hasUpdatedDate) out.push("Last-updated date, when the content has really been updated");
+    if (!s.hasReviewerLine && !s.hasAuthorBio)
+      out.push("Reviewer / fact-checker line (e.g. 'Medically reviewed by Dr. X')");
+    if (s.outboundCitationCount < 3)
+      out.push(`Links to the sources used (currently ${s.outboundCitationCount})`);
+    if (!s.hasArticleSchema) out.push("Article / NewsArticle / BlogPosting schema");
+  }
+  if (!s.hasOrganizationSchema) out.push("Organization schema (or your kind of business) with sameAs links");
   if (!s.hasAboutLink) out.push("Visible link to About page in nav or footer");
   if (!s.hasContactLink) out.push("Visible Contact link in nav or footer");
   if (!s.hasPrivacyLink) out.push("Privacy policy link in footer");
-  if (!s.hasEditorialPolicy)
+  if (s.isArticle && !s.hasEditorialPolicy)
     out.push("Editorial policy / methodology / standards page");
   if (!s.hasHttps) out.push("HTTPS — your page is still on HTTP");
   if (s.imageCount > 0 && s.describedImageCount / Math.max(1, s.imageCount) < 0.7) {
@@ -333,8 +356,9 @@ async function aiBrief(opts: {
 
   const userPrompt = [
     `URL: ${opts.url}`,
-    `Score: ${opts.score.total}/100 — Experience ${opts.score.experience}/25 · Expertise ${opts.score.expertise}/25 · Authority ${opts.score.authority}/25 · Trust ${opts.score.trust}/25`,
+    `Score: ${opts.score.total}/100 — Experience ${opts.score.experience}/25 · Expertise ${opts.score.expertise === null ? "not applicable, this is not an article" : `${opts.score.expertise}/25`} · Authority ${opts.score.authority}/25 · Trust ${opts.score.trust}/25`,
     "",
+    `Page type: ${opts.signals.isArticle ? "article" : "not an article: do not ask for a byline, dates or sources"}`,
     `Detected: author=${opts.signals.authorName ?? "(none)"} · authorBio=${opts.signals.hasAuthorBio} · authorSchema=${opts.signals.hasAuthorSchema} · published=${opts.signals.publishedDate ?? "(none)"} · updated=${opts.signals.updatedDate ?? "(none)"} · citations=${opts.signals.outboundCitationCount} (${opts.signals.authoritativeCitationCount} authoritative) · articleSchema=${opts.signals.hasArticleSchema} · orgSchema=${opts.signals.hasOrganizationSchema} · reviewerLine=${opts.signals.hasReviewerLine} · about=${opts.signals.hasAboutLink} · contact=${opts.signals.hasContactLink} · privacy=${opts.signals.hasPrivacyLink} · editorial=${opts.signals.hasEditorialPolicy} · https=${opts.signals.hasHttps} · imgs=${opts.signals.imageCount} (${opts.signals.describedImageCount} with alt)`,
     "",
     `Missing signals:`,
@@ -366,7 +390,7 @@ async function fetchHtml(url: string): Promise<string | null> {
     if (!res.ok) return null;
     const ct = res.headers.get("content-type") ?? "";
     if (!/text\/html/i.test(ct)) return null;
-    return (await res.text()).slice(0, 1_200_000);
+    return capHtml(await res.text());
   } catch {
     return null;
   } finally {
@@ -378,6 +402,7 @@ function emptyResult(url: string, error: string): EeatResult {
   return {
     url,
     signals: {
+      isArticle: false,
       hasAuthorByline: false,
       authorName: null,
       hasAuthorBio: false,

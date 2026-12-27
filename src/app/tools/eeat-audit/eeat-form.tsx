@@ -62,7 +62,9 @@ export function EeatForm() {
         <>
           <div className="grid gap-3 sm:grid-cols-4">
             <Pillar label="Experience" value={state.result.score.experience} />
-            <Pillar label="Expertise" value={state.result.score.expertise} />
+            {state.result.score.expertise !== null && (
+              <Pillar label="Expertise" value={state.result.score.expertise} />
+            )}
             <Pillar label="Authority" value={state.result.score.authority} />
             <Pillar label="Trust" value={state.result.score.trust} />
           </div>
@@ -107,47 +109,69 @@ export function EeatForm() {
 
           <section className="glass-apple relative overflow-hidden rounded-2xl p-5 space-y-2">
             <h3 className="text-sm font-semibold">Detected signals</h3>
+            {!state.result.signals.isArticle && (
+              <p className="text-xs text-muted-foreground">
+                This page isn&apos;t an article, so an author, dates and sources aren&apos;t
+                expected and don&apos;t count against it.
+              </p>
+            )}
             <div className="grid gap-2 text-xs sm:grid-cols-2">
-              <SignalRow
-                label="Author byline"
-                value={state.result.signals.authorName ?? "(none)"}
-                ok={state.result.signals.hasAuthorByline}
-              />
-              <SignalRow
-                label="Author bio"
-                value={state.result.signals.hasAuthorBio ? "yes" : "missing"}
-                ok={state.result.signals.hasAuthorBio}
-              />
-              <SignalRow
-                label="Person schema"
-                value={state.result.signals.hasAuthorSchema ? "yes" : "missing"}
-                ok={state.result.signals.hasAuthorSchema}
-              />
-              <SignalRow
-                label="Reviewer line"
-                value={state.result.signals.hasReviewerLine ? "yes" : "missing"}
-                ok={state.result.signals.hasReviewerLine}
-              />
-              <SignalRow
-                label="Published"
-                value={state.result.signals.publishedDate ?? "(none)"}
-                ok={state.result.signals.hasPublishedDate}
-              />
-              <SignalRow
-                label="Updated"
-                value={state.result.signals.updatedDate ?? "(none)"}
-                ok={state.result.signals.hasUpdatedDate}
-              />
-              <SignalRow
-                label="Outbound citations"
-                value={`${state.result.signals.outboundCitationCount} (${state.result.signals.authoritativeCitationCount} authoritative)`}
-                ok={state.result.signals.outboundCitationCount >= 3}
-              />
-              <SignalRow
-                label="Article schema"
-                value={state.result.signals.hasArticleSchema ? "yes" : "missing"}
-                ok={state.result.signals.hasArticleSchema}
-              />
+              {state.result.signals.isArticle && (
+                <SignalRow
+                  label="Author byline"
+                  value={state.result.signals.authorName ?? "(none)"}
+                  ok={state.result.signals.hasAuthorByline}
+                />
+              )}
+              {state.result.signals.isArticle && (
+                <SignalRow
+                  label="Author bio"
+                  value={state.result.signals.hasAuthorBio ? "yes" : "missing"}
+                  ok={state.result.signals.hasAuthorBio}
+                />
+              )}
+              {state.result.signals.isArticle && (
+                <SignalRow
+                  label="Person schema"
+                  value={state.result.signals.hasAuthorSchema ? "yes" : "missing"}
+                  ok={state.result.signals.hasAuthorSchema}
+                />
+              )}
+              {state.result.signals.isArticle && (
+                <SignalRow
+                  label="Reviewer line"
+                  value={state.result.signals.hasReviewerLine ? "yes" : "missing"}
+                  ok={state.result.signals.hasReviewerLine}
+                />
+              )}
+              {state.result.signals.isArticle && (
+                <SignalRow
+                  label="Published"
+                  value={state.result.signals.publishedDate ?? "(none)"}
+                  ok={state.result.signals.hasPublishedDate}
+                />
+              )}
+              {state.result.signals.isArticle && (
+                <SignalRow
+                  label="Updated"
+                  value={state.result.signals.updatedDate ?? "(none)"}
+                  ok={state.result.signals.hasUpdatedDate}
+                />
+              )}
+              {state.result.signals.isArticle && (
+                <SignalRow
+                  label="Outbound citations"
+                  value={`${state.result.signals.outboundCitationCount} (${state.result.signals.authoritativeCitationCount} authoritative)`}
+                  ok={state.result.signals.outboundCitationCount >= 3}
+                />
+              )}
+              {state.result.signals.isArticle && (
+                <SignalRow
+                  label="Article schema"
+                  value={state.result.signals.hasArticleSchema ? "yes" : "missing"}
+                  ok={state.result.signals.hasArticleSchema}
+                />
+              )}
               <SignalRow
                 label="Organization schema"
                 value={state.result.signals.hasOrganizationSchema ? "yes" : "missing"}
@@ -168,11 +192,13 @@ export function EeatForm() {
                 value={state.result.signals.hasPrivacyLink ? "yes" : "missing"}
                 ok={state.result.signals.hasPrivacyLink}
               />
-              <SignalRow
-                label="Editorial policy"
-                value={state.result.signals.hasEditorialPolicy ? "yes" : "missing"}
-                ok={state.result.signals.hasEditorialPolicy}
-              />
+              {state.result.signals.isArticle && (
+                <SignalRow
+                  label="Editorial policy"
+                  value={state.result.signals.hasEditorialPolicy ? "yes" : "missing"}
+                  ok={state.result.signals.hasEditorialPolicy}
+                />
+              )}
               <SignalRow
                 label="HTTPS"
                 value={state.result.signals.hasHttps ? "yes" : "no"}

@@ -16,6 +16,7 @@
  * suggested update plan. No paid API.
  */
 
+import { capHtml } from "./html-text";
 import { guardedFetch } from "./url-guard";
 import { buildCorpus, type CorpusInsights } from "./content-grader";
 import { callAI } from "./ai-call";
@@ -168,7 +169,7 @@ async function fetchUserPage(
     if (!res.ok) return null;
     const ct = res.headers.get("content-type") ?? "";
     if (!/text\/html/i.test(ct)) return null;
-    const html = (await res.text()).slice(0, 800_000);
+    const html = capHtml(await res.text());
     const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
     const body = bodyMatch ? bodyMatch[1] : html;
     const cleaned = body

@@ -10,6 +10,7 @@
  * pages, which is the same fundamental limit any tool faces.
  */
 
+import { capHtml, wordCountOf, schemaTypesOf } from "./html-text";
 import { guardedFetch } from "./url-guard";
 import { detectTechStack, type DetectionResult } from "./tech-detect";
 import { crawlSite } from "./sitemap-generator";
@@ -169,7 +170,7 @@ async function fetchHomepage(url: string): Promise<string> {
       signal: ac.signal,
     });
     if (!res.ok) return "";
-    return (await res.text()).slice(0, 800_000);
+    return capHtml(await res.text());
   } finally {
     clearTimeout(t);
   }
@@ -249,11 +250,7 @@ function analyseRankingSignals(
   competitorUrl: string,
   pages: CompetitorPage[],
 ): RankingSignals {
-  const schemaTypes = new Set<string>();
-  const schemaRe = /"@type"\s*:\s*"([^"]+)"/g;
-  for (const m of homepageHtml.matchAll(schemaRe)) {
-    schemaTypes.add(m[1]);
-  }
+  const schemaTypes = new Set(schemaTypesOf(homepageHtml));
 
   const totalWords = pages.reduce((s, p) => s + p.wordCount, 0);
   const avgWordCount = pages.length > 0 ? Math.round(totalWords / pages.length) : 0;
@@ -302,7 +299,7 @@ async function extractMetadata(url: string): Promise<CompetitorPage | null> {
     if (!res.ok) return null;
     const ct = res.headers.get("content-type") ?? "";
     if (!/text\/html/i.test(ct)) return null;
-    const html = (await res.text()).slice(0, 500_000);
+    const html = capHtml(await res.text());
 
     const title = extractTag(html, /<title[^>]*>([\s\S]*?)<\/title>/i);
     const description =
@@ -312,7 +309,7 @@ async function extractMetadata(url: string): Promise<CompetitorPage | null> {
       ) ?? "";
     const h1 = extractTag(html, /<h1[^>]*>([\s\S]*?)<\/h1>/i);
     const text = stripHtmlBody(html);
-    const wordCount = text.split(/\s+/).filter(Boolean).length;
+    const wordCount = wordCountOf(text);
 
     let segment = "/";
     let silo = "(home)";

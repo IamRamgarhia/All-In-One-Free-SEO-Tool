@@ -9,7 +9,8 @@
  */
 
 import { guardedFetch } from "./url-guard";
-import { decodeEntities, metaContent } from "./html-text";
+import { capHtml, decodeEntities, metaContent } from "./html-text";
+import { ALLOW_ALL, fetchRobotsPolicy, isAllowed, type RobotsPolicy } from "./robots-policy";
 
 const USER_AGENT =
   "Mozilla/5.0 (compatible; SeoToolBot/1.0; +https://example.com/bot)";
@@ -37,6 +38,13 @@ export type CrawlOptions = {
    * check — a seed can't take the crawl off-site.
    */
   seedUrls?: string[];
+  /**
+   * Called with each HTML page that loaded, so a tool can read what it
+   * needs from this visit. Asking for every page a second time doubled the
+   * load on the site, and sites that limit visitors refused the second
+   * round: the tool then reported on nothing at all and called it clean.
+   */
+  onPage?: (page: CrawlPage, html: string) => void;
 };
 
 export type CrawlPage = {
@@ -61,6 +69,8 @@ const DEFAULT_EXCLUDES = [
 export async function crawlSite(opts: CrawlOptions): Promise<{
   pages: CrawlPage[];
   errors: { url: string; reason: string }[];
+  /** Every page it could find was read: no limit was reached and none refused. */
+  complete: boolean;
 }> {
   // Memory-safe defaults. Each crawled HTML page averages 50-200 KB; at
   // 1500 pages that's ~250 MB held in memory mid-crawl. 500 keeps peak
@@ -72,18 +82,16 @@ export async function crawlSite(opts: CrawlOptions): Promise<{
   try {
     startUrl = new URL(opts.startUrl);
   } catch {
-    return { pages: [], errors: [{ url: opts.startUrl, reason: "Invalid URL" }] };
+    return { pages: [], errors: [{ url: opts.startUrl, reason: "Invalid URL" }], complete: false };
   }
-  const host = startUrl.hostname;
+  let host = bareHost(startUrl.hostname);
   const excludes = [...(opts.excludePatterns ?? []), ...DEFAULT_EXCLUDES];
 
-  let robotsDisallow: RegExp[] = [];
-  let crawlDelayMs = 0;
+  let robots: RobotsPolicy = ALLOW_ALL;
   if (opts.respectRobots !== false) {
-    const robots = await fetchRobotsDirectives(startUrl.origin);
-    robotsDisallow = robots.disallow;
-    crawlDelayMs = Math.round(robots.crawlDelaySeconds * 1000);
+    robots = await fetchRobotsPolicy(startUrl.origin, "SeoToolBot");
   }
+  const crawlDelayMs = Math.min(robots.crawlDelaySec ?? 0, 30) * 1000;
 
   const pages: CrawlPage[] = [];
   const errors: { url: string; reason: string }[] = [];
@@ -102,7 +110,7 @@ export async function crawlSite(opts: CrawlOptions): Promise<{
     } catch {
       continue;
     }
-    if (u.hostname !== host) continue;
+    if (bareHost(u.hostname) !== host) continue;
     const norm = normalize(u.toString());
     if (seen.has(norm)) continue;
     seen.add(norm);
@@ -115,8 +123,21 @@ export async function crawlSite(opts: CrawlOptions): Promise<{
   // and keeps in-flight HTML buffers under ~10 MB at any time.
   const concurrency = crawlDelayMs > 0 ? 3 : 8;
 
+  // Two addresses can lead to one page ("/" sending people to "/de/").
+  const landed = new Set<string>();
+  let first = true;
+  let complete = true;
+  const sameSite = (l: string) => {
+    try {
+      const u = new URL(l);
+      return bareHost(u.hostname) === host && !excludes.some((re) => re.test(u.pathname + u.search));
+    } catch {
+      return false;
+    }
+  };
+
   while (queue.length > 0 && pages.length < maxPages) {
-    const batch = queue.splice(0, Math.min(concurrency, queue.length));
+    const batch = queue.splice(0, Math.min(concurrency, queue.length, maxPages - pages.length));
 
     const results = await Promise.allSettled(
       batch.map((b) => fetchPage(b.url, b.depth)),
@@ -128,9 +149,25 @@ export async function crawlSite(opts: CrawlOptions): Promise<{
         errors.push({ url: r.value.url, reason: r.value.error });
         continue;
       }
-      const { page, links } = r.value;
-      if (page) pages.push(page);
-      if (page && page.depth >= maxDepth) continue;
+      const { page, links, html } = r.value;
+      if (page) {
+        // Follow the site to where it lives: example.com that answers from
+        // www.example.com has every link on www, and the crawl used to stop
+        // after one page.
+        const landedHost = bareHost(new URL(page.url).hostname);
+        if (first) host = landedHost;
+        first = false;
+        const key = normalize(page.url);
+        if (landedHost !== host || landed.has(key)) continue;
+        landed.add(key);
+        seen.add(key);
+        pages.push(page);
+        if (page.isHtml && page.status >= 200 && page.status < 300) opts.onPage?.(page, html);
+      }
+      if (page && page.depth >= maxDepth) {
+        if (links.some((l) => sameSite(l) && !seen.has(normalize(l)))) complete = false;
+        continue;
+      }
 
       for (const l of links) {
         const norm = normalize(l);
@@ -138,14 +175,18 @@ export async function crawlSite(opts: CrawlOptions): Promise<{
         seen.add(norm);
         try {
           const u = new URL(l);
-          if (u.hostname !== host) continue;
+          if (bareHost(u.hostname) !== host) continue;
           if (excludes.some((re) => re.test(u.pathname + u.search))) continue;
-          if (robotsDisallow.some((re) => re.test(u.pathname))) continue;
+          if (!isAllowed(robots, u.pathname + u.search)) continue;
           queue.push({ url: u.toString(), depth: (page?.depth ?? 0) + 1 });
         } catch {
           continue;
         }
-        if (queue.length + pages.length >= maxPages) break;
+        // Spare addresses, because some lead to a page already seen.
+        if (queue.length + pages.length >= maxPages * 2) {
+          complete = false;
+          break;
+        }
       }
     }
 
@@ -154,13 +195,15 @@ export async function crawlSite(opts: CrawlOptions): Promise<{
     }
   }
 
-  return { pages, errors };
+  const refused = pages.some((p) => p.status >= 400 && p.status !== 404 && p.status !== 410);
+  return { pages, errors, complete: complete && queue.length === 0 && errors.length === 0 && !refused };
 }
 
 type FetchResult = {
   url: string;
   page?: CrawlPage;
   links: string[];
+  html: string;
   error?: string;
 };
 
@@ -204,12 +247,12 @@ async function fetchPage(url: string, depth: number): Promise<FetchResult> {
     };
 
     if (!isHtml || !res.ok) {
-      return { url, page, links: [] };
+      return { url, page, links: [], html: "" };
     }
 
-    return { url, page, links: extractLinks(html, res.url) };
+    return { url, page, links: extractLinks(html, res.url), html: capHtml(html) };
   } catch (err) {
-    return { url, links: [], error: (err as Error).message };
+    return { url, links: [], html: "", error: (err as Error).message };
   } finally {
     clearTimeout(timeout);
   }
@@ -250,54 +293,7 @@ function normalize(url: string): string {
   }
 }
 
-/**
- * Fetch a site's robots.txt and extract Disallow + Crawl-delay directives
- * for our user agent (or *). Returns sensible defaults on any error.
- */
-async function fetchRobotsDirectives(
-  origin: string,
-): Promise<{ disallow: RegExp[]; crawlDelaySeconds: number }> {
-  try {
-    const res = await guardedFetch(`${origin}/robots.txt`, {
-      headers: { "user-agent": USER_AGENT },
-    });
-    if (!res.ok) return { disallow: [], crawlDelaySeconds: 0 };
-    const text = await res.text();
-    const lines = text.split(/\r?\n/);
-    let activeUA = false;
-    const disallows: RegExp[] = [];
-    let crawlDelay = 0;
-    for (const lineRaw of lines) {
-      const line = lineRaw.split("#")[0].trim();
-      if (!line) continue;
-      const [k, ...vparts] = line.split(":");
-      const v = vparts.join(":").trim();
-      const key = k.trim().toLowerCase();
-      if (key === "user-agent") {
-        activeUA = v === "*" || v.toLowerCase() === "seotoolbot";
-      } else if (activeUA && key === "disallow" && v) {
-        disallows.push(robotsPathToRegex(v));
-      } else if (activeUA && key === "crawl-delay") {
-        const n = Number(v);
-        if (Number.isFinite(n) && n >= 0 && n <= 30) {
-          crawlDelay = Math.max(crawlDelay, n);
-        }
-      }
-    }
-    return { disallow: disallows, crawlDelaySeconds: crawlDelay };
-  } catch {
-    return { disallow: [], crawlDelaySeconds: 0 };
-  }
-}
-
-function robotsPathToRegex(path: string): RegExp {
-  // Robots syntax: * = wildcard, $ = end, otherwise prefix match
-  const escaped = path
-    .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
-    .replace(/\*/g, ".*");
-  const anchored = path.endsWith("$") ? `^${escaped}` : `^${escaped}`;
-  return new RegExp(anchored);
-}
+const bareHost = (h: string) => h.toLowerCase().replace(/^www\./, "");
 
 /**
  * Build a sitemap.xml conforming to the Sitemap protocol. Splits into

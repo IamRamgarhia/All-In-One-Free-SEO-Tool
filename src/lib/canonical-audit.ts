@@ -15,7 +15,7 @@
  */
 
 import { crawlSite } from "./sitemap-generator";
-import { decodeEntities } from "./html-text";
+import { decodeEntities, metaContent } from "./html-text";
 import { guardedFetch } from "./url-guard";
 
 const USER_AGENT =
@@ -51,7 +51,6 @@ export type CanonicalAuditResult = {
 };
 
 const HOP_TIMEOUT = 8_000;
-const FETCH_TIMEOUT = 10_000;
 
 export async function auditCanonicals(opts: {
   startUrl: string;
@@ -67,36 +66,21 @@ export async function auditCanonicals(opts: {
     return empty("Invalid start URL");
   }
 
-  const { pages: crawled } = await crawlSite({
+  type PageInfo = { url: string; canonicals: string[]; metaRobots: string | null };
+  const pageData: PageInfo[] = [];
+  await crawlSite({
     startUrl,
     maxPages,
     maxDepth: 4,
     respectRobots: true,
+    onPage: (page, html) => pageData.push(pageInfo(page.url, html)),
   });
 
-  const htmlPages = crawled
-    .filter((p) => p.isHtml && p.status >= 200 && p.status < 400)
-    .map((p) => p.url)
-    .slice(0, maxPages);
-
-  if (htmlPages.length === 0) {
-    return empty("Crawl returned no HTML pages.");
+  if (pageData.length === 0) {
+    return empty("Couldn't read any page. Check the address, or the site may be refusing automated visits.");
   }
-
-  // Fetch each page + extract canonical
-  type PageInfo = {
-    url: string;
-    canonicals: string[];
-    metaRobots: string | null;
-    status: number;
-  };
-  const pageData: PageInfo[] = [];
-  await Promise.all(
-    htmlPages.map(async (u) => {
-      const info = await fetchPageInfo(u);
-      if (info) pageData.push(info);
-    }),
-  );
+  // A site can move you to another address, and that is the one it lives on.
+  host = new URL(pageData[0].url).hostname.replace(/^www\./i, "").toLowerCase();
 
   // Validate each page's canonical
   const issues: CanonicalIssue[] = [];
@@ -176,9 +160,11 @@ export async function auditCanonicals(opts: {
           url: p.url,
           kind: "broken-target",
           canonicalUrl: canonical,
-          reason: "Canonical target didn't respond / DNS failed.",
-          severity: "critical",
+          reason: "The canonical address didn't answer when it was checked. Open it to see whether it works.",
+          severity: "medium",
         });
+      } else if ([401, 403, 405, 429].includes(status)) {
+        // Refused this check, which says nothing about a visitor or Google.
       } else if (status >= 400) {
         issues.push({
           url: p.url,
@@ -236,45 +222,17 @@ function sameUrl(a: string, b: string): boolean {
   }
 }
 
-async function fetchPageInfo(url: string): Promise<{
-  url: string;
-  canonicals: string[];
-  metaRobots: string | null;
-  status: number;
-} | null> {
-  const ac = new AbortController();
-  const t = setTimeout(() => ac.abort(), FETCH_TIMEOUT);
-  try {
-    const res = await guardedFetch(url, {
-      headers: { "user-agent": USER_AGENT, accept: "text/html" },
-      signal: ac.signal,
-    });
-    if (!res.ok) return null;
-    const html = (await res.text()).slice(0, 600_000);
-    const canonicals: string[] = [];
-    for (const m of html.matchAll(
-      /<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)/gi,
-    )) {
-      try {
-        canonicals.push(new URL(decodeEntities(m[1]), res.url).toString());
-      } catch {
-        canonicals.push(m[1]);
-      }
+function pageInfo(url: string, html: string) {
+  // The same address twice says one thing, so it is counted once.
+  const canonicals = new Set<string>();
+  for (const m of html.matchAll(/<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)/gi)) {
+    try {
+      canonicals.add(new URL(decodeEntities(m[1]), url).toString());
+    } catch {
+      canonicals.add(m[1]);
     }
-    const metaRobots = html.match(
-      /<meta[^>]+name=["']robots["'][^>]+content=["']([^"']+)/i,
-    )?.[1] ?? null;
-    return {
-      url: res.url,
-      canonicals,
-      metaRobots,
-      status: res.status,
-    };
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(t);
   }
+  return { url, canonicals: [...canonicals], metaRobots: metaContent(html, "robots") };
 }
 
 async function headStatus(url: string): Promise<number | null> {

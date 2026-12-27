@@ -23,6 +23,7 @@
  *   5) Asks the AI for a one-line risk explanation per flagged section.
  */
 
+import { capHtml, decodeEntities, headingText, isPrivatePage } from "./html-text";
 import { guardedFetch } from "./url-guard";
 import { callAI } from "./ai-call";
 
@@ -74,7 +75,7 @@ async function fetchText(url: string): Promise<string | null> {
       signal: ctrl.signal,
     });
     if (!res.ok) return null;
-    return (await res.text()).slice(0, 800_000);
+    return capHtml(await res.text());
   } catch {
     return null;
   } finally {
@@ -102,11 +103,20 @@ function extractInternalLinks(html: string, base: string): string[] {
   return Array.from(out);
 }
 
+/** What the page is about: its title, headings and paragraphs, not its menu. */
+function pageTopic(html: string): string {
+  const { title, h1 } = extractTitleAndH1(html);
+  const body = html
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(script|style|noscript|nav|header|footer|aside|form)\b[\s\S]*?<\/\1\s*>/gi, " ");
+  const text = decodeEntities(body.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").slice(0, 6_000);
+  return `${title} ${title} ${h1} ${h1} ${text}`;
+}
+
 function extractTitleAndH1(html: string): { title: string; h1: string } {
   const title =
     html.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1]?.trim() ?? "";
-  const h1 = html.match(/<h1[^>]*>([^<]+)<\/h1>/i)?.[1]?.trim() ?? "";
-  return { title: title.slice(0, 200), h1: h1.slice(0, 200) };
+  return { title: decodeEntities(title).slice(0, 200), h1: headingText(html).slice(0, 200) };
 }
 
 function topPathSegment(url: string): string {
@@ -119,14 +129,24 @@ function topPathSegment(url: string): string {
   }
 }
 
-function topicTokens(text: string): string[] {
-  return text
-    .toLowerCase()
-    .replace(/<[^>]+>/g, " ")
-    .replace(/[^\w\s]/g, " ")
-    .split(/\s+/)
-    .filter((w) => w.length >= 4 && !STOP.has(w));
+const SEGMENTS = new Intl.Segmenter(undefined, { granularity: "word" });
+
+/** Words in any script. Japanese, Chinese and Thai are split by dictionary. */
+export function topicTokens(text: string): string[] {
+  const out: string[] = [];
+  for (const { segment, isWordLike } of SEGMENTS.segment(text.toLowerCase())) {
+    if (!isWordLike || /^\p{N}+$/u.test(segment) || STOP.has(segment)) continue;
+    const unspaced = /[\p{Script=Han}\p{Script=Katakana}\p{Script=Thai}\p{Script=Hangul}]/u.test(segment);
+    if (segment.length >= (unspaced ? 2 : 4)) out.push(segment);
+  }
+  return out;
 }
+
+/**
+ * Subjects other companies most often rent space for on a site that is
+ * about something else, which is what Google's policy names.
+ */
+const RENTED = /coupons?|vouchers?|promo-?codes?|discount-?codes?|gutscheine?|casinos?|betting|gambling|sportsbook|poker|payday|loans?|crypto|forex|cbd|vape|essays?|dating|escorts?|replica|sponsored|advertorial|partner-?content|affiliate/i;
 
 function topNTokens(text: string, n: number): string[] {
   const counts = new Map<string, number>();
@@ -143,8 +163,7 @@ function overlapScore(a: string[], b: string[]): number {
   if (a.length === 0 || b.length === 0) return 0;
   const setB = new Set(b);
   const inter = a.filter((x) => setB.has(x)).length;
-  const denom = Math.min(a.length, b.length);
-  return denom > 0 ? inter / denom : 0;
+  return inter / a.length;
 }
 
 export async function runReputationAbuseScan(
@@ -176,30 +195,28 @@ export async function runReputationAbuseScan(
     };
   }
 
-  const seen = new Set<string>([rootUrl]);
+  const clean = (u: string) => u.replace(/^https?:\/\/(?:www\.)?/i, "").replace(/\/$/, "");
+  const seen = new Set<string>([clean(rootUrl)]);
   const queue = extractInternalLinks(homepage, rootUrl).slice(0, maxPages);
-  const docs: { url: string; title: string; h1: string; section: string }[] = [];
-  const home = extractTitleAndH1(homepage);
+  const docs: { url: string; topic: string; section: string }[] = [];
   docs.push({
     url: rootUrl,
-    title: home.title,
-    h1: home.h1,
+    topic: pageTopic(homepage),
     section: "/",
   });
 
   // Fetch pages — keep it small to stay snappy
-  for (const url of queue) {
-    if (docs.length >= maxPages) break;
-    if (seen.has(url)) continue;
-    seen.add(url);
-    const html = await fetchText(url);
-    if (!html) continue;
-    const meta = extractTitleAndH1(html);
-    docs.push({
-      url,
-      title: meta.title,
-      h1: meta.h1,
-      section: topPathSegment(url),
+  const wanted = queue.filter((u) => {
+    const key = clean(u);
+    if (seen.has(key) || isPrivatePage(u)) return false;
+    seen.add(key);
+    return true;
+  });
+  for (let i = 0; i < wanted.length && docs.length < maxPages; i += 6) {
+    const batch = wanted.slice(i, i + Math.min(6, maxPages - docs.length));
+    const pages = await Promise.all(batch.map((u) => fetchText(u)));
+    pages.forEach((html, j) => {
+      if (html) docs.push({ url: batch[j], topic: pageTopic(html), section: topPathSegment(batch[j]) });
     });
   }
 
@@ -211,21 +228,27 @@ export async function runReputationAbuseScan(
     groups.set(d.section, list);
   }
 
-  // Build the "rest of site" topic signature for each group's comparison
-  const allText = docs
-    .map((d) => `${d.title} ${d.h1}`)
-    .join(" ");
-  const fullSig = topNTokens(allText, 30);
+  const fullSig = topNTokens(docs.map((d) => d.topic).join(" "), 30);
 
   const sections: SectionRisk[] = [];
   for (const [path, list] of groups) {
-    const text = list.map((d) => `${d.title} ${d.h1}`).join(" ");
-    const sig = topNTokens(text, 15);
-    const overlap = overlapScore(sig, fullSig);
-    const sizeWeight = list.length >= 3 ? 1 : 0.5;
+    const sig = topNTokens(list.map((d) => d.topic).join(" "), 40);
+    // Against the rest of the site. Comparing a section with the whole,
+    // itself included, always matched, so nothing could ever stand out.
+    const rest = topNTokens(
+      docs.filter((d) => d.section !== path).map((d) => d.topic).join(" "),
+      300,
+    );
+    const comparable = sig.length >= 10 && rest.length >= 30;
+    const overlap = comparable ? overlapScore(sig, rest) : 1;
+    const rented = RENTED.test(path) || sig.slice(0, 15).some((w) => new RegExp(`^(?:${RENTED.source})$`, "i").test(w));
     let risk: SectionRisk["risk"] = "low";
-    if (overlap < 0.15 && list.length >= 3) risk = "high";
-    else if (overlap < 0.3 && list.length >= 2) risk = "medium";
+    // A blog on a new subject is not abuse. Being about something else AND
+    // about a subject that is typically rented out is worth a look.
+    if (comparable && path !== "/" && list.length >= 2) {
+      if (rented && overlap < 0.35) risk = "high";
+      else if ((rented && overlap < 0.6) || (list.length >= 3 && overlap < 0.12)) risk = "medium";
+    }
     sections.push({
       path,
       pageCount: list.length,
@@ -234,7 +257,6 @@ export async function runReputationAbuseScan(
       risk,
       samples: list.slice(0, 5).map((d) => d.url),
     });
-    void sizeWeight;
   }
 
   // Sort by risk severity

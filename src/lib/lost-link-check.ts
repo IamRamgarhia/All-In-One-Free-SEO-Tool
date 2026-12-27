@@ -12,6 +12,7 @@ import { db } from "@/db/client";
 import { backlinks, clients, tasks } from "@/db/schema";
 import { logActivity } from "./activity";
 import { getSetting, setSetting } from "./settings-store";
+import { capHtml } from "./html-text";
 import { guardedFetch } from "./url-guard";
 
 const RUN_INTERVAL_MS = 6 * 24 * 60 * 60 * 1000;
@@ -128,7 +129,7 @@ const res = await guardedFetch(b.sourceUrl, {
         redirect: "follow",
       });
       clearTimeout(t);
-      if (res.ok) html = (await res.text()).slice(0, 2_000_000);
+      if (res.ok) html = capHtml(await res.text());
     } catch {
       // network errors don't count as "lost" — give the link the benefit
       // of the doubt and skip until next run

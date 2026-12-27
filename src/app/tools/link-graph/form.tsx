@@ -85,6 +85,13 @@ export function LinkGraphForm() {
             />
           </div>
 
+          {!state.analysis.complete && state.analysis.orphans.length > 0 && (
+            <p className="text-sm text-muted-foreground">
+              Not every page of this site was read, so a page listed as an orphan may
+              be linked from one that wasn&apos;t. Check before you act on it.
+            </p>
+          )}
+
           <div className="flex flex-wrap gap-2">
             <DownloadButton
               filename="link-graph.json"

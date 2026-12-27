@@ -736,7 +736,7 @@ export function aiOverviewFindings(result: {
  */
 export function geoScoreFindings(dimensions: Record<
   string,
-  { score: number; weight: number; note: string }
+  { score: number | null; weight: number; note: string }
 >): FindingDraft[] {
   const LABEL: Record<string, string> = {
     citability: "citability",
@@ -748,8 +748,8 @@ export function geoScoreFindings(dimensions: Record<
   };
 
   return Object.entries(dimensions)
-    .filter(([, d]) => d && typeof d.score === "number" && d.score < 50)
-    .map(([key, d]) => ({
+    .flatMap(([key, d]) => (d && d.score !== null && d.score < 50 ? [{ key, note: d.note, score: d.score }] : []))
+    .map(({ key, ...d }) => ({
       signature: `geo-score.weak.${slug(key)}`,
       title: `Weak on ${LABEL[key] ?? key} for AI search (${d.score}/100)`,
       severity: d.score < 30 ? "medium" : "low",

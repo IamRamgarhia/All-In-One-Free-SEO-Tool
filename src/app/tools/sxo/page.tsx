@@ -91,8 +91,14 @@ export default function SxoPage() {
               <div className="space-y-1">
                 <h2 className="text-base font-semibold">{state.audit.url}</h2>
                 <p className="text-xs text-muted-foreground">
-                  Intent: <strong>{state.audit.intent}</strong> · Primary persona:{" "}
-                  <strong>{state.audit.primaryPersona}</strong>
+                  Intent: <strong>{state.audit.intent}</strong> 
+                  {state.audit.primaryPersona && (
+                    <>
+                      {" "}
+                      · Main visitor:{" "}
+                      <strong>{state.audit.primaryPersona}</strong>
+                    </>
+                  )}
                 </p>
               </div>
               <div
@@ -114,7 +120,7 @@ export default function SxoPage() {
             <Card title="Page promise" ok={state.audit.pagePromise.ok}>
               {state.audit.pagePromise.note}
             </Card>
-            <Card title="Time-to-answer" score={state.audit.timeToAnswer.score}>
+            <Card title="Time-to-answer" score={state.audit.timeToAnswer.score ?? undefined}>
               {state.audit.timeToAnswer.note}
             </Card>
             <Card title="Next step" ok={state.audit.nextStep.ok}>

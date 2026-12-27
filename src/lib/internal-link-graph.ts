@@ -15,7 +15,7 @@
 
 import { guardedFetch } from "./url-guard";
 import { crawlSite } from "./sitemap-generator";
-import { decodeEntities } from "./html-text";
+import { decodeEntities, capHtml, wordCountOf } from "./html-text";
 
 const USER_AGENT =
   "Mozilla/5.0 (compatible; SeoToolBot/1.0; +https://example.com/bot)";
@@ -47,6 +47,11 @@ export type LinkAnalysis = {
     }[];
   }[];
   totalLinks: number;
+  /**
+   * Every page the crawl knew of was read. When false, a page with no links
+   * to it may well be linked from one that was not read.
+   */
+  complete: boolean;
 };
 
 export type AnalysedPage = {
@@ -106,7 +111,11 @@ async function sitemapUrls(origin: string): Promise<string[]> {
   }
 
   const found = new Set<string>();
-  for (const sm of candidates.slice(0, 5)) {
+  const queue = [...new Set(candidates)].slice(0, 5);
+  // An index lists more sitemaps. Its addresses were taken for pages, so a
+  // site with one (every Yoast, Shopify and Wix site) had no pages seeded.
+  for (let i = 0; i < queue.length && i < 12 && found.size <= 500; i++) {
+    const sm = queue[i];
     try {
       const res = await guardedFetch(sm, {
         headers: { "user-agent": USER_AGENT },
@@ -115,10 +124,9 @@ async function sitemapUrls(origin: string): Promise<string[]> {
       if (!res.ok) continue;
       const xml = (await res.text()).slice(0, 2_000_000);
       for (const m of xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)) {
-        found.add(m[1]);
-        // A sitemap index points at more sitemaps. One level deep is
-        // enough for the sites this tool is for, and stops a malformed
-        // or hostile sitemap turning into an unbounded fetch loop.
+        const loc = decodeEntities(m[1]);
+        if (/<sitemapindex/i.test(xml)) queue.push(loc);
+        else found.add(loc);
         if (found.size > 500) break;
       }
     } catch {
@@ -142,7 +150,10 @@ export async function analyseInternalLinks(opts: {
   }
   const seedUrls = origin ? await sitemapUrls(origin) : [];
 
-  const { pages: crawled } = await crawlSite({
+  const pageData = new Map<string, PageContent>();
+  // "/plumbing", "/plumbing/" and the www form are one page to a visitor.
+  const urlOf = new Map<string, string>();
+  const { complete } = await crawlSite({
     startUrl: opts.startUrl,
     maxPages,
     maxDepth: 4,
@@ -150,38 +161,11 @@ export async function analyseInternalLinks(opts: {
     // Without the sitemap as seeds, an orphan is never fetched and so
     // can never be reported as one.
     seedUrls,
+    onPage: (page, html) => {
+      pageData.set(page.url, readPage(page.url, html));
+      urlOf.set(pageKey(page.url), page.url);
+    },
   });
-
-  let host = "";
-  try {
-    host = new URL(opts.startUrl).hostname;
-  } catch {
-    return {
-      pages: [],
-      orphans: [],
-      hubs: [],
-      suggestions: [],
-      totalLinks: 0,
-    };
-  }
-
-  // Fetch each page's HTML to get title + text + outbound links
-  const pageData = new Map<
-    string,
-    { title: string; text: string; html: string; outboundUrls: string[] }
-  >();
-  for (let i = 0; i < crawled.length; i += 6) {
-    const batch = crawled.slice(i, i + 6).filter((p) => p.isHtml);
-    const results = await Promise.allSettled(
-      batch.map((p) => fetchPageContent(p.url, host)),
-    );
-    for (let j = 0; j < batch.length; j++) {
-      const r = results[j];
-      if (r.status === "fulfilled" && r.value) {
-        pageData.set(batch[j].url, r.value);
-      }
-    }
-  }
 
   if (pageData.size === 0) {
     return {
@@ -190,6 +174,7 @@ export async function analyseInternalLinks(opts: {
       hubs: [],
       suggestions: [],
       totalLinks: 0,
+      complete: false,
     };
   }
 
@@ -199,8 +184,9 @@ export async function analyseInternalLinks(opts: {
   let totalLinks = 0;
   for (const [src, d] of pageData) {
     outbound.set(src, d.outboundUrls.length);
-    for (const dst of d.outboundUrls) {
-      if (pageData.has(dst)) {
+    for (const link of d.outboundUrls) {
+      const dst = urlOf.get(pageKey(link));
+      if (dst && dst !== src) {
         inbound.set(dst, (inbound.get(dst) ?? 0) + 1);
         totalLinks++;
       }
@@ -213,12 +199,13 @@ export async function analyseInternalLinks(opts: {
       title: d.title,
       inbound: inbound.get(url) ?? 0,
       outbound: outbound.get(url) ?? 0,
-      wordCount: d.text.split(/\s+/).filter(Boolean).length,
+      wordCount: wordCountOf(d.text),
     }),
   );
 
+  const home = pages[0]?.url;
   const orphans = pages
-    .filter((p) => p.inbound === 0 && p.url !== opts.startUrl)
+    .filter((p) => p.inbound === 0 && p.url !== home && new URL(p.url).pathname !== "/")
     .sort((a, b) => b.wordCount - a.wordCount);
   const hubs = pages
     .filter((p) => p.inbound >= 5)
@@ -264,30 +251,25 @@ export async function analyseInternalLinks(opts: {
     hubs,
     suggestions,
     totalLinks,
+    complete,
   };
 }
 
-async function fetchPageContent(
-  url: string,
-  host: string,
-): Promise<{
-  title: string;
-  text: string;
-  html: string;
-  outboundUrls: string[];
-} | null> {
-  const ac = new AbortController();
-  const t = setTimeout(() => ac.abort(), 12_000);
-  try {
-    const res = await guardedFetch(url, {
-      headers: { "user-agent": USER_AGENT, accept: "text/html" },
-      signal: ac.signal,
-    });
-    if (!res.ok) return null;
-    const ct = res.headers.get("content-type") ?? "";
-    if (!/text\/html/i.test(ct)) return null;
-    const html = (await res.text()).slice(0, 800_000);
+type PageContent = { title: string; text: string; html: string; outboundUrls: string[] };
 
+const bareHost = (h: string) => h.toLowerCase().replace(/^www\./, "");
+
+function pageKey(url: string): string {
+  try {
+    const u = new URL(url);
+    return `${bareHost(u.hostname)}${u.pathname.replace(/\/$/, "")}${u.search}`;
+  } catch {
+    return url;
+  }
+}
+
+function readPage(url: string, html: string): PageContent {
+  const host = bareHost(new URL(url).hostname);
     const title =
       decodeEntities(
         html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "",
@@ -304,7 +286,7 @@ async function fetchPageContent(
       .replace(/\s+/g, " ")
       .trim();
 
-    const outboundUrls: string[] = [];
+    const outbound = new Set<string>();
     const linkRe = /<a\s[^>]*href\s*=\s*["']([^"']+)["']/gi;
     for (const m of html.matchAll(linkRe)) {
       const href = decodeEntities(m[1]);
@@ -316,10 +298,10 @@ async function fetchPageContent(
       )
         continue;
       try {
-        const abs = new URL(href, url).toString();
-        const u = new URL(abs);
-        if (u.hostname === host || u.hostname.endsWith(`.${host}`)) {
-          outboundUrls.push(abs.split("#")[0]);
+        const u = new URL(href, url);
+        const isFile = /\.(?:jpe?g|png|gif|webp|svg|pdf|zip|mp[34]|docx?|xlsx?)$/i.test(u.pathname);
+        if (/^https?:$/.test(u.protocol) && bareHost(u.hostname) === host && !isFile) {
+          outbound.add(u.toString().split("#")[0]);
         }
       } catch {
         continue;
@@ -331,14 +313,9 @@ async function fetchPageContent(
     return {
       title: title.slice(0, 200),
       text,
-      html: html.slice(0, 200_000),
-      outboundUrls,
+      html: capHtml(html, 200_000),
+      outboundUrls: [...outbound],
     };
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(t);
-  }
 }
 
 function termFrequency(text: string): Map<string, number> {

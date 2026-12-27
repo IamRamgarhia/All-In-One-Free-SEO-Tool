@@ -41,6 +41,7 @@
  */
 
 import { searchWeb } from "./link-prospector";
+import { capHtml } from "./html-text";
 import { guardedFetch } from "./url-guard";
 
 const USER_AGENT =
@@ -248,7 +249,7 @@ export async function fetchPageHtml(
       });
       if (!res.ok) return null;
       if (!/text\/html/i.test(res.headers.get("content-type") ?? "")) return null;
-      return (await res.text()).slice(0, 1_500_000);
+      return capHtml(await res.text());
     } finally {
       clearTimeout(timeout);
       signal?.removeEventListener("abort", onAbort);

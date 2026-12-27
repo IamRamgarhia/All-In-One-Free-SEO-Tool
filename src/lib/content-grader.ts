@@ -20,6 +20,7 @@
  * No paid APIs, no embedding model, no third-party NLP service.
  */
 
+import { capHtml } from "./html-text";
 import { guardedFetch } from "./url-guard";
 import { scanSerpResults } from "./serp-scanner";
 
@@ -281,7 +282,7 @@ async function fetchAndParse(
     if (!res.ok) return null;
     const ct = (res.headers.get("content-type") ?? "").toLowerCase();
     if (!ct.includes("text/html")) return null;
-    const html = (await res.text()).slice(0, 800_000);
+    const html = capHtml(await res.text());
 
     const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
     const title = decode(titleMatch?.[1] ?? fallbackTitle).trim();

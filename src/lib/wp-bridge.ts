@@ -14,6 +14,7 @@
  * `X-STB-Key` header. Per-client creds live on the `clients` table.
  */
 
+import { capHtml } from "./html-text";
 import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { clients } from "@/db/schema";
@@ -435,7 +436,7 @@ export async function findPostIdByUrl(
       redirect: "follow",
     });
     if (!res.ok) return null;
-    const html = (await res.text()).slice(0, 200_000);
+    const html = capHtml(await res.text());
     const m = html.match(/[?&]p=(\d+)/);
     return m ? Number(m[1]) : null;
   } catch {

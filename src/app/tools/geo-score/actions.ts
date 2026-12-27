@@ -10,8 +10,14 @@ import { parseHtmlToMarkdown } from "@/lib/main-content-extractor";
 import { fetchCruxData } from "@/lib/crux";
 import { recordToolRun } from "@/lib/tool-findings";
 import { geoScoreFindings } from "@/lib/tool-finding-builders";
+import { capHtml, isArticle, namesABusiness, schemaTypesOf } from "@/lib/html-text";
+import { measureCwv } from "@/lib/local-cwv";
+import { isEnglishPage } from "@/lib/page-experience";
 import { guardedFetch } from "@/lib/url-guard";
 import { guardAction } from "@/lib/action-guard";
+
+/** Score is null when it could not be measured, and then it does not count. */
+export type GeoDimension = { score: number | null; weight: number; note: string };
 
 export type GeoScoreState =
   | {
@@ -19,12 +25,12 @@ export type GeoScoreState =
       url: string;
       composite: number;
       dimensions: {
-        citability: { score: number; weight: number; note: string };
-        brandAuthority: { score: number; weight: number; note: string };
-        contentEeat: { score: number; weight: number; note: string };
-        technical: { score: number; weight: number; note: string };
-        schema: { score: number; weight: number; note: string };
-        platformTactics: { score: number; weight: number; note: string };
+        citability: GeoDimension;
+        brandAuthority: GeoDimension;
+        contentEeat: GeoDimension;
+        technical: GeoDimension;
+        schema: GeoDimension;
+        platformTactics: GeoDimension;
       };
       summary: string;
     }
@@ -44,7 +50,7 @@ async function fetchHtml(url: string): Promise<string | null> {
       redirect: "follow",
     });
     if (!res.ok) return null;
-    return (await res.text()).slice(0, 600_000);
+    return capHtml(await res.text());
   } catch {
     return null;
   } finally {
@@ -70,8 +76,15 @@ export async function runGeoScore(
 
   // 1. Citability — score passages from the page content
   const html = await fetchHtml(url);
-  let citability = { score: 0, weight: 25, note: "Could not fetch page" };
-  if (html) {
+  if (!html) return { ok: false, error: `Couldn't read ${url}. The site may be refusing automated visits.` };
+  const types = schemaTypesOf(html);
+  const article = isArticle(url, html, false) && new URL(url).pathname !== "/";
+  let citability: GeoDimension = {
+    score: null,
+    weight: 25,
+    note: "Not scored: this check can only read English.",
+  };
+  if (isEnglishPage(html)) {
     // The scorer reads markdown paragraphs. Handed raw HTML it stripped
     // the tags but kept everything between them, so inline scripts,
     // styles and JSON-LD were scored as prose — the /tools/aio-passage
@@ -89,17 +102,17 @@ export async function runGeoScore(
       };
     } else {
       citability = {
-        score: 20,
+        score: null,
         weight: 25,
-        note: "No extractable passages — page may be JS-rendered",
+        note: "Not scored: found no paragraphs. The page may build its text with JavaScript.",
       };
     }
   }
 
   // 2. Brand authority — check for sameAs + Wikipedia mention + Organization schema
-  let brandAuthority = { score: 30, weight: 20, note: "" };
-  if (html) {
-    const hasOrg = /"@type"\s*:\s*"Organization"/i.test(html);
+  let brandAuthority: GeoDimension;
+  {
+    const hasOrg = namesABusiness(types);
     const sameAs = (html.match(/"sameAs"\s*:\s*\[([^\]]+)\]/i)?.[1] ?? "")
       .split(",")
       .filter((s) => /https?:\/\//.test(s)).length;
@@ -112,19 +125,19 @@ export async function runGeoScore(
     brandAuthority = {
       score: Math.min(100, s),
       weight: 20,
-      note: `Org schema: ${hasOrg ? "✓" : "✗"} · sameAs links: ${sameAs} · Wikipedia link: ${hasWiki ? "✓" : "✗"}`,
+      note: `Business schema: ${hasOrg ? "✓" : "✗"} · sameAs links: ${sameAs} · Wikipedia link: ${hasWiki ? "✓" : "✗"}`,
     };
   }
 
   // 3. Content E-E-A-T
-  let contentEeat = { score: 30, weight: 20, note: "" };
+  let contentEeat: GeoDimension = { score: null, weight: 20, note: "Not measured this time." };
   try {
     const eeat = await auditEeat({ url });
-    if (eeat.score) {
+    if (!eeat.error) {
       contentEeat = {
         score: eeat.score.total,
         weight: 20,
-        note: `Experience ${eeat.score.experience}/25 · Expertise ${eeat.score.expertise}/25 · Authority ${eeat.score.authority}/25 · Trust ${eeat.score.trust}/25`,
+        note: `Experience ${eeat.score.experience}/25 · ${eeat.score.expertise === null ? "" : `Expertise ${eeat.score.expertise}/25 · `}Authority ${eeat.score.authority}/25 · Trust ${eeat.score.trust}/25`,
       };
     }
   } catch {
@@ -132,7 +145,7 @@ export async function runGeoScore(
   }
 
   // 4. Technical foundation — Core Web Vitals from PSI
-  let technical = { score: 40, weight: 15, note: "" };
+  let technical: GeoDimension = { score: null, weight: 15, note: "Speed couldn't be measured this time." };
   try {
     const cwv = await scanCwv({ url });
     if (cwv.ok && cwv.performance !== null) {
@@ -146,28 +159,42 @@ export async function runGeoScore(
     // fallback
   }
 
-  // 5. Schema completeness — Article + Person + Organization presence
-  let schema = { score: 30, weight: 10, note: "" };
-  if (html) {
-    const hasArticle =
-      /"@type"\s*:\s*"(?:Article|BlogPosting|NewsArticle)"/i.test(html);
-    const hasPerson = /"@type"\s*:\s*"Person"/i.test(html);
-    const hasOrg = /"@type"\s*:\s*"Organization"/i.test(html);
-    const hasWebSite = /"@type"\s*:\s*"WebSite"/i.test(html);
-    let s = 0;
-    if (hasArticle) s += 30;
-    if (hasPerson) s += 30;
-    if (hasOrg) s += 25;
-    if (hasWebSite) s += 15;
-    schema = {
-      score: Math.min(100, s),
-      weight: 10,
-      note: `Article ${hasArticle ? "✓" : "✗"} · Person ${hasPerson ? "✓" : "✗"} · Organization ${hasOrg ? "✓" : "✗"} · WebSite ${hasWebSite ? "✓" : "✗"}`,
-    };
+  if (technical.score === null) {
+    const local = await measureCwv(url).catch(() => null);
+    if (local?.ok) {
+      technical = {
+        score: local.performanceScore,
+        weight: 15,
+        note: `Measured here in a browser: ${local.performanceScore}/100 · LCP ${local.lcpMs ?? "?"}ms · CLS ${local.cls ?? "?"}`,
+      };
+    }
   }
 
+  // 5. Schema completeness — Article and Person only where there is an article
+  const rows: [label: string, points: number, has: boolean][] = [
+    ...(article
+      ? ([
+          ["Article", 30, types.some((t) => /(?:Article|BlogPosting)$/.test(t))],
+          ["Person", 30, types.includes("Person")],
+        ] as [string, number, boolean][])
+      : []),
+    ["Business", 25, namesABusiness(types)],
+    ["WebSite", 15, types.includes("WebSite")],
+  ];
+  const schema: GeoDimension = {
+    score: Math.round(
+      (rows.reduce((n, [, p, has]) => n + (has ? p : 0), 0) / rows.reduce((n, [, p]) => n + p, 0)) * 100,
+    ),
+    weight: 10,
+    note: rows.map(([label, , has]) => `${label} ${has ? "✓" : "✗"}`).join(" · "),
+  };
+
   // 6. Platform tactics — origin-level CrUX vs URL-level + INP
-  let platformTactics = { score: 50, weight: 10, note: "" };
+  let platformTactics: GeoDimension = {
+    score: null,
+    weight: 10,
+    note: "Google has no real-visitor speed data for this page, or no key is set for it.",
+  };
   try {
     const crux = await fetchCruxData({ url });
     if (crux.hasData && crux.metrics.inp) {
@@ -187,23 +214,24 @@ export async function runGeoScore(
   }
 
   // Composite (weighted average)
+  const scored = [citability, brandAuthority, contentEeat, technical, schema, platformTactics].filter(
+    (d): d is GeoDimension & { score: number } => d.score !== null,
+  );
   const composite = Math.round(
-    citability.score * (citability.weight / 100) +
-      brandAuthority.score * (brandAuthority.weight / 100) +
-      contentEeat.score * (contentEeat.weight / 100) +
-      technical.score * (technical.weight / 100) +
-      schema.score * (schema.weight / 100) +
-      platformTactics.score * (platformTactics.weight / 100),
+    scored.reduce((n, d) => n + d.score * d.weight, 0) / scored.reduce((n, d) => n + d.weight, 0),
   );
 
-  let summary = "";
-  if (composite >= 75) {
-    summary = `Strong GEO health (${composite}/100). Page is highly likely to be cited in AI Overviews, ChatGPT, and Perplexity. Maintain — focus on the weakest dimension.`;
-  } else if (composite >= 50) {
-    summary = `Mixed GEO health (${composite}/100). Address the lowest-scoring dimensions first. Citability + Brand authority drive 45% of the score.`;
-  } else {
-    summary = `Weak GEO health (${composite}/100). Page is largely invisible to AI search surfaces. Start with passage structure + Person/Organization schema.`;
-  }
+  // What the score is about, not a promise: nobody can say from a page's
+  // code whether an assistant will quote it.
+  const skipped = 6 - scored.length;
+  const summary =
+    (composite >= 75
+      ? "The page has most of what makes content easy for AI search to read and quote."
+      : composite >= 50
+        ? "The page has some of what helps AI search read and quote it. Start with the lowest score below."
+        : "The page is missing much of what helps AI search read and quote it. Start with the lowest score below.") +
+    (skipped > 0 ? ` ${skipped} of 6 parts couldn't be scored, so they don't count.` : "") +
+    " Whether assistants actually mention you is a separate check: AI visibility.";
 
   let clientId: number | null = null;
   if (clientIdRaw) {

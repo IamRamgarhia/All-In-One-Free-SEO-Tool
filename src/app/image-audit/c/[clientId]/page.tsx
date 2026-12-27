@@ -122,7 +122,7 @@ export default function PerClientImageAudit({
       {result?.ok && (
         <>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Tile label="Total images" value={result.total} tone="violet" />
+            <Tile label={result.onPage > result.total ? `Checked, of ${result.onPage} images` : "Total images"} value={result.total} tone="violet" />
             <Tile
               label="With issues"
               value={result.withIssues}

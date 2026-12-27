@@ -1,6 +1,6 @@
 "use server";
 
-import { decodeEntities } from "@/lib/html-text";
+import { decodeEntities, capHtml } from "@/lib/html-text";
 import { recordToolRun, type FindingDraft } from "@/lib/tool-findings";
 import { guardedFetch } from "@/lib/url-guard";
 import { guardAction } from "@/lib/action-guard";
@@ -38,7 +38,7 @@ async function fetchText(url: string, timeoutMs = 12_000): Promise<string | null
     });
     if (!res.ok) return null;
     const html = await res.text();
-    return html.slice(0, 800_000);
+    return capHtml(html);
   } catch {
     return null;
   } finally {

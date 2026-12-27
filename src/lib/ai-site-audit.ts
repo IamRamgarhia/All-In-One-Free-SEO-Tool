@@ -11,7 +11,7 @@
 
 import { guardedFetch } from "./url-guard";
 import { eq } from "drizzle-orm";
-import { attr, decodeEntities, imgTags, isArticle, metaContent } from "./html-text";
+import { attr, decodeEntities, imgTags, isArticle, metaContent, capHtml, wordCountOf } from "./html-text";
 import { db } from "@/db/client";
 import { audits, auditIssues, type NewAuditIssue } from "@/db/schema";
 import { callAI } from "./ai-call";
@@ -259,7 +259,7 @@ async function fetchPage(url: string): Promise<PageData | null> {
       headers: { "user-agent": USER_AGENT, accept: "text/html" },
       signal: ac.signal,
     });
-    const html = (await res.text()).slice(0, 1_500_000);
+    const html = capHtml(await res.text());
     const finalUrl = res.url;
 
     const headers: Record<string, string> = {};
@@ -320,7 +320,7 @@ async function fetchPage(url: string): Promise<PageData | null> {
     )
       .replace(/\s+/g, " ")
       .trim();
-    const wordCount = text.split(/\s+/).filter(Boolean).length;
+    const wordCount = wordCountOf(text);
 
     return {
       status: res.status,

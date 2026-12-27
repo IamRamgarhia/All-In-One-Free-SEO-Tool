@@ -959,11 +959,11 @@ function severityBonus(severity: string): number {
  * How much of the site to look at when hunting for orphans.
  *
  * A crawl is the most expensive thing the planner does, and it happens
- * once per run rather than once per action. Sixty pages is enough to
- * find orphans on the small sites this tool is for, and small enough
- * that a run doesn't hammer a client's server.
+ * once per run rather than once per action. Each page
+ * is asked for once. A site with more pages than this gets no orphan
+ * fixes, because a link could be on a page that wasn't read.
  */
-const LINK_CRAWL_MAX_PAGES = 60;
+const LINK_CRAWL_MAX_PAGES = 150;
 
 /** Never propose more than this many link insertions from one run. */
 const MAX_LINK_ACTIONS = 3;
@@ -1016,6 +1016,15 @@ async function planInternalLinks(clientId: number): Promise<{
   }
 
   if (analysis.orphans.length === 0) return { actions, skipped };
+  if (!analysis.complete) {
+    // "Nothing on this site links to it" is only true once every page was read.
+    skipped.push({
+      reason:
+        "Pages with no links to them: not every page could be read, so a link may exist on one that wasn't. Left alone rather than guessed.",
+      count: analysis.orphans.length,
+    });
+    return { actions, skipped };
+  }
 
   let noSource = 0;
   let noAnchor = 0;

@@ -1,6 +1,6 @@
 "use server";
 
-import { decodeEntities, metaContent } from "@/lib/html-text";
+import { decodeEntities, metaContent, capHtml, wordCountOf } from "@/lib/html-text";
 import { fetchSiteMetadata, type SiteMetadata } from "@/lib/site-metadata";
 import { saveToolRun } from "@/lib/tool-runs";
 import { guardedFetch, guardUrl } from "@/lib/url-guard";
@@ -93,7 +93,7 @@ export async function runDomainOverview(
   if (!res.ok) {
     return { ok: false, error: `Server returned ${res.status}` };
   }
-  const html = (await res.text()).slice(0, 1_500_000);
+  const html = capHtml(await res.text());
 
   const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
   // Decoded before it is measured: "&amp;" is one character in Google.
@@ -119,7 +119,7 @@ export async function runDomainOverview(
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  const wordCount = visible ? visible.split(/\s+/).length : 0;
+  const wordCount = wordCountOf(visible);
 
   // Link counts
   const links = [...html.matchAll(/<a\s+[^>]*href=(?:"([^"]*)"|'([^']*)')/gi)]

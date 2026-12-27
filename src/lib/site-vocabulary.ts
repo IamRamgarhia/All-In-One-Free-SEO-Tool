@@ -27,7 +27,7 @@
  */
 
 import { guardedFetch } from "./url-guard";
-import { decodeEntities as decodeHtml, metaContent } from "./html-text";
+import { decodeEntities as decodeHtml, metaContent, capHtml } from "./html-text";
 import { isSentenceFragment, wordsOf } from "./keyword-relevance";
 import { isInfrastructureUrl } from "./infrastructure-urls";
 
@@ -637,7 +637,7 @@ async function defaultFetch(
     if (type && !/html|xml/i.test(type)) return null;
     // Enough for the head and the main content. A page bigger than this
     // is a bundle, and its nav is in the first slice anyway.
-    const html = (await res.text()).slice(0, 400_000);
+    const html = capHtml(await res.text());
     return { url: res.url || url, html };
   } catch {
     return null;

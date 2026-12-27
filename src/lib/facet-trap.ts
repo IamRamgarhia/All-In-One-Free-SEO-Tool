@@ -23,6 +23,8 @@
  * The flagged groups are presented with the recommended fix for each.
  */
 
+import { capHtml, decodeEntities } from "./html-text";
+import { fetchRobotsPolicy, isAllowed } from "./robots-policy";
 import { guardedFetch } from "./url-guard";
 
 const USER_AGENT =
@@ -124,6 +126,7 @@ async function fetchHtml(url: string, timeoutMs = 12_000): Promise<{
   html: string | null;
   noindex: boolean;
   canonical: string | null;
+  finalUrl: string;
 }> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -132,10 +135,10 @@ async function fetchHtml(url: string, timeoutMs = 12_000): Promise<{
       headers: { "user-agent": USER_AGENT, accept: "text/html" },
       signal: ctrl.signal,
     });
-    if (!res.ok) return { html: null, noindex: false, canonical: null };
+    if (!res.ok) return { html: null, noindex: false, canonical: null, finalUrl: url };
     const xRobots = res.headers.get("x-robots-tag") ?? "";
     const headerNoindex = /\bnoindex\b/i.test(xRobots);
-    const html = (await res.text()).slice(0, 800_000);
+    const html = capHtml(await res.text());
     const metaNoindex = /<meta[^>]+name=["']robots["'][^>]+noindex/i.test(html);
     const canMatch = html.match(
       /<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i,
@@ -143,12 +146,24 @@ async function fetchHtml(url: string, timeoutMs = 12_000): Promise<{
     return {
       html,
       noindex: headerNoindex || metaNoindex,
-      canonical: canMatch?.[1] ?? null,
+      canonical: canMatch ? decodeEntities(canMatch[1]) : null,
+      finalUrl: res.url || url,
     };
   } catch {
-    return { html: null, noindex: false, canonical: null };
+    return { html: null, noindex: false, canonical: null, finalUrl: url };
   } finally {
     clearTimeout(t);
+  }
+}
+
+/** Does the canonical drop or change the parameters? */
+function pointsAway(canonical: string, url: string): boolean {
+  try {
+    const c = new URL(canonical, url);
+    const u = new URL(url);
+    return c.pathname.replace(/\/$/, "") !== u.pathname.replace(/\/$/, "") || c.search !== u.search;
+  } catch {
+    return false;
   }
 }
 
@@ -156,7 +171,7 @@ function extractInternalLinks(html: string, base: string): string[] {
   const out = new Set<string>();
   const baseHost = (() => {
     try {
-      return new URL(base).hostname;
+      return new URL(base).hostname.replace(/^www\./, "");
     } catch {
       return "";
     }
@@ -165,8 +180,9 @@ function extractInternalLinks(html: string, base: string): string[] {
   let m;
   while ((m = re.exec(html)) && out.size < 800) {
     try {
-      const u = new URL(m[1], base);
-      if (u.hostname !== baseHost) continue;
+      const u = new URL(decodeEntities(m[1]), base);
+      if (u.hostname.replace(/^www\./, "") !== baseHost) continue;
+      if (/\.(?:jpe?g|png|gif|webp|svg|pdf|zip|mp[34])$/i.test(u.pathname)) continue;
       u.hash = "";
       out.add(u.toString());
     } catch {
@@ -231,7 +247,6 @@ export async function detectFacetTraps(
     };
   }
 
-  const seen = new Set<string>([rootUrl]);
   const groupsByShape = new Map<
     string,
     { urls: Set<string>; paramKeys: string[]; canonicalAway: boolean; noindex: boolean }
@@ -250,50 +265,51 @@ export async function detectFacetTraps(
       summary: `Couldn't fetch ${rootUrl}.`,
     };
   }
-  const queue = extractInternalLinks(home.html, rootUrl).slice(0, maxPages);
-  const pagesToFetch = [rootUrl, ...queue].slice(0, maxPages);
-  const fetched: { url: string; noindex: boolean; canonical: string | null }[] = [];
-
-  // Bound concurrency to avoid hammering the site
-  const concurrency = 6;
-  let idx = 0;
-  async function worker() {
-    while (idx < pagesToFetch.length) {
-      const i = idx++;
-      const u = pagesToFetch[i];
-      if (!seen.has(u) && i > 0) continue; // dedupe
-      seen.add(u);
-      const r = i === 0
-        ? home
-        : await fetchHtml(u);
-      if (!r.html) {
-        fetched.push({ url: u, noindex: r.noindex, canonical: r.canonical });
-        continue;
+  // Read pages in rounds and note every address with parameters that is
+  // linked from them. An address counts once it is linked, read or not:
+  // that link is what sends Google there. This used to stop after the home
+  // page on every site, and so never found anything.
+  const start = home.finalUrl;
+  const robots = await fetchRobotsPolicy(new URL(start).origin, "Googlebot");
+  const fetched = new Map<string, { noindex: boolean; canonical: string | null }>();
+  const linked = new Set<string>([start]);
+  const readPerShape = new Map<string, number>();
+  const queue: string[] = [];
+  const collect = (html: string, from: string) => {
+    for (const l of extractInternalLinks(html, from)) {
+      if (linked.has(l) || linked.size > 5_000) continue;
+      linked.add(l);
+      const path = new URL(l);
+      if (!isAllowed(robots, path.pathname + path.search)) continue;
+      if (path.search) {
+        // Three of a kind are enough to see how the site treats them.
+        const n = readPerShape.get(shapeOf(l).shape) ?? 0;
+        if (n >= 3) continue;
+        readPerShape.set(shapeOf(l).shape, n + 1);
       }
-      fetched.push({ url: u, noindex: r.noindex, canonical: r.canonical });
-      // Collect more links from inner pages too — but only if it's a new shape
-      // (avoids exploding the crawl on facet pages themselves)
-      const sh = shapeOf(u).shape;
-      if (
-        groupsByShape.has(sh) &&
-        (groupsByShape.get(sh)?.urls.size ?? 0) > 4
-      ) {
-        // already have plenty in this shape — skip extracting more links from it
-        continue;
-      }
-      const links = extractInternalLinks(r.html, u);
-      for (const l of links) {
-        if (!seen.has(l) && pagesToFetch.length < maxPages * 4) {
-          pagesToFetch.push(l);
-        }
-      }
+      queue.push(l);
     }
+  };
+  fetched.set(start, { noindex: home.noindex, canonical: home.canonical });
+  collect(home.html, start);
+  while (queue.length > 0 && fetched.size < maxPages) {
+    // Listings are where filters live, so short addresses go first.
+    queue.sort((a, b) => a.split("/").length - b.split("/").length);
+    const batch = queue.splice(0, Math.min(6, maxPages - fetched.size));
+    await Promise.all(
+      batch.map(async (u) => {
+        const r = await fetchHtml(u);
+        if (!r.html) return;
+        fetched.set(u, { noindex: r.noindex, canonical: r.canonical });
+        collect(r.html, r.finalUrl);
+      }),
+    );
   }
-  const workers = Array.from({ length: concurrency }, () => worker());
-  await Promise.all(workers);
 
   // Group all fetched URLs by shape
-  for (const f of fetched) {
+  for (const url of linked) {
+    const read = fetched.get(url);
+    const f = { url, noindex: read?.noindex ?? false, canonical: read?.canonical ?? null };
     let shInfo: ReturnType<typeof shapeOf>;
     try {
       shInfo = shapeOf(f.url);
@@ -301,6 +317,9 @@ export async function detectFacetTraps(
       continue;
     }
     if (shInfo.paramKeys.length === 0) continue; // skip clean URLs — they're fine
+    // Google never reads an address robots.txt blocks, so it wastes nothing.
+    const address = new URL(f.url);
+    if (!isAllowed(robots, address.pathname + address.search)) continue;
     const g = groupsByShape.get(shInfo.shape) ?? {
       urls: new Set<string>(),
       paramKeys: shInfo.paramKeys,
@@ -308,7 +327,7 @@ export async function detectFacetTraps(
       noindex: false,
     };
     g.urls.add(f.url);
-    if (f.canonical && f.canonical !== f.url) g.canonicalAway = true;
+    if (f.canonical && pointsAway(f.canonical, f.url)) g.canonicalAway = true;
     if (f.noindex) g.noindex = true;
     groupsByShape.set(shInfo.shape, g);
   }
@@ -374,7 +393,7 @@ export async function detectFacetTraps(
 
   let summary = "";
   if (overall === "low") {
-    summary = `${domain}: no significant facet/filter URL traps detected in the sampled crawl.`;
+    summary = `${domain}: no filter-page trap found in the ${fetched.size} page${fetched.size === 1 ? "" : "s"} read and ${linked.size} addresses they link to.${linked.size < 5 ? " That is very few: if the site has more, its links are probably built with JavaScript, which this check doesn't run." : ""}`;
   } else if (overall === "medium") {
     summary = `${domain}: a couple of filter-shaped URL groups found. Double-check that they have noindex or canonical-away signals.`;
   } else {
@@ -383,9 +402,9 @@ export async function detectFacetTraps(
 
   return {
     domain,
-    pagesScanned: fetched.length,
+    pagesScanned: fetched.size,
     groups,
-    totalCrawlableUrls: fetched.length,
+    totalCrawlableUrls: linked.size,
     uniqueShapes: groupsByShape.size,
     facetUrlCount,
     overall,

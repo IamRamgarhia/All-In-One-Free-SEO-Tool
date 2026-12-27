@@ -12,6 +12,7 @@
  *      via the existing bridge.
  */
 
+import { capHtml } from "./html-text";
 import { guardedFetch } from "./url-guard";
 import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
@@ -220,7 +221,7 @@ async function fetchCurrentMeta(
       signal: ac.signal,
     });
     if (!res.ok) return { title: "", description: "" };
-    const html = (await res.text()).slice(0, 200_000);
+    const html = capHtml(await res.text());
     const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
     const descMatch = html.match(
       /<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i,

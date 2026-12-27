@@ -1,7 +1,8 @@
 "use server";
 
 import { callAI } from "@/lib/ai-call";
-import { decodeEntities } from "@/lib/html-text";
+import { capHtml, headingText } from "@/lib/html-text";
+import { countActionLinks, detectFriction, detectIntent, openingText, timeToAnswer } from "@/lib/page-experience";
 import { measureCwv } from "@/lib/local-cwv";
 import { scanCwv } from "@/lib/pagespeed";
 import { recordToolRun } from "@/lib/tool-findings";
@@ -12,10 +13,12 @@ import { guardAction } from "@/lib/action-guard";
 
 export type SxoAudit = {
   url: string;
-  primaryPersona: string;
+  /** Null without an AI to work it out. */
+  primaryPersona: string | null;
   intent: "informational" | "commercial" | "transactional" | "navigational";
   pagePromise: { ok: boolean; note: string };
-  timeToAnswer: { score: number; note: string };
+  /** Score is null when the question does not fit the page. */
+  timeToAnswer: { score: number | null; note: string };
   nextStep: { ok: boolean; note: string };
   friction: { score: number; items: string[] };
   /** score is null when nothing could measure it. */
@@ -61,117 +64,12 @@ async function fetchHtml(url: string): Promise<string | null> {
       redirect: "follow",
     });
     if (!res.ok) return null;
-    return (await res.text()).slice(0, 600_000);
+    return capHtml(await res.text());
   } catch {
     return null;
   } finally {
     clearTimeout(t);
   }
-}
-
-const ACTION_WORDS =
-  /\b(?:buy|sign\s*up|get started|download|book|contact|try|start|learn more|read more|explore|browse|shop|order|create|generate)\b/i;
-
-/** Links and buttons that name an action, however deeply the text is nested. */
-function countActionLinks(html: string): number {
-  return [...html.matchAll(/<(a|button)\b[^>]*>([\s\S]*?)<\/\1>/gi)].filter((m) => {
-    const text = m[2].replace(/<[^>]+>/g, " ").trim();
-    return text.length <= 80 && ACTION_WORDS.test(text);
-  }).length;
-}
-
-function detectFriction(html: string): string[] {
-  const items: string[] = [];
-  // Cookie banner
-  // Matched on the element, not the words: a privacy link in the footer
-  // mentions cookies too.
-  const markup = html.replace(/<script[\s\S]*?<\/script>/gi, "");
-  if (
-    /<(?:div|section|aside|dialog|form)\b[^>]*(?:id|class|aria-label)=["'][^"']*(?:cookie|consent|gdpr)/i.test(markup)
-  ) {
-    items.push("Cookie banner in the page — check it doesn't cover the first screen");
-  }
-  // Pop-up / modal
-  if (/<div[^>]*class=["'][^"']*(popup|modal|overlay|lightbox)/i.test(html)) {
-    items.push("Pop-up / modal markup present — verify it isn't on initial load");
-  }
-  // Newsletter signup interstitial
-  if (
-    /subscribe[^<]{0,30}newsletter|sign up[^<]{0,30}email/i.test(html) &&
-    /<form[^>]*>/i.test(html)
-  ) {
-    items.push("Newsletter signup detected — common dwell-time killer when interstitial");
-  }
-  // Excessive ad slots
-  const adSlots = (html.match(/adsbygoogle|google_ad_|data-ad-slot/g) ?? []).length;
-  if (adSlots >= 4) {
-    items.push(`${adSlots} ad slots detected — heavy ads correlate with pogo-sticking`);
-  }
-  // Auto-playing video
-  if (/<video[^>]+autoplay/i.test(html)) {
-    items.push("Auto-playing video on the page");
-  }
-  // No clear CTA on the page (no buttons with action-y text)
-  const ctas = countActionLinks(html);
-  if (ctas === 0) {
-    items.push("No clear action button detected — users have no obvious next step");
-  }
-  return items;
-}
-
-function detectIntent(
-  url: string,
-  html: string,
-): "informational" | "commercial" | "transactional" | "navigational" {
-  const u = url.toLowerCase();
-  if (
-    u.includes("/buy") ||
-    u.includes("/checkout") ||
-    u.includes("/cart") ||
-    u.includes("/order")
-  )
-    return "transactional";
-  if (
-    u.includes("/pricing") ||
-    u.includes("/plans") ||
-    u.includes("/compare") ||
-    u.includes("/vs") ||
-    u.includes("/alternative")
-  )
-    return "commercial";
-  if (
-    u.includes("/login") ||
-    u.includes("/sign-in") ||
-    u.includes("/contact") ||
-    u.includes("/about")
-  )
-    return "navigational";
-  if (
-    u.includes("/blog/") ||
-    u.includes("/guide") ||
-    u.includes("/learn") ||
-    u.includes("/how-to") ||
-    u.includes("/what-is")
-  )
-    return "informational";
-  // Look at content
-  if (/(?:add to cart|buy now|checkout|book now)/i.test(html)) return "transactional";
-  if (/(?:pricing|plans|free trial|start trial)/i.test(html)) return "commercial";
-  return "informational";
-}
-
-function detectFirstParagraphLength(html: string): number {
-  // Strip head & nav before measuring "above-the-fold" content density
-  const body =
-    html.match(/<body[^>]*>([\s\S]*?)<\/body>/i)?.[1] ??
-    html;
-  // The text under the heading. This used to accept the heading itself.
-  const afterH1 = body.split(/<\/h1>/i).slice(1).join("</h1>") || body;
-  for (const m of afterH1.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)) {
-    const length = m[1].replace(/<[^>]+>/g, "").trim().length;
-    if (length >= 20) return length;
-  }
-  return 0;
 }
 
 export async function runSxoAudit(
@@ -197,47 +95,27 @@ export async function runSxoAudit(
 
   const intent = detectIntent(url, html);
 
-  // Page promise: H1 + first paragraph cohesion
-  const h1 = html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] ?? "";
-  const h1Text = decodeEntities(h1.replace(/<[^>]+>/g, " "))
-    .replace(/\s+/g, " ")
-    .trim();
-  const firstParaLen = detectFirstParagraphLength(html);
+  // Page promise: the heading, and something under it that explains it.
+  const h1Text = headingText(html);
+  const opening = openingText(html);
   const pagePromise = {
-    ok: !!h1Text && firstParaLen >= 60,
-    note: h1Text
-      ? `H1: "${h1Text.slice(0, 80)}". First content block: ${firstParaLen} chars.`
-      : "No H1 — page promise unclear.",
+    ok: !!h1Text && opening.length > 0,
+    note: !h1Text
+      ? "No main heading (H1), so nothing states what the page is about."
+      : opening
+        ? `Heading: "${h1Text.slice(0, 80)}", followed by an introduction.`
+        : `Heading: "${h1Text.slice(0, 80)}". Little or no text follows it.`,
   };
 
-  // Time-to-answer — look for TL;DR / summary / definition opener
-  const stripped = html
-    .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/<style[\s\S]*?<\/style>/gi, "")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  const opensWithDef = /^[^.]{20,200}\b(is|are|means|measures)\b/i.test(
-    stripped.slice(0, 500),
-  );
-  const hasTldr = /tl;?dr|in short|summary[:\s]|key takeaway/i.test(
-    stripped.slice(0, 1500),
-  );
-  let ttaScore = 40;
-  if (opensWithDef) ttaScore += 30;
-  if (hasTldr) ttaScore += 30;
-  const timeToAnswer = {
-    score: Math.min(100, ttaScore),
-    note: `${opensWithDef ? "Opens with a direct definition. " : "Doesn't open with a direct answer. "}${hasTldr ? "Has TL;DR / summary." : "No TL;DR found."}`,
-  };
+  const answer = timeToAnswer(html, url, intent);
 
   // Next step
   const ctaCount = countActionLinks(html);
   const nextStep = {
     ok: ctaCount >= 1,
     note: ctaCount > 0
-      ? `${ctaCount} action-oriented CTAs detected.`
-      : "No clear CTA — dead-end page risk.",
+      ? `${ctaCount} button${ctaCount === 1 ? "" : "s"} or link${ctaCount === 1 ? "" : "s"} offer${ctaCount === 1 ? "s" : ""} a next step.`
+      : "No button or link that clearly offers a next step.",
   };
 
   // Friction
@@ -272,18 +150,31 @@ export async function runSxoAudit(
   const aiPrompt = `Page: ${url}
 Intent: ${intent}
 H1: ${h1Text}
-First content opens with definition: ${opensWithDef ? "yes" : "no"}
+Text under the heading: ${opening.slice(0, 300) || "none"}
+Time to answer: ${answer.note}
 CTA buttons: ${ctaCount}
 Friction items: ${frictionItems.join("; ") || "none"}
 Speed score: ${cwvScore === null ? "not measured" : `${cwvScore}/100`}
 
 Output a JSON object with: { "primaryPersona": "<one phrase>", "recommendations": ["<specific fix>", ...] }. 3-5 recommendations, each <120 chars. Prioritize SXO (search experience optimization) actions: opening clarity, removing friction, sharpening next step, satisfying intent.`;
 
-  let primaryPersona = "Default persona — couldn't infer.";
+  let primaryPersona: string | null = null;
+  // Only what this page needs. The same three lines used to appear on
+  // every page, including ones that already did all three.
   let recommendations: string[] = [
-    "Open the page with a direct definition or value statement.",
-    "Ensure at least one prominent CTA is visible in the first viewport.",
-    "Remove or delay non-essential interstitials (cookies, popups).",
+    ...(pagePromise.ok
+      ? []
+      : [
+          h1Text
+            ? "Add a sentence or two under the main heading saying what the page offers."
+            : "Add one main heading (H1) that says what the page is about.",
+        ]),
+    ...(answer.score !== null && answer.score < 70
+      ? ["Answer the reader's question in the first sentence, then explain."]
+      : []),
+    ...(nextStep.ok ? [] : ["Add a clear button or link for what the visitor should do next."]),
+    ...frictionItems,
+    ...(cwvScore !== null && cwvScore < 80 ? ["Speed up the page: run the page speed tool for the causes."] : []),
   ];
   const aiText = await callAI({
     system:
@@ -316,7 +207,7 @@ Output a JSON object with: { "primaryPersona": "<one phrase>", "recommendations"
   // SXO composite
   const parts = [
     pagePromise.ok ? 100 : 30,
-    timeToAnswer.score,
+    ...(answer.score === null ? [] : [answer.score]),
     nextStep.ok ? 100 : 20,
     frictionScore,
     ...(cwvScore === null ? [] : [cwvScore]),
@@ -328,7 +219,7 @@ Output a JSON object with: { "primaryPersona": "<one phrase>", "recommendations"
     primaryPersona,
     intent,
     pagePromise,
-    timeToAnswer,
+    timeToAnswer: answer,
     nextStep,
     friction: { score: frictionScore, items: frictionItems },
     cwv: { score: cwvScore, lcpMs, cls },
@@ -347,24 +238,23 @@ Output a JSON object with: { "primaryPersona": "<one phrase>", "recommendations"
           ? "Little under the heading says what the page offers"
           : "Page promise is unclear — no H1",
       category: "Page promise",
-      severity: pagePromise.ok ? "pass" : h1Text ? "medium" : "critical",
+      severity: pagePromise.ok ? "pass" : h1Text ? "low" : "medium",
       details: pagePromise.note,
     },
-    {
-      signature: "sxo.time_to_answer",
-      title:
-        timeToAnswer.score >= 70
-          ? "Time-to-answer is solid"
-          : "Slow time-to-answer — readers wait for the point",
-      category: "Time-to-answer",
-      severity:
-        timeToAnswer.score >= 70
-          ? "pass"
-          : timeToAnswer.score >= 40
-            ? "medium"
-            : "high",
-      details: timeToAnswer.note,
-    },
+    ...(answer.score === null
+      ? []
+      : [
+          {
+            signature: "sxo.time_to_answer",
+            title:
+              answer.score >= 70
+                ? "The page answers early"
+                : "The page explains before it answers",
+            category: "Time-to-answer",
+            severity: (answer.score >= 70 ? "pass" : "medium") as RawFinding["severity"],
+            details: answer.note,
+          },
+        ]),
     {
       signature: "sxo.next_step",
       title: nextStep.ok
@@ -374,12 +264,12 @@ Output a JSON object with: { "primaryPersona": "<one phrase>", "recommendations"
       severity: nextStep.ok ? "pass" : "high",
       details: nextStep.note,
     },
-    ...frictionItems.map((item, i): RawFinding => ({
-      signature: `sxo.friction.${i}.${item.slice(0, 32).replace(/\W+/g, "_").toLowerCase()}`,
+    ...frictionItems.map((item): RawFinding => ({
+      signature: `sxo.friction.${item.slice(0, 32).replace(/\W+/g, "_").toLowerCase()}`,
       title: item,
       category: "Friction",
-      severity: "medium",
-      details: "Detected on initial page render — verify it isn't blocking the above-the-fold experience.",
+      severity: "low",
+      details: "Found in the page's code. Whether it covers the screen needs a look in a browser.",
     })),
     ...(cwvScore === null
       ? []
