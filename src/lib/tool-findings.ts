@@ -20,9 +20,9 @@
  * status a human already set, the failure isolation — happens here.
  */
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, max } from "drizzle-orm";
 import { db } from "@/db/client";
-import { toolFindings, type ToolFinding } from "@/db/schema";
+import { toolFindings, toolRuns, type ToolFinding } from "@/db/schema";
 import { saveToolRun } from "./tool-runs";
 import { clientIdFromRequest } from "./client-context";
 
@@ -157,7 +157,14 @@ export async function openToolFindings(
     // needs the newest few per tool.
     .limit(2000);
 
-  return pickOpenFindings(rows);
+  // A run that found nothing leaves no rows above, so ask for the runs too.
+  const latest = await db
+    .select({ toolId: toolRuns.toolId, runId: max(toolRuns.id) })
+    .from(toolRuns)
+    .where(eq(toolRuns.clientId, clientId))
+    .groupBy(toolRuns.toolId);
+
+  return pickOpenFindings(rows, new Map(latest.map((r) => [r.toolId, r.runId ?? 0])));
 }
 
 export type FindingRowForPicking = {
@@ -179,18 +186,23 @@ export type FindingRowForPicking = {
  * the counting rule can be tested: over-counting here is invisible —
  * every number simply grows a little each week, which reads as a site
  * getting worse rather than as a bug.
+ *
+ * `latestRuns` is each tool's newest run, including the clean ones. Without
+ * it a fixed problem was reported forever: the run that found nothing has no
+ * rows, so the last run that did find something still looked newest.
  */
 export function pickOpenFindings(
   rows: readonly FindingRowForPicking[],
+  latestRuns: ReadonlyMap<string, number> = new Map(),
 ): OpenToolFinding[] {
   // Rows arrive newest-run-first, so the first run id seen for a tool is
   // its latest run and every later one is history.
-  const latestRunFor = new Map<string, number>();
+  const latestRunFor = new Map<string, number>(latestRuns);
   const out: OpenToolFinding[] = [];
   for (const r of rows) {
     const latest = latestRunFor.get(r.toolId);
     if (latest === undefined) latestRunFor.set(r.toolId, r.runId);
-    else if (r.runId !== latest) continue;
+    else if (r.runId < latest) continue;
     if (r.status !== "new" || r.severity === "pass") continue;
     out.push({
       id: r.id,

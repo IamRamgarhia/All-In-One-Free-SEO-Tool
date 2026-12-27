@@ -87,6 +87,7 @@ Strict rules:
 - Third sentence: next priority — what to focus on next, grounded in the data given.
 - No marketing fluff. No "we are excited to". Direct, factual, professional.
 - Plain language. Use "you/your" where natural.
+- An issue is only on the pages listed for it. Never say it affects the whole site, or "your pages", when it is on a few.
 - Total length: 50-90 words.`;
 
 export async function generateExecSummary(

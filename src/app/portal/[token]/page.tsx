@@ -18,7 +18,7 @@ import { ScoreGauge } from "@/components/ui/score-gauge";
 import { displayName, loadBrand } from "@/lib/brand";
 import { SnapshotSparklines } from "@/components/snapshot-sparklines";
 import { PortalChat } from "./portal-chat";
-import { isOpenTask } from "@/lib/task-status";
+import { isClientFacingTask } from "@/lib/task-status";
 
 /**
  * The browser tab is a white-label leak nobody notices until a client
@@ -98,7 +98,7 @@ export default async function PortalPage({
 
   // A skipped task is one we decided against. Showing it to the client
   // as outstanding work is the opposite of what skipping it meant.
-  const open = allTasks.filter((t) => isOpenTask(t.status));
+  const open = allTasks.filter(isClientFacingTask);
   const done = allTasks.filter((t) => t.status === "done");
   const recentDone = [...done]
     .sort(

@@ -11,7 +11,7 @@ import {
   tasks,
 } from "@/db/schema";
 import { callAI } from "@/lib/ai-call";
-import { isOpenTask } from "@/lib/task-status";
+import { isClientFacingTask } from "@/lib/task-status";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 export type PortalChatMessage = {
@@ -127,7 +127,7 @@ async function loadClientContext(clientId: number): Promise<string> {
     .select()
     .from(tasks)
     .where(eq(tasks.clientId, clientId));
-  const open = allTasks.filter((t) => isOpenTask(t.status));
+  const open = allTasks.filter(isClientFacingTask);
   const done = [...allTasks.filter((t) => t.status === "done")]
     .sort(
       (a, b) =>

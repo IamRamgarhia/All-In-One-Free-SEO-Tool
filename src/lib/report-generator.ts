@@ -37,7 +37,7 @@ import {
   type Ga4DailyTraffic,
 } from "./google-data";
 import { loadBrand, type Brand } from "./brand";
-import { isOpenTask } from "./task-status";
+import { isClientFacingTask } from "./task-status";
 
 type Color = string;
 
@@ -132,6 +132,29 @@ export function groupIssues<T extends { type: string; severity: string; url: str
 
 function severityRank(s: string): number {
   return { critical: 4, high: 3, medium: 2, low: 1 }[s] ?? 0;
+}
+
+/**
+ * The worst issues, each with how much of the site it covers. Given only
+ * "Page has noindex set", the summary told a client Google could not index
+ * their pages when it was the privacy and terms pages.
+ */
+export function summaryIssues(
+  issues: readonly { type: string; severity: string; url: string; message: string }[],
+  pagesCrawled: number | null,
+): { type: string; severity: string; message: string }[] {
+  return groupIssues(issues)
+    .sort((a, b) => severityRank(b.severity) - severityRank(a.severity))
+    .slice(0, 5)
+    .map((i) => {
+      const of = pagesCrawled ? ` of ${pagesCrawled} checked` : "";
+      const shown = i.urls.slice(0, 3).join(", ") + (i.urls.length > 3 ? ", …" : "");
+      return {
+        type: i.type.replace(/_/g, " "),
+        severity: i.severity,
+        message: `${i.message} (${i.urls.length} ${i.urls.length === 1 ? "page" : "pages"}${of}: ${shown})`,
+      };
+    });
 }
 
 export type ReportTemplate =
@@ -282,7 +305,7 @@ export async function generateReportPdf(
   // Skipped means "decided against", and the client report is the wrong
   // place to keep proposing it. It was landing in the recommendations
   // section because this asked for everything that was not done.
-  const openTasks = allTasks.filter((t) => isOpenTask(t.status));
+  const openTasks = allTasks.filter(isClientFacingTask);
 
   // Manually-logged backlinks built in the last 30 days — these flow
   // straight from the user's link log into "Links built this period."
@@ -521,14 +544,7 @@ export async function generateReportPdf(
     .orderBy(desc(aiSuggestions.updatedAt))
     .limit(40);
 
-  const topIssues = groupIssues(allIssues)
-    .sort((a, b) => severityRank(b.severity) - severityRank(a.severity))
-    .slice(0, 5)
-    .map((i) => ({
-      type: i.type,
-      severity: i.severity,
-      message: i.message,
-    }));
+  const topIssues = summaryIssues(allIssues, latest?.pagesCrawled ?? null);
 
   // Pull real Google data in parallel when properties are linked.
   // All return [] on any failure (token issue, quota, etc.) so the report

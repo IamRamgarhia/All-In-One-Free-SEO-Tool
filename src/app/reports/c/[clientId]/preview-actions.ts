@@ -4,7 +4,7 @@ import { eq, desc, and } from "drizzle-orm";
 import { db } from "@/db/client";
 import { audits, auditIssues, clients, tasks } from "@/db/schema";
 import { generateExecSummary, staleAuditDate, type ExecSummaryDataPoint } from "@/lib/ai-summary";
-import { groupIssues } from "@/lib/report-generator";
+import { summaryIssues } from "@/lib/report-generator";
 import {
   getGa4OrganicTraffic,
   getGscQuickWins,
@@ -12,12 +12,10 @@ import {
   type Ga4DailyTraffic,
   type GscKeyword,
 } from "@/lib/google-data";
-import { isOpenTask } from "@/lib/task-status";
+import { isClientFacingTask } from "@/lib/task-status";
 import { comparePeriodHalves } from "@/lib/period-compare";
 import { guardAction } from "@/lib/action-guard";
 
-const severityRank = (s: string) =>
-  ({ critical: 4, high: 3, medium: 2, low: 1 })[s] ?? 0;
 
 export type ExecPreviewResult =
   | {
@@ -79,12 +77,9 @@ export async function previewExecSummary(
   const doneTasks = allTasks.filter(
     (t) => t.status === "done" && t.updatedAt >= periodCutoff,
   );
-  const openTasks = allTasks.filter((t) => isOpenTask(t.status));
+  const openTasks = allTasks.filter(isClientFacingTask);
 
-  const topIssues = groupIssues(allIssues)
-    .sort((a, b) => severityRank(b.severity) - severityRank(a.severity))
-    .slice(0, 5)
-    .map((i) => ({ type: i.type, severity: i.severity, message: i.message }));
+  const topIssues = summaryIssues(allIssues, latest?.pagesCrawled ?? null);
 
   const [gscTop, gscQuickWins, ga4Daily]: [
     GscKeyword[],

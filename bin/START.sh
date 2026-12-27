@@ -208,12 +208,11 @@ fi
 # ---- 6. Fresh log on each start
 : > dev-server.log
 
-# ---- 7. Start detached. HOSTNAME=127.0.0.1 binds to loopback so LAN
+# ---- 7. Start detached. scripts/next-serve.cjs binds to 127.0.0.1 so LAN
 #         devices can't reach us. Override with SEO_BIND_HOST=0.0.0.0.
-HOST_BIND="${SEO_BIND_HOST:-127.0.0.1}"
 echo "Starting SEO Tool on port $PORT..."
 echo "(first launch can take 30-90 seconds while it compiles)"
-PORT="$PORT" HOSTNAME="$HOST_BIND" nohup $PM run "$RUN_CMD" >dev-server.log 2>&1 &
+PORT="$PORT" nohup $PM run "$RUN_CMD" >dev-server.log 2>&1 &
 echo "$!" > .dev-server.pid
 
 # ---- 8. Wait for /api/v1/health (cheap JSON, doesn't trigger dev compile)

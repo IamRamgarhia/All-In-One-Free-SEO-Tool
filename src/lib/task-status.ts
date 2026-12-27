@@ -17,6 +17,15 @@ export function isOpenTask(status: string): boolean {
   return status === "todo" || status === "in_progress";
 }
 
+/**
+ * Open work worth showing the client. The 30-day calendar is the
+ * freelancer's own schedule: "Connect Google Search Console" and "Weekly
+ * review" were being sent to clients as recommendations.
+ */
+export function isClientFacingTask(task: { status: string; source: string | null }): boolean {
+  return isOpenTask(task.status) && task.source !== "auto_calendar";
+}
+
 /** Dealt with — either finished or deliberately not doing it. */
 export function isClosedTask(status: string): boolean {
   return !isOpenTask(status);

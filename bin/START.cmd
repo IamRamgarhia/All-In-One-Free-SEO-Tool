@@ -231,12 +231,9 @@ if exist ".next\BUILD_ID" if not "%SEO_FORCE_DEV%"=="1" set "RUN_CMD=start:daily
 
 REM ---- 5. Write a small batch shim and launch it under PowerShell's
 REM Start-Process so the window stays hidden and paths with spaces work.
-if "%SEO_BIND_HOST%"=="" set "SEO_BIND_HOST=127.0.0.1"
-
 > ".dev-server.cmd" (
   echo @echo off
   echo set PORT=%PORT%
-  echo set HOSTNAME=%SEO_BIND_HOST%
   echo %PM% run %RUN_CMD%
 )
 type nul > dev-server.log

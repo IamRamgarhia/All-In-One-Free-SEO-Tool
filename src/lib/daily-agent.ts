@@ -15,7 +15,7 @@
  * Each step is wrapped so a failure in one doesn't block the next.
  */
 
-import { desc, eq, lt, lte, gt, and, isNotNull, notExists, sql } from "drizzle-orm";
+import { desc, eq, lt, lte, gt, and, isNotNull, max, notExists, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { audits, clients, keywords, keywordRankings } from "@/db/schema";
 import { getSetting, setSetting } from "./settings-store";
@@ -258,18 +258,25 @@ async function sweepOrphanedAudits(): Promise<string> {
   return `marked ${orphans.length} orphaned audit(s) as failed`;
 }
 
-async function refreshStaleAudits(): Promise<string> {
+/**
+ * Clients whose newest crawl is over a week old, each once. This listed a
+ * client once per old audit, so one site was crawled five times in a row
+ * and the others never got a turn.
+ */
+export async function clientsWithStaleAudits(): Promise<{ id: number }[]> {
   const cutoff = new Date(Date.now() - STALE_AUDIT_MS);
-  const staleClients = await db
-    .select({ id: clients.id, lastAudit: audits.completedAt })
+  return db
+    .select({ id: clients.id })
     .from(clients)
-    .leftJoin(audits, eq(audits.clientId, clients.id))
-    .where(
-      and(
-        isNotNull(audits.completedAt),
-        lte(audits.completedAt, cutoff),
-      ),
-    );
+    .innerJoin(audits, eq(audits.clientId, clients.id))
+    .where(and(eq(audits.kind, "crawler"), isNotNull(audits.completedAt)))
+    .groupBy(clients.id)
+    .having(lte(max(audits.completedAt), sql.param(cutoff, audits.completedAt)))
+    .orderBy(max(audits.completedAt));
+}
+
+async function refreshStaleAudits(): Promise<string> {
+  const staleClients = await clientsWithStaleAudits();
 
   if (staleClients.length === 0) return "no stale audits";
   // Cap how many we re-audit per day so we don't pummel sites

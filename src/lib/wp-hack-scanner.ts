@@ -195,7 +195,9 @@ export async function scanWordPressHack(
     /wp-content|wp-includes|wp-json|<meta[^>]+generator[^>]+wordpress/i.test(html);
 
   // 2. Cloaking detection — does Googlebot version differ significantly?
-  if (bot && Math.abs(bot.html.length - html.length) > 50_000) {
+  // A firewall refusing a visitor that only claims to be Googlebot is not
+  // cloaking; the real one is recognised by its address.
+  if (bot && bot.status < 400 && Math.abs(bot.html.length - html.length) > 50_000) {
     iocs.push({
       id: "cloaking-suspected",
       severity: "high",
