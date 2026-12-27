@@ -223,7 +223,9 @@ export function PlaybookForm({
             </header>
             {state.playbook.backlinks.length === 0 ? (
               <p className="px-5 py-6 text-sm text-muted-foreground">
-                No external mentions surfaced.
+                {state.playbook.backlinksError
+                  ? `Couldn't look for links this time, so this is not a "no". ${state.playbook.backlinksError}`
+                  : "No links or mentions found."}
               </p>
             ) : (
               <ul className="divide-y divide-white/[0.04] max-h-[360px] overflow-y-auto">

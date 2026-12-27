@@ -20,7 +20,8 @@
  * No paid APIs, no embedding model, no third-party NLP service.
  */
 
-import { capHtml } from "./html-text";
+import { capHtml, wordCountOf } from "./html-text";
+import { meaningfulWords } from "./keyword-relevance";
 import { guardedFetch } from "./url-guard";
 import { scanSerpResults } from "./serp-scanner";
 
@@ -138,7 +139,7 @@ export function gradeAgainstCorpus(opts: {
   insights: CorpusInsights;
 }): GradeResult {
   const userTokens = tokenize(opts.content);
-  const userWordCount = userTokens.length;
+  const userWordCount = wordCountOf(opts.content);
   const userTermSet = new Set(userTokens);
   const target = opts.targetKeyword.toLowerCase();
 
@@ -309,14 +310,13 @@ async function fetchAndParse(
     const text = decode(cleaned.replace(/<[^>]+>/g, " "))
       .replace(/\s+/g, " ")
       .trim();
-    const tokens = tokenize(text);
 
     return {
       url,
       title,
       text,
       headings,
-      wordCount: tokens.length,
+      wordCount: wordCountOf(text),
       keywordOccurrences: countKeywordHits(text, targetKeyword.toLowerCase()),
     };
   } catch {
@@ -326,12 +326,8 @@ async function fetchAndParse(
   }
 }
 
-function tokenize(text: string): string[] {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9'\-\s]/g, " ")
-    .split(/\s+/)
-    .filter((w) => w.length >= 3 && w.length <= 28 && !STOP_WORDS.has(w));
+export function tokenize(text: string): string[] {
+  return meaningfulWords(text).filter((w) => w.length <= 40 && !STOP_WORDS.has(w));
 }
 
 function countKeywordHits(text: string, target: string): number {

@@ -1,6 +1,8 @@
 "use server";
 
-import { decodeEntities, capHtml } from "@/lib/html-text";
+import { decodeEntities, capHtml, tidyHtml } from "@/lib/html-text";
+import { sitemapUrls } from "@/lib/internal-link-graph";
+import { phrasePattern } from "@/lib/keyword-relevance";
 import { recordToolRun, type FindingDraft } from "@/lib/tool-findings";
 import { guardedFetch } from "@/lib/url-guard";
 import { guardAction } from "@/lib/action-guard";
@@ -37,8 +39,9 @@ async function fetchText(url: string, timeoutMs = 12_000): Promise<string | null
       headers: { "user-agent": UA, accept: "text/html" },
     });
     if (!res.ok) return null;
-    const html = await res.text();
-    return capHtml(html);
+    // A sitemap or a picture is not a page anyone can put a link on.
+    if (!/html/i.test(res.headers.get("content-type") ?? "text/html")) return null;
+    return tidyHtml(capHtml(await res.text()));
   } catch {
     return null;
   } finally {
@@ -66,7 +69,7 @@ function extractInternalLinks(html: string, base: string): string[] {
     try {
       const u = new URL(href, base);
       if (u.protocol !== "http:" && u.protocol !== "https:") continue;
-      if (u.hostname !== baseHost) continue;
+      if (u.hostname.replace(/^www\./, "") !== baseHost.replace(/^www\./, "")) continue;
       // Strip fragment, normalize trailing slash
       u.hash = "";
       out.add(u.toString());
@@ -77,17 +80,19 @@ function extractInternalLinks(html: string, base: string): string[] {
   return Array.from(out);
 }
 
+/**
+ * The page's own words. A keyword in the menu is on every page of the
+ * site and is not a place to put a link.
+ */
 function strip(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
+  return decodeEntities(
+    html
+      .replace(/<head\b[\s\S]*?<\/head>/i, " ")
+      .replace(/<(script|style|noscript|svg|nav|header|footer|aside|form)\b[\s\S]*?<\/\1>/gi, " ")
+      .replace(/<[^>]+>/g, " "),
+  )
     .replace(/\s+/g, " ")
     .trim();
-}
-
-function escapeRegex(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function findPhraseContext(
@@ -95,11 +100,10 @@ function findPhraseContext(
   phrase: string,
   contextChars = 90,
 ): string | null {
-  const re = new RegExp(`\\b${escapeRegex(phrase)}\\b`, "i");
-  const m = text.match(re);
+  const m = text.match(phrasePattern(phrase));
   if (!m || m.index === undefined) return null;
   const start = Math.max(0, m.index - contextChars);
-  const end = Math.min(text.length, m.index + phrase.length + contextChars);
+  const end = Math.min(text.length, m.index + m[0].length + contextChars);
   let snippet = text.slice(start, end);
   if (start > 0) snippet = "…" + snippet;
   if (end < text.length) snippet = snippet + "…";
@@ -108,11 +112,12 @@ function findPhraseContext(
 
 function pageLinksTo(html: string, target: string, base: string): boolean {
   const links = extractInternalLinks(html, base);
-  return links.some(
-    (l) =>
-      l.replace(/\/$/, "") === target.replace(/\/$/, "") ||
-      l.replace(/^https?:\/\//, "") === target.replace(/^https?:\/\//, ""),
-  );
+  return links.some((l) => bare(l) === bare(target));
+}
+
+/** One spelling per page: http, www and a last slash do not make another. */
+function bare(url: string): string {
+  return url.replace(/^https?:\/\/(?:www\.)?/i, "").replace(/#.*$/, "").replace(/\/$/, "");
 }
 
 /**
@@ -181,40 +186,35 @@ export async function suggestInternalLinks(input: {
   const seedLinks = extractInternalLinks(targetHtml, parsedTarget.toString());
 
   // Try the sitemap as a richer source
-  let sitemapLinks: string[] = [];
-  try {
-    const sm = await fetchText(`${baseOrigin}/sitemap.xml`, 8000);
-    if (sm) {
-      sitemapLinks = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)]
-        .map((m) => m[1].trim())
-        .filter((u) => {
-          try {
-            return (
-              new URL(u).hostname === parsedTarget.hostname &&
-              u !== parsedTarget.toString()
-            );
-          } catch {
-            return false;
-          }
-        });
+  const sitemapLinks = (await sitemapUrls(baseOrigin).catch(() => [])).filter((u) => {
+    try {
+      return bare(u).split("/")[0] === bare(baseOrigin);
+    } catch {
+      return false;
     }
-  } catch {
-    // ignore
-  }
+  });
 
-  // Combine and dedupe
-  const combined = Array.from(
-    new Set([...sitemapLinks, ...seedLinks]),
-  )
-    .filter((u) => u !== parsedTarget.toString())
+  // Pages the site itself links from here come first; the sitemap fills up
+  // the rest. One entry per page, however its address is written.
+  const seen = new Set([bare(parsedTarget.toString())]);
+  const combined = [...seedLinks, ...sitemapLinks]
+    .filter((u) => {
+      if (/\.(?:jpe?g|png|gif|webp|svg|ico|pdf|zip|mp[34]|xml|css|js)$/i.test(u.split(/[?#]/)[0])) return false;
+      const key = bare(u);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
     .slice(0, input.limit ?? 25);
 
   // Crawl each, look for keyword match in body text
   const suggestions: LinkSuggestion[] = [];
+  let read = 0;
   await Promise.all(
     combined.map(async (url) => {
       const html = await fetchText(url, 8_000);
       if (!html) return;
+      read++;
       const title = extractTitle(html);
       const text = strip(html);
       const ctx = findPhraseContext(text, keyword);
@@ -240,12 +240,12 @@ export async function suggestInternalLinks(input: {
     ok: true as const,
     targetUrl: parsedTarget.toString(),
     targetKeyword: keyword,
-    pagesScanned: combined.length,
+    pagesScanned: read,
     suggestions,
   };
   await recordToolRun({
     toolId: "internal-linking",
-    label: `${keyword} · ${suggestions.length} link ops · ${combined.length} pages scanned`,
+    label: `${keyword} · ${suggestions.length} link ops · ${read} pages scanned`,
     clientId: input.clientId ?? null,
     input: {
       targetUrl: parsedTarget.toString(),

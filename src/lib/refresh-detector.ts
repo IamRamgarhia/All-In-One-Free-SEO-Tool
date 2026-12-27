@@ -16,9 +16,9 @@
  * suggested update plan. No paid API.
  */
 
-import { capHtml } from "./html-text";
+import { capHtml, wordCountOf } from "./html-text";
 import { guardedFetch } from "./url-guard";
-import { buildCorpus, type CorpusInsights } from "./content-grader";
+import { buildCorpus, tokenize, type CorpusInsights } from "./content-grader";
 import { callAI } from "./ai-call";
 
 const USER_AGENT =
@@ -186,21 +186,12 @@ async function fetchUserPage(
     const text = decode(cleaned.replace(/<[^>]+>/g, " "))
       .replace(/\s+/g, " ")
       .trim();
-    const tokens = text.split(/\s+/).filter(Boolean);
-    return { text, headings, wordCount: tokens.length };
+    return { text, headings, wordCount: wordCountOf(text) };
   } catch {
     return null;
   } finally {
     clearTimeout(timeout);
   }
-}
-
-function tokenize(text: string): string[] {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9'\-\s]/g, " ")
-    .split(/\s+/)
-    .filter((w) => w.length >= 3 && w.length <= 28);
 }
 
 function decode(s: string): string {

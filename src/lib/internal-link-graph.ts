@@ -14,6 +14,7 @@
  */
 
 import { guardedFetch } from "./url-guard";
+import { meaningfulWords } from "./keyword-relevance";
 import { crawlSite } from "./sitemap-generator";
 import { decodeEntities, capHtml, wordCountOf } from "./html-text";
 
@@ -90,7 +91,7 @@ const STOP_WORDS = new Set([
  * Best-effort: a site with no sitemap simply falls back to the old
  * link-following behaviour, which is no worse than before.
  */
-async function sitemapUrls(origin: string): Promise<string[]> {
+export async function sitemapUrls(origin: string): Promise<string[]> {
   const candidates = [`${origin}/sitemap.xml`];
 
   // robots.txt is where a site declares a sitemap somewhere unusual —
@@ -319,11 +320,7 @@ function readPage(url: string, html: string): PageContent {
 }
 
 function termFrequency(text: string): Map<string, number> {
-  const tokens = text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
-    .split(/\s+/)
-    .filter((w) => w.length > 2 && !STOP_WORDS.has(w));
+  const tokens = meaningfulWords(text).filter((w) => !STOP_WORDS.has(w));
   const tf = new Map<string, number>();
   for (const t of tokens) tf.set(t, (tf.get(t) ?? 0) + 1);
   return tf;

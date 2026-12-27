@@ -118,6 +118,9 @@ export async function searchWeb(
   }
 }
 
+let unreachableUntil = 0;
+const UNREACHABLE = "DuckDuckGo can't be reached from this network.";
+
 /**
  * Run a single search query against DuckDuckGo's HTML endpoint and parse
  * out the result list. Returns up to ~30 results.
@@ -132,6 +135,8 @@ export async function searchDuckDuckGo(
   // competitors came back as Walmart, Target and Home Depot. Verified
   // live: the same query with kl=in-en returns Indian manufacturers.
   if (opts?.region) params.set("kl", opts.region);
+  if (Date.now() < unreachableUntil) throw new SearchUnavailableError(UNREACHABLE);
+  const timeout = AbortSignal.timeout(10_000);
   const res = await fetch(
     `https://html.duckduckgo.com/html/?${params.toString()}`,
     {
@@ -139,9 +144,15 @@ export async function searchDuckDuckGo(
         "user-agent": USER_AGENT,
         accept: "text/html",
       },
-      signal: opts?.signal,
+      signal: opts?.signal ? AbortSignal.any([opts.signal, timeout]) : timeout,
     },
-  );
+  ).catch((err) => {
+    if (opts?.signal?.aborted) throw err;
+    // Some networks block this address. A tool asks a dozen questions in a
+    // row, and waiting for each one to fail took minutes.
+    unreachableUntil = Date.now() + 60_000;
+    throw new SearchUnavailableError(UNREACHABLE);
+  });
   const html = await res.text();
 
   // Throw rather than return []. Every caller reads an empty list as

@@ -2,8 +2,8 @@
  * Lightweight keyword clustering: group keywords by shared meaningful tokens.
  *
  * Algorithm:
- *   1. Tokenize each keyword (lowercase, strip punctuation, split on whitespace)
- *   2. Drop English stopwords + very short tokens
+ *   1. Tokenize each keyword (any script, including ones without spaces)
+ *   2. Drop small joining words + very short tokens
  *   3. For each token that appears in ≥2 keywords, the keywords sharing it
  *      become a cluster
  *   4. Greedy assignment — each keyword goes into its largest matching cluster,
@@ -11,6 +11,8 @@
  *
  * Good enough for "auto-group similar tracked keywords." No ML, no embeddings.
  */
+
+import { meaningfulWords } from "./keyword-relevance";
 
 const STOPWORDS = new Set([
   "a",
@@ -70,13 +72,7 @@ const STOPWORDS = new Set([
 ]);
 
 function tokenize(query: string): string[] {
-  const tokens = query
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, " ")
-    .split(/\s+/)
-    .filter(Boolean)
-    .filter((t) => t.length > 2)
-    .filter((t) => !STOPWORDS.has(t));
+  const tokens = meaningfulWords(query).filter((t) => !STOPWORDS.has(t));
   return Array.from(new Set(tokens));
 }
 

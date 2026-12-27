@@ -69,6 +69,8 @@ export type CompetitorPlaybook = {
   /** When the synthesis is null because no AI provider is configured. */
   synthesisError?: string;
   backlinks: CompetitorBacklink[];
+  /** Set when no search answered, so an empty list says nothing. */
+  backlinksError?: string;
   citationStatus: CompetitorCitationStatus[];
   signals: RankingSignals;
 };
@@ -100,7 +102,7 @@ export async function reverseEngineerCompetitor(opts: {
     competitorDomain = opts.competitorUrl;
   }
 
-  const [techStack, { pages: crawled }, homepageHtml, backlinks] =
+  const [techStack, { pages: crawled }, homepageHtml, { links: backlinks, error: backlinksError }] =
     await Promise.all([
       detectTechStack(opts.competitorUrl).catch(
         (): DetectionResult => ({
@@ -118,7 +120,10 @@ export async function reverseEngineerCompetitor(opts: {
         respectRobots: true,
       }),
       fetchHomepage(opts.competitorUrl).catch(() => ""),
-      findCompetitorBacklinks(competitorDomain).catch(() => []),
+      findCompetitorBacklinks(competitorDomain).catch((err) => ({
+        links: [],
+        error: (err as Error).message,
+      })),
     ]);
 
   // Extract metadata from each crawled URL.
@@ -155,6 +160,7 @@ export async function reverseEngineerCompetitor(opts: {
     synthesis: synthesis.text,
     synthesisError: synthesis.error,
     backlinks,
+    backlinksError,
     citationStatus,
     signals,
   };
@@ -194,15 +200,15 @@ async function fetchHomepage(url: string): Promise<string> {
  */
 async function findCompetitorBacklinks(
   competitorDomain: string,
-): Promise<CompetitorBacklink[]> {
-  if (!competitorDomain) return [];
+): Promise<{ links: CompetitorBacklink[]; error?: string }> {
+  if (!competitorDomain) return { links: [] };
 
   const result = await discoverBacklinks({
     targetDomain: competitorDomain,
     limit: 12,
   });
 
-  return result.links.map((l) => ({
+  const links = result.links.map((l) => ({
     url: l.url,
     domain: l.domain,
     title: l.title ?? l.domain,
@@ -211,12 +217,37 @@ async function findCompetitorBacklinks(
     follow: l.follow,
     status: l.status,
   }));
+  return { links, error: links.length === 0 ? result.errors[0] : undefined };
+}
+
+/**
+ * Not every search engine obeys `site:` or quotes, so a result only counts
+ * when it is on the directory and names the business's address.
+ */
+export function listedIn(
+  rows: { url: string; title: string; snippet: string | null }[],
+  directoryHost: string,
+  domain: string,
+): CompetitorCitationStatus["listed"] {
+  const onDirectory = rows.filter((r) => {
+    try {
+      const host = new URL(r.url).hostname.replace(/^www\./, "");
+      return host === directoryHost || host.endsWith(`.${directoryHost}`);
+    } catch {
+      return false;
+    }
+  });
+  if (onDirectory.length === 0) return false;
+  const named = onDirectory.some((r) =>
+    `${r.url} ${r.title} ${r.snippet ?? ""}`.toLowerCase().includes(domain.toLowerCase()),
+  );
+  return named ? true : "unknown";
 }
 
 /**
  * Check whether the competitor appears in each top-importance citation
  * directory for the given country. Best-effort: we try a domain-scoped
- * search on each directory site and treat 1+ results as "listed".
+ * search on each directory site.
  */
 async function checkCitations(
   competitorDomain: string,
@@ -232,8 +263,7 @@ async function checkCitations(
     try {
       const directoryHost = new URL(c.url).hostname.replace(/^www\./, "");
       const q = `site:${directoryHost} "${competitorDomain}"`;
-      const results = await searchWeb(q);
-      out.push({ citation: c, listed: results.length > 0 });
+      out.push({ citation: c, listed: listedIn(await searchWeb(q), directoryHost, competitorDomain) });
     } catch {
       out.push({ citation: c, listed: "unknown" });
     }

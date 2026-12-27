@@ -20,6 +20,7 @@ export type GeneratedBrief = {
 };
 
 import { wordCountOf } from "./html-text";
+import { wordsOf } from "./keyword-relevance";
 import { guardedFetch } from "./url-guard";
 import { suggest } from "./search-suggest";
 
@@ -188,8 +189,8 @@ function aggregateOutline(
     const seen = new Set<string>();
     for (const h of o.headings) {
       // Normalize: lowercase, strip punctuation for grouping
-      const key = h.heading.toLowerCase().replace(/[^\w\s]/g, "").trim();
-      if (key.length < 3 || seen.has(key)) continue;
+      const key = wordsOf(h.heading).join(" ");
+      if (key.length < 2 || seen.has(key)) continue;
       seen.add(key);
       const existing = counts.get(key);
       if (existing) {
@@ -214,7 +215,7 @@ function aggregateOutline(
     let original = key;
     for (const o of outlines) {
       const match = o.headings.find(
-        (h) => h.heading.toLowerCase().replace(/[^\w\s]/g, "").trim() === key,
+        (h) => wordsOf(h.heading).join(" ") === key,
       );
       if (match) {
         original = match.heading;

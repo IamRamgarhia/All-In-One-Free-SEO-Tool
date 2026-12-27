@@ -55,14 +55,13 @@ export async function runCompetitorMonitor(): Promise<{
     } catch {
       continue;
     }
+    // Their site did not answer. Saving that as "nothing there" would make
+    // everything look new next time.
+    if (playbook.pageCount === 0) continue;
     checked++;
 
     const silos = playbook.silos.map((s) => ({ silo: s.silo, count: s.count }));
     const schemaTypes = playbook.signals.schemaTypes;
-    const backlinkDomains = Array.from(
-      new Set(playbook.backlinks.map((b) => b.domain)),
-    );
-
     // Compare to most recent prior snapshot (any age) to detect new entries.
     const [prior] = await db
       .select()
@@ -70,6 +69,11 @@ export async function runCompetitorMonitor(): Promise<{
       .where(eq(competitorSnapshots.competitorUrl, c.url))
       .orderBy(desc(competitorSnapshots.capturedAt))
       .limit(1);
+
+    // A search that failed found nothing out: keep what was known.
+    const backlinkDomains = playbook.backlinksError
+      ? (prior?.backlinkDomains ?? null)
+      : Array.from(new Set(playbook.backlinks.map((b) => b.domain)));
 
     const newEntries = computeDelta(prior, {
       silos,
@@ -114,7 +118,7 @@ export async function runCompetitorMonitor(): Promise<{
   return { checked, changes };
 }
 
-function computeDelta(
+export function computeDelta(
   prior:
     | {
         silos: { silo: string; count: number }[] | null;
@@ -125,16 +129,18 @@ function computeDelta(
   current: {
     silos: { silo: string; count: number }[];
     schemaTypes: string[];
-    backlinkDomains: string[];
+    backlinkDomains: string[] | null;
   },
 ): { summary: string; detail: string[] } {
   if (!prior) {
     return {
-      summary: `first snapshot — ${current.silos.length} silos, ${current.schemaTypes.length} schema types, ${current.backlinkDomains.length} mention domains`,
+      summary: `first snapshot — ${current.silos.length} silos, ${current.schemaTypes.length} schema types${current.backlinkDomains ? `, ${current.backlinkDomains.length} mention domains` : ""}`,
       detail: [
         `Silos: ${current.silos.map((s) => `/${s.silo}/`).join(", ")}`,
         `Schema: ${current.schemaTypes.join(", ") || "(none)"}`,
-        `Mention domains: ${current.backlinkDomains.slice(0, 10).join(", ")}`,
+        current.backlinkDomains
+          ? `Mention domains: ${current.backlinkDomains.slice(0, 10).join(", ")}`
+          : "Mention domains: the web search didn't answer this time",
       ],
     };
   }
@@ -146,9 +152,9 @@ function computeDelta(
   const newSchemas = current.schemaTypes.filter((s) => !priorSchemas.has(s));
 
   const priorDomains = new Set(prior.backlinkDomains ?? []);
-  const newDomains = current.backlinkDomains.filter(
-    (d) => !priorDomains.has(d),
-  );
+  const newDomains = prior.backlinkDomains
+    ? (current.backlinkDomains ?? []).filter((d) => !priorDomains.has(d))
+    : [];
 
   const summaryBits: string[] = [];
   if (newSilos.length)

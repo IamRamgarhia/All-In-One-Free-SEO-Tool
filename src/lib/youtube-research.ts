@@ -11,6 +11,7 @@
  * Docs: https://developers.google.com/youtube/v3/docs
  */
 
+import { wordsOf } from "./keyword-relevance";
 import { setSetting, getSetting, deleteSetting } from "./settings-store";
 
 export async function getYouTubeApiKey(): Promise<string | null> {
@@ -170,12 +171,7 @@ export function aggregateKeywords(videos: YouTubeVideo[]): {
       phraseCount.set(norm, (phraseCount.get(norm) ?? 0) + 3);
     }
     // 2-3 word phrases from title
-    const tokens = v.title
-      .toLowerCase()
-      .replace(/[^a-z0-9\s]/g, " ")
-      .split(/\s+/)
-      .filter(Boolean)
-      .filter((w) => !STOP_WORDS.has(w));
+    const tokens = wordsOf(v.title).filter((w) => !STOP_WORDS.has(w));
     for (let i = 0; i < tokens.length - 1; i++) {
       const bigram = `${tokens[i]} ${tokens[i + 1]}`;
       phraseCount.set(bigram, (phraseCount.get(bigram) ?? 0) + 1);

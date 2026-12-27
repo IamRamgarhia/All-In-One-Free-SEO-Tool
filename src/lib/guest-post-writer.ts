@@ -33,6 +33,8 @@
  *      - explicit "Cover image idea" line at the top so user can grab one
  */
 
+import { wordCountOf } from "./html-text";
+import { phrasePattern } from "./keyword-relevance";
 import { callAI } from "./ai-call";
 import { getGuestPostSiteById, type GuestPostSite } from "./guest-post-sites";
 
@@ -209,16 +211,12 @@ Now write the full post in markdown.`;
 }
 
 function countWords(s: string): number {
-  return s.trim().split(/\s+/).filter(Boolean).length;
+  return wordCountOf(s);
 }
 
 function countOccurrences(haystack: string, needle: string): number {
   if (!needle.trim()) return 0;
-  const re = new RegExp(
-    `\\b${needle.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`,
-    "gi",
-  );
-  const m = haystack.match(re);
+  const m = haystack.match(phrasePattern(needle, "giu"));
   return m ? m.length : 0;
 }
 

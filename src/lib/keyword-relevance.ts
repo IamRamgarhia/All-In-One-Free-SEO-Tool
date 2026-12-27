@@ -15,10 +15,12 @@
  * inches" does not, because it never mentions inches.
  */
 
+const SEGMENTER = new Intl.Segmenter(undefined, { granularity: "word" });
+
 /** Words, in any script. Japanese, Chinese and Thai have no spaces. */
 export function wordsOf(text: string): string[] {
   const out: string[] = [];
-  for (const s of new Intl.Segmenter(undefined, { granularity: "word" }).segment(
+  for (const s of SEGMENTER.segment(
     text.toLowerCase().replace(/[’‘]/g, "'"),
   )) {
     if (s.isWordLike) out.push(s.segment.replace(/'s$/, ""));
@@ -149,6 +151,32 @@ function sameWord(a: string, b: string): boolean {
   const stem = (w: string) =>
     w.length > 5 ? w.replace(/(ations?|ings?|ers?|ies|ors?|es|ed|s|e|y)$/, "") : w;
   return stem(a).length >= 4 && stem(a) === stem(b);
+}
+
+/** Scripts where two characters are a whole word: 天気, 予約, 날씨. */
+const DENSE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
+
+/** Words that carry meaning, in any script. `min` is for spelled-out ones. */
+export function meaningfulWords(text: string, min = 3): string[] {
+  return wordsOf(text).filter(
+    (w) => w.length >= (DENSE.test(w) ? 2 : min) && !FUNCTION_WORDS.has(w),
+  );
+}
+
+/**
+ * Finds a phrase as whole words, in any script.
+ *
+ * `\b` only knows English letters: it never matched "天気" or "café " and
+ * matched "rs" inside "ärs". Scripts written without spaces have no word
+ * edge to ask for.
+ */
+export function phrasePattern(phrase: string, flags = "iu"): RegExp {
+  const p = phrase
+    .trim()
+    .replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")
+    .replace(/\s+/g, "\\s+");
+  const letter = "[\\p{L}\\p{N}\\p{M}]";
+  return new RegExp(DENSE.test(phrase) ? p : `(?<!${letter})${p}(?!${letter})`, flags);
 }
 
 const isPlain = (w: string) => FUNCTION_WORDS.has(w) || /^\d+$/.test(w);

@@ -19,6 +19,7 @@
  */
 
 import { analyseInternalLinks } from "./internal-link-graph";
+import { meaningfulWords } from "./keyword-relevance";
 import { callAI, lastAiFailure } from "./ai-call";
 
 export type LinkSuggestion = {
@@ -197,12 +198,7 @@ const STOP = new Set([
 ]);
 
 function tokenize(text: string): Set<string> {
-  const tokens = text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
-    .split(/\s+/)
-    .filter((w) => w.length >= 4 && w.length <= 24 && !STOP.has(w));
-  return new Set(tokens);
+  return new Set(meaningfulWords(text, 4).filter((w) => !STOP.has(w)));
 }
 
 function scoreOverlap(a: Set<string>, b: Set<string>): number {
