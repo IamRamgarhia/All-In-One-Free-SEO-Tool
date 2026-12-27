@@ -152,3 +152,17 @@ describe("the archive stays readable", () => {
     expect(localUncompressed).toBe(entry.uncompressedSize);
   });
 });
+
+describe("permissions", () => {
+  it("lets scripts run after unpacking, whichever computer built the archive", async () => {
+    const buf = await pack({ "launch.sh": "#!/bin/bash\necho hi\n", "notes.txt": "hi" });
+    const modeOf = (name: string) => {
+      // The last mention of a name is its central directory entry.
+      const header = buf.lastIndexOf(name) - 46;
+      expect(buf[header + 5], "made by Unix, or the mode is ignored").toBe(3);
+      return (buf.readUInt32LE(header + 38) >>> 16) & 0o777;
+    };
+    expect(modeOf("launch.sh")).toBe(0o755);
+    expect(modeOf("notes.txt")).toBe(0o644);
+  });
+});

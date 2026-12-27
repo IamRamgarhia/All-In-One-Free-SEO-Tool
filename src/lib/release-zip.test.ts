@@ -35,7 +35,7 @@ describe("the release packaging script", () => {
     const code = SCRIPT.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
     expect(
       code,
-      "Compress-Archive writes backslash entry names — use zip or bsdtar",
+      "Compress-Archive writes backslash entry names — use writeZip",
     ).not.toMatch(/Compress-Archive\s+-Path/);
   });
 
@@ -43,27 +43,17 @@ describe("the release packaging script", () => {
     // Belt and braces: even if someone adds another zip backend, the
     // archive is listed back and rejected if any entry has a backslash.
     const code = SCRIPT.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
-    expect(code, "no listing-back of the archive").toMatch(/-tf/);
+    expect(code, "no listing-back of the archive").toMatch(/listZipEntries\(/);
     expect(code, "nothing filters entries for a backslash").toMatch(
       /includes\(\s*["'`]\\\\["'`]\s*\)/,
     );
     expect(code, "a bad archive is not deleted").toMatch(/rmSync\(OUT/);
   });
 
-  it("still prefers zip, which keeps the executable bit", () => {
-    // The .command and .sh launchers need it; bsdtar is the fallback
-    // for machines without `zip`, not the preference.
-    const zipAt = SCRIPT.indexOf('cmd: "zip"');
-    const tarAt = SCRIPT.indexOf("tar.exe");
-    expect(zipAt).toBeGreaterThan(-1);
-    expect(tarAt).toBeGreaterThan(zipAt);
-  });
-
-  it("fails loudly when nothing can make a zip", () => {
-    // Silently producing no archive, or a zero-byte one, would publish
-    // a release asset nobody can open.
-    expect(SCRIPT).toMatch(/Could not create the zip/);
-    expect(SCRIPT).toMatch(/statSync\(OUT\)\.size > 0/);
+  it("uses our own writer, which marks the launchers as runnable", () => {
+    // Built on Windows, v0.10.5's first archive had Mac and Linux
+    // launchers that could not be opened. See zip-write.test.ts.
+    expect(SCRIPT).toMatch(/await writeZip\(payload, OUT\)/);
   });
 });
 

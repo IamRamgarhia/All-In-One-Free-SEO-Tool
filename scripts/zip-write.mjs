@@ -162,7 +162,8 @@ export async function writeZip(sourceDir, outPath) {
 
     const cd = Buffer.alloc(46);
     cd.writeUInt32LE(0x02014b50, 0);
-    cd.writeUInt16LE(20, 4); // version made by
+    // 3 is Unix. Without it a reader ignores the permissions below.
+    cd.writeUInt16LE((3 << 8) | 20, 4); // version made by
     cd.writeUInt16LE(versionNeeded, 6);
     cd.writeUInt16LE(UTF8_NAME_FLAG, 8);
     // The central directory's method MUST match the local header's.
@@ -184,7 +185,12 @@ export async function writeZip(sourceDir, outPath) {
     // >>> 0 because JS `<<` yields a SIGNED 32-bit int: 0o100644 << 16
     // is -2119958528, and writeUInt32LE rejects it outright. Caught by
     // running it.
-    cd.writeUInt32LE((0o100644 << 16) >>> 0, 38); // external attrs: regular file
+    //
+    // A file that starts with "#!" is one someone double-clicks or runs.
+    // Decided from its contents, because Windows has no such permission
+    // and git does not record it here.
+    const mode = data[0] === 0x23 && data[1] === 0x21 ? 0o100755 : 0o100644;
+    cd.writeUInt32LE((mode << 16) >>> 0, 38); // external attrs
     cd.writeUInt32LE(offset, 42);
     central.push(Buffer.concat([cd, nameBuf]));
 

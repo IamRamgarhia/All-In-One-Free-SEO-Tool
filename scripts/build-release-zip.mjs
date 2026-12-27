@@ -40,6 +40,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { releaseAssetName } from "./update-plan.mjs";
+import { listZipEntries } from "./zip-read.mjs";
+import { writeZip } from "./zip-write.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
@@ -176,7 +178,7 @@ function exportTrackedFiles(into) {
   return { shipped, tracked: tracked.length };
 }
 
-function main() {
+async function main() {
   const stage = mkdtempSync(join(tmpdir(), "seo-release-"));
   const payload = join(stage, "payload");
   const system = join(payload, "_system");
@@ -215,60 +217,18 @@ function main() {
     rmSync(OUT, { force: true });
 
     say("Zipping...");
-    /**
-     * `zip` first because it preserves the executable bit the .command
-     * and .sh launchers need. bsdtar second — it ships with Windows 10+
-     * and writes conformant archives.
-     *
-     * NOT PowerShell's Compress-Archive, which was the fallback here and
-     * writes entry names with BACKSLASHES: `_system\Dockerfile` as a
-     * single literal name rather than a path. Windows Explorer hides
-     * this by being forgiving, so the zip looks right on the machine
-     * that built it — and the published v0.9.0 shipped with 1,367 such
-     * entries. On macOS and Linux that unpacks to a heap of
-     * backslash-named files with no directories at all, so the
-     * double-click-a-launcher install the README recommends cannot
-     * work. Checked, not assumed: the assertion below now fails the
-     * build rather than letting another one out.
-     */
-    let zipped = false;
-    const attempts = [];
-    for (const z of [
-      { cmd: "zip", args: ["-qr", OUT, "."] },
-      { cmd: "C:/Windows/System32/tar.exe", args: ["-a", "-c", "-f", OUT, "."] },
-      { cmd: "tar", args: ["-a", "-c", "-f", OUT, "."] },
-    ]) {
-      try {
-        execFileSync(z.cmd, z.args, { cwd: payload, stdio: "pipe" });
-        if (statSync(OUT).size > 0) {
-          zipped = true;
-          if (z.cmd !== "zip") {
-            say(`Used ${z.cmd} — the Mac/Linux launchers will need chmod +x.`);
-          }
-          break;
-        }
-      } catch (e) {
-        attempts.push(`${z.cmd}: ${String(e?.message ?? e).split("\n")[0]}`);
-      }
-    }
-    if (!zipped) {
-      throw new Error(
-        `Could not create the zip. Tried:\n  ${attempts.join("\n  ")}\n` +
-          `Install \`zip\`, or build on Windows 10+ where bsdtar is present.`,
-      );
-    }
+    // Our own writer, not `zip` or tar. Which of those a machine has decided
+    // whether the Mac and Linux launchers could be opened, and PowerShell's
+    // Compress-Archive wrote backslashes that made v0.9.0 unpack into a heap
+    // of files with no folders.
+    await writeZip(payload, OUT);
 
     // Refuse to publish an archive that does not unpack into folders.
-    const listed = execFileSync(
-      existsSync("C:/Windows/System32/tar.exe") ? "C:/Windows/System32/tar.exe" : "tar",
-      ["-tf", OUT],
-      { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-    );
-    const bad = listed.split(/\r?\n/).filter((n) => n.includes("\\"));
+    const bad = listZipEntries(readFileSync(OUT)).filter((e) => e.name.includes("\\"));
     if (bad.length > 0) {
       rmSync(OUT, { force: true });
       throw new Error(
-        `${bad.length} zip entries use backslashes, e.g. ${bad[0]}\n` +
+        `${bad.length} zip entries use backslashes, e.g. ${bad[0].name}\n` +
           `That archive does not unpack into folders on macOS or Linux.`,
       );
     }
@@ -284,5 +244,5 @@ function main() {
 // does, to call shouldShip against the real lists — must not build a
 // release zip as a side effect.
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main();
+  await main();
 }
