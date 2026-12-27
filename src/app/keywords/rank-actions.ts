@@ -254,7 +254,10 @@ export type BatchRankSummary = {
 };
 
 /**
- * Check every tracked keyword.
+ * Check every keyword tracked for one client.
+ *
+ * Scoped because the button sits on a client's page. It used to check
+ * every client's keywords from there.
  *
  * This is where GSC-first actually changes the product. The old loop ran
  * one headless Chrome navigation per keyword, sequentially, "to avoid
@@ -267,8 +270,10 @@ export type BatchRankSummary = {
  * nothing to say about — typically the ones the site doesn't rank for at
  * all, which is a much shorter list.
  */
-export async function checkAllRanksAction(): Promise<BatchRankSummary> {
-  await guardAction("edit");
+export async function checkAllRanksAction(
+  clientId: number,
+): Promise<BatchRankSummary> {
+  await guardAction("edit", clientId);
   const all = await db
     .select({
       id: keywords.id,
@@ -279,7 +284,8 @@ export async function checkAllRanksAction(): Promise<BatchRankSummary> {
       country: keywords.country,
     })
     .from(keywords)
-    .leftJoin(clients, eq(keywords.clientId, clients.id));
+    .leftJoin(clients, eq(keywords.clientId, clients.id))
+    .where(eq(keywords.clientId, clientId));
 
   const valid = all.filter((k) => k.clientUrl && Number.isFinite(k.id));
   const summary: BatchRankSummary = {

@@ -59,6 +59,8 @@ Strict output format — return ONLY valid JSON, no prose before/after:
 
 Rules:
 - Ground every bullet in the numbers the user gives you. Don't invent stats.
+- A list may be shorter than 3, or empty. If no number supports a bullet, leave it out.
+- Say nothing about things you were not given, such as the site's structure, schema, links or history.
 - "Opportunities" are prompts where NO competitor was cited well — there's an open slot to grab.
 - "Threats" are competitors gaining momentum OR prompts where AI describes the client negatively.
 - Plain language. No marketing fluff. Direct, factual, actionable.`;
@@ -87,8 +89,10 @@ export type GeoSwotInputs = {
   mentionRate: number;
   sentimentLabel: string;
   competitorCount: number;
-  /** AI visibility checks in the window. Zero means unmeasured, not invisible. */
+  /** Checks that searched the web. Zero means unmeasured, not invisible. */
   checksRun: number;
+  /** Checks answered from the model's memory, which say nothing about AI search. */
+  memoryChecks: number;
 };
 
 export async function collectGeoSwotInputs(input: {
@@ -113,13 +117,16 @@ export async function collectGeoSwotInputs(input: {
       sentimentLabel: "neutral",
       competitorCount: 0,
       checksRun: 0,
+      memoryChecks: 0,
     };
   }
 
   // 2. Aggregate AI visibility for this client's keywords over the window.
-  const checks = await db
+  const allChecks = await db
     .select({
       provider: aiVisibilityChecks.provider,
+      grounding: aiVisibilityChecks.grounding,
+      error: aiVisibilityChecks.error,
       mentionsDomain: aiVisibilityChecks.mentionsDomain,
       citationsForDomain: aiVisibilityChecks.citationsForDomain,
       sentiment: aiVisibilityChecks.sentiment,
@@ -135,6 +142,10 @@ export async function collectGeoSwotInputs(input: {
     )
     .orderBy(desc(aiVisibilityChecks.checkedAt))
     .limit(500);
+  // An answer from memory reflects old training data. Counting those as
+  // "not visible in AI search" reported on something nobody had looked at.
+  const answered = allChecks.filter((c) => !c.error);
+  const checks = answered.filter((c) => c.grounding === "live");
 
   // 3. Competitor list (no fresh AI calls for them — we just list them
   //    so the LLM can reference the set; the user can run separate AI
@@ -232,6 +243,7 @@ export async function collectGeoSwotInputs(input: {
     sentimentLabel,
     competitorCount: comps.length,
     checksRun: totalChecks,
+    memoryChecks: answered.length - totalChecks,
   };
 }
 
@@ -250,7 +262,9 @@ export async function interpretGeoSwot(
   // Zero checks is a 0% mention rate to a model, and it wrote "complete
   // invisibility" about a site nobody had measured.
   if (inputs.checksRun === 0) {
-    return emptySwot("no AI visibility checks have run in this period");
+    return emptySwot(
+      "no AI visibility checks have searched the web in this period",
+    );
   }
 
   const raw = await callAI({

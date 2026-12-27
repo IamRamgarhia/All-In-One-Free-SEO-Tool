@@ -77,6 +77,8 @@ export default async function SerpVolatilityPage({
   // reported, because silently dropping them would overstate how much
   // of the tracked set this number covers.
   let incomparable = 0;
+  // Checked twice, but not in the results on both: no position to compare.
+  let unranked = 0;
   for (const [keywordId, history] of byKw.entries()) {
     if (history.length < 2) continue;
     // Recent first → oldest last (because of desc above). The "first" in
@@ -93,6 +95,7 @@ export default async function SerpVolatilityPage({
     const movement = comparePositions(oldest, newest);
     if (!movement.comparable) {
       if (movement.note) incomparable += 1;
+      else unranked += 1;
       continue;
     }
     movements.push({
@@ -172,6 +175,14 @@ export default async function SerpVolatilityPage({
               subtracting one from the other would invent movement. Widen the
               window, or check the same keywords again so two readings share a
               source.
+            </>
+          ) : unranked > 0 ? (
+            <>
+              {unranked} {unranked === 1 ? "keyword was" : "keywords were"}{" "}
+              checked at least twice in the last {windowDays} days, but none
+              was in the results both times, so there is no position to
+              compare. Track keywords this site already ranks for to see
+              movement here.
             </>
           ) : (
             <>

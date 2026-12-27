@@ -57,7 +57,7 @@ export function CheckRankButton({ keywordId }: { keywordId: number }) {
   );
 }
 
-export function CheckAllRanksButton() {
+export function CheckAllRanksButton({ clientId }: { clientId: number }) {
   const [pending, startTransition] = useTransition();
   const [problem, setProblem] = useState<string | null>(null);
   return (
@@ -69,7 +69,7 @@ export function CheckAllRanksButton() {
       onClick={() => {
         startTransition(async () => {
           setProblem(null);
-          const r = await checkAllRanksAction();
+          const r = await checkAllRanksAction(clientId);
           if (r.failed > 0) {
             setProblem(
               `${r.failed} of ${r.total} could not be checked. ${r.error ?? ""}`.trim(),

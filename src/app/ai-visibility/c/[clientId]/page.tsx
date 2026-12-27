@@ -79,6 +79,7 @@ export default async function PerClientAIVisibilityPage({
     checksByKeyword.set(c.keywordId, list);
   }
 
+  const liveChecks = checks.filter((c) => c.grounding === "live").length;
   const totalMentions = checks.filter((c) => c.mentionsDomain).length;
 
   const browserScrapedEnabled =
@@ -110,8 +111,10 @@ export default async function PerClientAIVisibilityPage({
             {tracked.length > 0 && (
               <BrowserModeAiToggle initial={browserScrapedEnabled} />
             )}
-            {configured.length > 0 && tracked.length > 0 && <CheckAllButton />}
-            {checks.length >= 3 && (
+            {configured.length > 0 && tracked.length > 0 && (
+              <CheckAllButton clientId={client.id} />
+            )}
+            {liveChecks >= 3 && (
               <a
                 href={`/tools/geo-swot/c/${client.id}`}
                 className="inline-flex h-9 items-center gap-1.5 rounded-md border border-rose-500/30 bg-rose-500/10 px-3 text-xs font-medium text-rose-300 hover:bg-rose-500/20"
@@ -134,6 +137,18 @@ export default async function PerClientAIVisibilityPage({
           </div>
         }
       />
+
+      {checks.length > 0 && liveChecks === 0 && (
+        <p
+          role="note"
+          className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground"
+        >
+          Every answer below came from the AI&apos;s memory, not a web search,
+          so &ldquo;not mentioned&rdquo; here does not mean you are missing from
+          AI search. Your Gemini key may have no web search allowance left. A
+          Perplexity key always searches.
+        </p>
+      )}
 
       {tracked.length === 0 ? (
         <div className="glass-apple relative overflow-hidden rounded-2xl px-6 py-12 text-center text-sm text-muted-foreground">

@@ -94,10 +94,22 @@ export default async function PerClientGeoSwotPage({
 
       {!measured && (
         <SetupPrompt
-          title="Check AI visibility first"
-          detail="This report reads the last 30 days of AI visibility checks, and none have run for this client yet. With nothing measured there is nothing to say about how visible it is."
+          title={
+            inputs.memoryChecks > 0
+              ? "These checks didn't search the web"
+              : "Check AI visibility first"
+          }
+          detail={
+            inputs.memoryChecks > 0
+              ? `${inputs.memoryChecks} checks ran in the last 30 days, but the AI answered all of them from memory. That shows what it learned in training, not what AI search says today, so there is nothing to report yet. A Perplexity key always searches.`
+              : "This report reads the last 30 days of AI visibility checks, and none have run for this client yet. With nothing measured there is nothing to say about how visible it is."
+          }
           href={`/ai-visibility/c/${clientId}`}
-          cta="Run AI visibility checks"
+          cta={
+            inputs.memoryChecks > 0
+              ? "Open AI visibility"
+              : "Run AI visibility checks"
+          }
         />
       )}
 

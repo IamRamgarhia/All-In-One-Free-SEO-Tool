@@ -52,10 +52,11 @@ describe("GEO SWOT", () => {
         sentimentLabel: "neutral",
         competitorCount: 0,
         checksRun: 0,
+        memoryChecks: 12,
       },
       1,
     );
     expect(callAI).not.toHaveBeenCalled();
-    expect(r.summary).toMatch(/no AI visibility checks/);
+    expect(r.summary).toMatch(/no AI visibility checks have searched/);
   });
 });

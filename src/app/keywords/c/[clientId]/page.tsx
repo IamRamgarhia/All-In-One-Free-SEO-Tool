@@ -295,10 +295,10 @@ export default async function PerClientKeywordsPage({
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {client.gscProperty
                   ? "Rankings come from Search Console where Google has data, and a live SERP check where it doesn't."
-                  : "Rank checks run through a headless browser — slow but free."}
+                  : "Rank checks use your search source when one is set up, and a headless browser when not."}
               </p>
             </div>
-            <CheckAllRanksButton />
+            <CheckAllRanksButton clientId={client.id} />
           </header>
           {!client.gscProperty && (
             <div className="space-y-2 border-b border-white/5 px-5 py-3">
