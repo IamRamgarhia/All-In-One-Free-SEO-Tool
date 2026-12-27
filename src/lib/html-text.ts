@@ -61,6 +61,90 @@ export function metaContent(
   return null;
 }
 
+/**
+ * Put quotes round attribute values that have none.
+ *
+ * `<html lang=en>` and `<link rel=canonical href=/x>` are valid HTML, and
+ * minifiers (Hugo, Netlify, html-minifier) write them that way. Nearly
+ * every check here looks for a quote, so those sites were told they had no
+ * language, no canonical and no favicon when all three were present.
+ *
+ * Script and style bodies and comments are left exactly as they were.
+ */
+export function quoteAttributes(html: string): string {
+  return html.replace(
+    /<!--[\s\S]*?-->|(<(script|style)\b)((?:"[^"]*"|'[^']*'|[^'">])*)(>[\s\S]*?<\/\2\s*>)|(<[a-z][^\s>/]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/gi,
+    (whole, rawOpen?: string, _n?: string, rawAttrs?: string, rest?: string, open?: string, attrs?: string) => {
+      if (rawOpen) return rawOpen + quoteValues(rawAttrs ?? "") + rest;
+      if (open) return open + quoteValues(attrs ?? "") + ">";
+      return whole;
+    },
+  );
+}
+
+function quoteValues(attrs: string): string {
+  if (!/=\s*[^\s"']/.test(attrs)) return attrs;
+  return attrs.replace(
+    /"[^"]*"|'[^']*'|=\s*([^\s"'>]+)/g,
+    (whole, value?: string) => (value === undefined ? whole : `="${value}"`),
+  );
+}
+
+/**
+ * How many words a reader would count.
+ *
+ * Japanese, Chinese and Thai put no spaces between words, so splitting on
+ * spaces called a full Japanese page "12 words, thin content".
+ */
+export function wordCountOf(text: string): number {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (!t) return 0;
+  const unspaced = t.match(UNSPACED)?.length ?? 0;
+  if (unspaced === 0) return t.split(" ").length;
+  // About two characters to a word in these scripts.
+  const others = t.replace(UNSPACED, " ").trim();
+  return Math.round(unspaced / 2) + (others ? others.split(/\s+/).length : 0);
+}
+
+const UNSPACED =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/gu;
+
+/**
+ * Length as a search result shows it. A Chinese, Japanese or Korean
+ * character is as wide as two Latin ones, and results are cut by width.
+ */
+export function displayLength(text: string): number {
+  const wide = text.match(
+    /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu,
+  );
+  return [...text].length + (wide?.length ?? 0);
+}
+
+/**
+ * Resources an https page asks for over plain http.
+ *
+ * Only things the browser loads. A link to an http page is not one, and
+ * neither is `<link rel="profile" href="http://gmpg.org/xfn/11">`, which
+ * most WordPress themes print: counting them reported a high-severity
+ * fault on almost every WordPress site.
+ */
+export function insecureResources(html: string): string[] {
+  const body = html.replace(/<!--[\s\S]*?-->/g, "").replace(
+    /(<(script|style)\b(?:"[^"]*"|'[^']*'|[^'">])*>)[\s\S]*?<\/\2\s*>/gi,
+    "$1",
+  );
+  const out: string[] = [];
+  for (const [tag, name] of body.matchAll(
+    /<(img|script|iframe|video|audio|source|embed|object|link|input|track)\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi,
+  )) {
+    const isLink = name.toLowerCase() === "link";
+    if (isLink && !/\b(stylesheet|icon|preload|modulepreload|manifest)\b/i.test(attr(tag, "rel") ?? "")) continue;
+    const url = attr(tag, isLink ? "href" : name.toLowerCase() === "object" ? "data" : "src");
+    if (url && /^http:\/\/(?!localhost|127\.0\.0\.1)/i.test(url.trim())) out.push(url.trim());
+  }
+  return out;
+}
+
 /** Every <img> tag, with a `>` inside a quoted attribute left alone. */
 export function imgTags(html: string): string[] {
   return html.match(/<img\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi) ?? [];
@@ -98,8 +182,16 @@ export function jsonLdItems(parsed: unknown): unknown[] {
 }
 
 /** Something with an author and a date: a post, a guide, a news story. */
-export function isArticle(url: string, html: string): boolean {
-  if (metaContent(html, "og:type", "property")?.toLowerCase() === "article") return true;
+export function isArticle(
+  url: string,
+  html: string,
+  /**
+   * Yoast writes og:type "article" on every WordPress page, the contact
+   * page included, so it is a hint and not evidence.
+   */
+  trustOgType = true,
+): boolean {
+  if (trustOgType && metaContent(html, "og:type", "property")?.toLowerCase() === "article") return true;
   if (/"@type"\s*:\s*\[?\s*"(?:\w*Article|BlogPosting|HowTo)"/.test(html)) return true;
   return /\/(?:blog|news|articles?|posts?|guides?|learn)\/[^/]+/i.test(new URL(url).pathname);
 }

@@ -8,6 +8,7 @@
  * predictable for large sites.
  */
 
+import { guardedFetch } from "./url-guard";
 import { decodeEntities, metaContent } from "./html-text";
 
 const USER_AGENT =
@@ -167,14 +168,13 @@ async function fetchPage(url: string, depth: number): Promise<FetchResult> {
   const ac = new AbortController();
   const timeout = setTimeout(() => ac.abort(), 15_000);
   try {
-    const res = await fetch(url, {
+    const res = await guardedFetch(url, {
       method: "GET",
       headers: {
         "user-agent": USER_AGENT,
         accept: "text/html,application/xhtml+xml",
       },
       signal: ac.signal,
-      redirect: "follow",
     });
     const contentType = res.headers.get("content-type") ?? "";
     const isHtml = /text\/html|application\/xhtml/i.test(contentType);
@@ -258,7 +258,7 @@ async function fetchRobotsDirectives(
   origin: string,
 ): Promise<{ disallow: RegExp[]; crawlDelaySeconds: number }> {
   try {
-    const res = await fetch(`${origin}/robots.txt`, {
+    const res = await guardedFetch(`${origin}/robots.txt`, {
       headers: { "user-agent": USER_AGENT },
     });
     if (!res.ok) return { disallow: [], crawlDelaySeconds: 0 };

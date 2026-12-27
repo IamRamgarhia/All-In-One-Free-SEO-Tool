@@ -10,6 +10,7 @@
  * "soft 404", but most teams never check.
  */
 
+import { guardedFetch } from "./url-guard";
 import { decodeEntities } from "./html-text";
 import { crawlSite } from "./sitemap-generator";
 
@@ -112,10 +113,9 @@ async function checkOne(
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), FETCH_TIMEOUT);
   try {
-    const res = await fetch(url, {
+    const res = await guardedFetch(url, {
       headers: { "user-agent": USER_AGENT, accept: "text/html" },
       signal: ac.signal,
-      redirect: "follow",
     });
     if (res.status < 200 || res.status >= 300) return null;
     const html = (await res.text()).slice(0, 800_000);

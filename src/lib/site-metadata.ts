@@ -1,6 +1,7 @@
 import type { ClientSocialLinks } from "@/db/schema";
 import { guardedFetch } from "./url-guard";
 import { errorText } from "./network-error";
+import { decodeEntities, metaContent as readMeta } from "./html-text";
 
 export type SiteMetadata = {
   /** Final URL after redirects (origin-normalized). */
@@ -115,7 +116,7 @@ export async function fetchSiteMetadata(rawUrl: string): Promise<SiteMetadata> {
   const html = (await res.text()).slice(0, 600_000);
   const headOnly = html.slice(0, 120_000);
 
-  const name = extractName(headOnly);
+  const name = businessName(headOnly, finalUrl);
   const description = extractDescription(headOnly);
   const logoUrl = extractLogoUrl(headOnly, finalUrl);
   const { address, phone, email } = extractFromJsonLd(html);
@@ -139,37 +140,73 @@ export async function fetchSiteMetadata(rawUrl: string): Promise<SiteMetadata> {
 
 function decode(s: string | undefined | null): string | null {
   if (!s) return null;
-  return s
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&nbsp;/g, " ")
-    .replace(/\s+/g, " ")
-    .trim() || null;
+  return decodeEntities(s).replace(/\s+/g, " ").trim() || null;
 }
 
 function metaContent(html: string, attr: "name" | "property", value: string) {
-  const re = new RegExp(
-    `<meta[^>]+${attr}=["']${value}["'][^>]*content=["']([^"']*)["']`,
-    "i",
-  );
-  const re2 = new RegExp(
-    `<meta[^>]+content=["']([^"']*)["'][^>]*${attr}=["']${value}["']`,
-    "i",
-  );
-  return decode(html.match(re)?.[1] ?? html.match(re2)?.[1]);
+  return decode(readMeta(html, value, attr));
 }
 
-function extractName(html: string): string | null {
-  const ogSite = metaContent(html, "property", "og:site_name");
-  if (ogSite) return ogSite;
-  const ogTitle = metaContent(html, "property", "og:title");
-  if (ogTitle) return ogTitle.split(/\s[|·\-—]\s/)[0].trim() || null;
+/**
+ * What the business is called.
+ *
+ * The first part of the title is a slogan as often as it is a name, and a
+ * wrong name goes on every report: "AI Powered GST Accounting Software
+ * for India", "Ghost - The Professional Publishing Platform", "All
+ * products". The web address settles it, because the part of a title that
+ * matches the domain is the name.
+ */
+export function businessName(html: string, url: string): string | null {
   const title = decode(html.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1]);
-  if (title) return title.split(/\s[|·\-—]\s/)[0].trim() || null;
-  return null;
+  const site = metaContent(html, "property", "og:site_name");
+  const said = [
+    site,
+    metaContent(html, "name", "application-name"),
+    metaContent(html, "property", "og:title"),
+    title,
+  ].filter((s): s is string => !!s);
+  const parts = said.flatMap((s) =>
+    s.replace(/[®™©]/g, "").split(/\s*[|｜·•—–»]\s*|\s-\s|:\s/)
+      .map((p) => p.trim().replace(/^welcome to (the )?/i, ""))
+      .filter((p) => p && !/^(home|home ?page|front page|index|welcome|untitled|main)$/i.test(p)),
+  );
+
+  const squash = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\p{M}]/gu, "");
+  const labels = hostLabels(url);
+  const exact = parts.find((p) => labels.includes(squash(p)));
+  if (exact) return exact;
+  const near = parts
+    .filter((p) => {
+      const s = squash(p);
+      return (
+        p.split(/\s+/).length <= 6 &&
+        labels.some((l) => s.startsWith(l) || (s.length >= 4 && l.startsWith(s)))
+      );
+    })
+    .sort((a, b) => a.length - b.length)[0];
+  if (near) return near;
+
+  if (site && site.split(/\s+/).length <= 6) return site;
+  // Nothing on the page looks like a name, so a short first part of the
+  // title is the best there is, and then the address itself.
+  if (parts[0] && parts[0].split(/\s+/).length <= 4) return parts[0];
+  const label = labels[0];
+  return label ? label[0].toUpperCase() + label.slice(1) : (parts[0] ?? null);
+}
+
+/** "shop.example.co.uk" → ["example"]. */
+function hostLabels(url: string): string[] {
+  try {
+    const labels = new URL(url).hostname.replace(/^www\./, "").split(".");
+    labels.pop();
+    if (labels.length > 1 && /^(co|com|org|net|ac|gov|edu)$/.test(labels[labels.length - 1])) labels.pop();
+    return labels
+      .reverse()
+      .map((l) => l.replace(/-/g, ""))
+      .filter((l) => l.length >= 3);
+  } catch {
+    return [];
+  }
 }
 
 function extractDescription(html: string): string | null {

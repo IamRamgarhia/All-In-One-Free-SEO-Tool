@@ -34,6 +34,7 @@ export const AUDIT_FINDING_TYPES = [
   "article_missing_author",
   "bad_status",
   "blocked_by_robots",
+  "crawler_refused",
   "blocked_url",
   "broken_link",
   "canonical_chain",

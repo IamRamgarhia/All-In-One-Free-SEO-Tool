@@ -5,6 +5,7 @@ import {
   estimateBulk,
   type VolumeEstimate,
 } from "@/lib/search-volume";
+import { SUGGESTIONS_REFUSED } from "@/lib/search-suggest";
 import { saveToolRun } from "@/lib/tool-runs";
 import { guardAction } from "@/lib/action-guard";
 
@@ -42,6 +43,7 @@ export async function estimateVolumes(
     queries,
     country: parsed.data.country,
   });
+  if (estimates.length === 0) return { ok: false, error: SUGGESTIONS_REFUSED };
   await saveToolRun({
     toolId: "search-volume",
     label: `${queries.length} queries · ${parsed.data.country}`,

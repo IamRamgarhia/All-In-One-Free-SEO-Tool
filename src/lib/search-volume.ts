@@ -15,6 +15,8 @@
  * signals so power users can read the numbers themselves.
  */
 
+import { suggest, SUGGESTIONS_REFUSED } from "./search-suggest";
+
 const USER_AGENT =
   "Mozilla/5.0 (compatible; SeoToolBot/1.0; +https://example.com/bot)";
 
@@ -66,11 +68,16 @@ export async function estimateSearchVolume(opts: {
   const country = (opts.country ?? "US").toUpperCase();
   const query = opts.query.trim();
 
-  const [trends, googleSugg, bingSugg] = await Promise.all([
+  const [trends, google, bing] = await Promise.all([
     fetchGoogleTrendsScore(query, country).catch(() => null),
-    fetchGoogleAutocomplete(query, country).catch(() => []),
-    fetchBingAutocomplete(query, country).catch(() => []),
+    suggest(query, country, { only: "google" }),
+    suggest(query, country, { only: "bing" }),
   ]);
+  // Refused by all three is not "nobody searches this". It used to come
+  // back as "very low", with a reason.
+  if (!trends && !google.from && !bing.from) throw new Error(SUGGESTIONS_REFUSED);
+  const googleSugg = google.suggestions;
+  const bingSugg = bing.suggestions;
 
   const trendsScore = trends?.score ?? null;
   const hasTrendsData = trendsScore !== null && trendsScore > 0;
@@ -84,6 +91,7 @@ export async function estimateSearchVolume(opts: {
     googleAutocomplete,
     bingAutocomplete,
     googleCompletionCount,
+    unanswered: [!google.from && "Google", !bing.from && "Bing"].filter((s): s is string => !!s),
   });
 
   return {
@@ -108,6 +116,8 @@ function scoreBucket(s: {
   googleAutocomplete: boolean;
   bingAutocomplete: boolean;
   googleCompletionCount: number;
+  /** Engines that would not answer, which is not a "no". */
+  unanswered: string[];
 }): { bucket: VolumeBucket; confidence: number; rationale: string } {
   const reasons: string[] = [];
 
@@ -140,9 +150,14 @@ function scoreBucket(s: {
     scoreOutOf100 = Math.max(scoreOutOf100, 10);
     confidence += 4;
     reasons.push("Bing autocompletes the query");
-  } else {
+  } else if (s.unanswered.length === 0) {
     scoreOutOf100 = Math.min(scoreOutOf100, 30);
     reasons.push("Neither engine autocompletes the query — likely low volume");
+  }
+
+  if (s.unanswered.length > 0) {
+    confidence -= 15;
+    reasons.push(`${s.unanswered.join(" and ")} did not answer, so this is less certain`);
   }
 
   if (s.googleCompletionCount >= 8) {
@@ -246,50 +261,6 @@ async function fetchGoogleTrendsScore(
     recent.reduce((s, v) => s + v, 0) / recent.length,
   );
   return { score, trend: values };
-}
-
-async function fetchGoogleAutocomplete(
-  query: string,
-  country: string,
-): Promise<string[]> {
-  const url = `https://suggestqueries.google.com/complete/search?client=firefox&hl=en&gl=${encodeURIComponent(
-    country.toLowerCase(),
-  )}&q=${encodeURIComponent(query)}`;
-  try {
-    const res = await fetch(url, {
-      headers: { "user-agent": USER_AGENT, accept: "application/json" },
-      signal: AbortSignal.timeout(6_000),
-    });
-    if (!res.ok) return [];
-    const data = (await res.json()) as [string, string[]];
-    return Array.isArray(data[1]) ? data[1] : [];
-  } catch {
-    return [];
-  }
-}
-
-async function fetchBingAutocomplete(
-  query: string,
-  _country: string,
-): Promise<string[]> {
-  const url = `https://www.bing.com/AS/Suggestions?qry=${encodeURIComponent(query)}&cvid=000`;
-  try {
-    const res = await fetch(url, {
-      headers: { "user-agent": USER_AGENT, accept: "text/html" },
-      signal: AbortSignal.timeout(6_000),
-    });
-    if (!res.ok) return [];
-    const html = await res.text();
-    const matches = html.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g);
-    const out: string[] = [];
-    for (const m of matches) {
-      const txt = m[1].replace(/<[^>]+>/g, "").trim();
-      if (txt && txt.length > 1 && txt.length < 120) out.push(txt);
-    }
-    return out;
-  } catch {
-    return [];
-  }
 }
 
 /**

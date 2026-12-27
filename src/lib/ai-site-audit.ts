@@ -9,6 +9,7 @@
  * keep working.
  */
 
+import { guardedFetch } from "./url-guard";
 import { eq } from "drizzle-orm";
 import { attr, decodeEntities, imgTags, isArticle, metaContent } from "./html-text";
 import { db } from "@/db/client";
@@ -254,10 +255,9 @@ async function fetchPage(url: string): Promise<PageData | null> {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), FETCH_TIMEOUT);
   try {
-    const res = await fetch(url, {
+    const res = await guardedFetch(url, {
       headers: { "user-agent": USER_AGENT, accept: "text/html" },
       signal: ac.signal,
-      redirect: "follow",
     });
     const html = (await res.text()).slice(0, 1_500_000);
     const finalUrl = res.url;

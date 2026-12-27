@@ -16,6 +16,7 @@
 
 import { callAI, lastAiFailure } from "./ai-call";
 import { scanSerp } from "./serp-scanner";
+import { suggest } from "./search-suggest";
 
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
@@ -300,19 +301,8 @@ async function fetchAutocomplete(
   await Promise.all(
     prefixes.map(async (p) => {
       const q = `${topic}${p}`;
-      const url = `https://suggestqueries.google.com/complete/search?client=firefox&hl=en&gl=${country.toLowerCase()}&q=${encodeURIComponent(q)}`;
-      try {
-        const res = await fetch(url, {
-          headers: { "user-agent": USER_AGENT },
-          signal: AbortSignal.timeout(6_000),
-        });
-        if (!res.ok) return;
-        const data = (await res.json()) as [string, string[]];
-        for (const s of data[1] ?? []) {
-          if (s && s.length > topic.length) out.add(s);
-        }
-      } catch {
-        // ignore
+      for (const s of (await suggest(q, country)).suggestions) {
+        if (s.length > topic.length) out.add(s);
       }
     }),
   );

@@ -20,6 +20,8 @@
  * prevention).
  */
 
+import { guardedFetch } from "./url-guard";
+
 const USER_AGENT_REAL =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0 Safari/537.36";
 const USER_AGENT_GOOGLEBOT =
@@ -124,9 +126,8 @@ async function fetchHomepage(
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 12_000);
   try {
-    const res = await fetch(url, {
+    const res = await guardedFetch(url, {
       method: "GET",
-      redirect: "follow",
       signal: ctrl.signal,
       headers: {
         "user-agent": asGooglebot ? USER_AGENT_GOOGLEBOT : USER_AGENT_REAL,

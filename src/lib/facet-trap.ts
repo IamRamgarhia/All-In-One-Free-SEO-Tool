@@ -23,6 +23,8 @@
  * The flagged groups are presented with the recommended fix for each.
  */
 
+import { guardedFetch } from "./url-guard";
+
 const USER_AGENT =
   "Mozilla/5.0 (compatible; seo-tool-facet-detector/1.0; +https://example.com)";
 
@@ -126,10 +128,9 @@ async function fetchHtml(url: string, timeoutMs = 12_000): Promise<{
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch(url, {
+    const res = await guardedFetch(url, {
       headers: { "user-agent": USER_AGENT, accept: "text/html" },
       signal: ctrl.signal,
-      redirect: "follow",
     });
     if (!res.ok) return { html: null, noindex: false, canonical: null };
     const xRobots = res.headers.get("x-robots-tag") ?? "";

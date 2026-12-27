@@ -10,6 +10,7 @@
  *  - missing lazy loading attribute (below the fold images should have it)
  */
 
+import { guardedFetch } from "./url-guard";
 import { attr, imgTags, lacksDimensions } from "./html-text";
 
 export type ImageIssue =
@@ -72,9 +73,8 @@ async function fetchHtml(url: string) {
   const c = new AbortController();
   const t = setTimeout(() => c.abort(), 15_000);
   try {
-    const res = await fetch(url, {
+    const res = await guardedFetch(url, {
       signal: c.signal,
-      redirect: "follow",
       headers: {
         "user-agent":
           "Mozilla/5.0 (compatible; SeoToolBot/0.1; +https://localhost)",
@@ -137,10 +137,9 @@ async function checkImage(url: string): Promise<{
   const c = new AbortController();
   const t = setTimeout(() => c.abort(), 6_000);
   try {
-    const res = await fetch(url, {
+    const res = await guardedFetch(url, {
       method: "HEAD",
       signal: c.signal,
-      redirect: "follow",
     });
     const len = res.headers.get("content-length");
     const ctype = res.headers.get("content-type") ?? "";

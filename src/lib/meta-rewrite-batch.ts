@@ -12,6 +12,7 @@
  *      via the existing bridge.
  */
 
+import { guardedFetch } from "./url-guard";
 import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { clients } from "@/db/schema";
@@ -214,10 +215,9 @@ async function fetchCurrentMeta(
   const ac = new AbortController();
   const timeout = setTimeout(() => ac.abort(), 10_000);
   try {
-    const res = await fetch(url, {
+    const res = await guardedFetch(url, {
       headers: { "user-agent": USER_AGENT, accept: "text/html" },
       signal: ac.signal,
-      redirect: "follow",
     });
     if (!res.ok) return { title: "", description: "" };
     const html = (await res.text()).slice(0, 200_000);

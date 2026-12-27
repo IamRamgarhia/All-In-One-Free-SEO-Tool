@@ -1,4 +1,4 @@
-import { languageForCountry, normaliseCountry } from "./countries";
+import { suggest, type SuggestSource } from "./search-suggest";
 
 export type Intent = "informational" | "commercial" | "transactional" | "navigational";
 
@@ -34,6 +34,11 @@ export type ResearchResult = {
   fetchedAt: Date;
   suggestions: KeywordSuggestion[];
   volumeSource: VolumeSource;
+  /**
+   * Which search engine the suggestions came from. Null when neither would
+   * answer, which must not be shown as "no suggestions exist".
+   */
+  suggestionsFrom: SuggestSource | null;
 };
 
 const transactionalPatterns =
@@ -65,36 +70,6 @@ export function classifyIntent(query: string): Intent {
 }
 
 const suggestionAlphabet = "abcdefghijklmnopqrstuvwxyz".split("");
-
-async function fetchSuggestions(
-  query: string,
-  country: string,
-): Promise<string[]> {
-  // hl was hardcoded to "en" while gl followed the country, so a German
-  // client got German-located suggestions in English — measured on
-  // "zahnarzt": two of the top six came back as "... near me".
-  const hl = languageForCountry(country);
-  const url = `https://suggestqueries.google.com/complete/search?client=firefox&hl=${encodeURIComponent(hl)}&gl=${encodeURIComponent(normaliseCountry(country).toLowerCase())}&q=${encodeURIComponent(query)}`;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 6_000);
-  try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        "user-agent":
-          "Mozilla/5.0 (compatible; SeoToolBot/0.1; +https://localhost)",
-        accept: "application/json",
-      },
-    });
-    if (!res.ok) return [];
-    const data = (await res.json()) as [string, string[]];
-    return Array.isArray(data[1]) ? data[1] : [];
-  } catch {
-    return [];
-  } finally {
-    clearTimeout(timeout);
-  }
-}
 
 async function fetchYoutubeSuggestions(query: string): Promise<string[]> {
   // YouTube uses the same suggestqueries endpoint with ds=yt
@@ -169,7 +144,17 @@ async function fetchRedditSuggestions(query: string): Promise<string[]> {
   }
 }
 
-export type ExpansionMode = "none" | "alphabet" | "lsi";
+export type ExpansionMode = "none" | "focused" | "alphabet" | "lsi";
+
+/**
+ * The few extra lookups worth making when many seeds are being tried at
+ * once. The full spread is about sixty per seed, which for one client's
+ * twelve seeds was enough requests to be refused.
+ */
+const FOCUSED = {
+  en: ["best %", "% near me", "% cost", "how to %", "% for", "% services", "% vs"],
+  other: ["% a", "% b", "% c", "% e", "% m", "% p", "% s"],
+};
 
 // SEO modifier patterns used by every "LSI keyword tool" — these are what
 // people actually search for around any seed term. Mix of:
@@ -229,6 +214,8 @@ export async function researchKeywords(
     source?: KeywordSource;
     /** Skip the volume lookup. Defaults to fetching it when a key exists. */
     withVolume?: boolean;
+    /** False when the searchers do not search in English. */
+    english?: boolean;
     /** How many terms to look up. One request each — see the note below. */
     volumeLimit?: number;
   } = {},
@@ -241,6 +228,12 @@ export async function researchKeywords(
   const cleanedSeed = seed.trim();
 
   let baseSuggestions: string[];
+  let suggestionsFrom: SuggestSource | null = null;
+  const ask = async (q: string) => {
+    const answer = await suggest(q, country);
+    suggestionsFrom ??= answer.from;
+    return answer.suggestions;
+  };
   if (source === "youtube") {
     baseSuggestions = await fetchYoutubeSuggestions(cleanedSeed);
   } else if (source === "wikipedia") {
@@ -248,7 +241,7 @@ export async function researchKeywords(
   } else if (source === "reddit") {
     baseSuggestions = await fetchRedditSuggestions(cleanedSeed);
   } else {
-    baseSuggestions = await fetchSuggestions(cleanedSeed, country);
+    baseSuggestions = await ask(cleanedSeed);
   }
 
   const allSuggestions = new Set(baseSuggestions);
@@ -259,9 +252,14 @@ export async function researchKeywords(
     // Build the list of expansion queries to fan out
     const queries: string[] = [];
 
-    // alphabet: append each letter
-    for (const letter of suggestionAlphabet) {
-      queries.push(`${cleanedSeed} ${letter}`);
+    if (mode === "focused") {
+      const shapes = options.english === false ? FOCUSED.other : FOCUSED.en;
+      for (const shape of shapes) queries.push(shape.replace("%", () => cleanedSeed));
+    } else {
+      // alphabet: append each letter
+      for (const letter of suggestionAlphabet) {
+        queries.push(`${cleanedSeed} ${letter}`);
+      }
     }
 
     if (mode === "lsi") {
@@ -280,7 +278,7 @@ export async function researchKeywords(
     for (let i = 0; i < queries.length; i += batchSize) {
       const batch = queries.slice(i, i + batchSize);
       const results = await Promise.all(
-        batch.map((q) => fetchSuggestions(q, country)),
+        batch.map((q) => ask(q)),
       );
       for (const list of results) {
         for (const s of list) allSuggestions.add(s);
@@ -354,5 +352,6 @@ export async function researchKeywords(
     fetchedAt: new Date(),
     suggestions,
     volumeSource,
+    suggestionsFrom,
   };
 }

@@ -19,6 +19,9 @@ export type GeneratedBrief = {
   competitorTitles: { title: string; url: string }[];
 };
 
+import { guardedFetch } from "./url-guard";
+import { suggest } from "./search-suggest";
+
 const USER_AGENT =
   "Mozilla/5.0 (compatible; SeoToolBot/0.1; +https://localhost)";
 
@@ -37,8 +40,7 @@ async function fetchHtml(url: string, timeoutMs = 8_000): Promise<string | null>
   const c = new AbortController();
   const t = setTimeout(() => c.abort(), timeoutMs);
   try {
-    const res = await fetch(url, {
-      redirect: "follow",
+    const res = await guardedFetch(url, {
       signal: c.signal,
       headers: {
         "user-agent": USER_AGENT,
@@ -127,31 +129,13 @@ export async function fetchPaaQuestions(query: string): Promise<string[]> {
   // Use Google autocomplete with question seeds — far cheaper than scraping SERPs
   for (const prefix of prefixes) {
     const seed = `${prefix} ${query}`;
-    const url = `https://suggestqueries.google.com/complete/search?client=firefox&hl=en&q=${encodeURIComponent(seed)}`;
-    try {
-      const c = new AbortController();
-      const t = setTimeout(() => c.abort(), 4_000);
-      const res = await fetch(url, {
-        signal: c.signal,
-        headers: { "user-agent": USER_AGENT },
-      });
-      clearTimeout(t);
-      if (!res.ok) continue;
-      const data = (await res.json()) as [string, string[]];
-      if (Array.isArray(data[1])) {
-        for (const s of data[1]) {
-          // Only accept genuine questions (start with question word)
-          if (
-            /^(what|how|why|when|where|who|which|are|is|can|should|do|does|will)\b/i.test(
-              s,
-            )
-          ) {
-            candidates.add(s.charAt(0).toUpperCase() + s.slice(1) + "?");
-          }
-        }
+    for (const s of (await suggest(seed, "US")).suggestions) {
+      // Only accept genuine questions (start with question word)
+      if (
+        /^(what|how|why|when|where|who|which|are|is|can|should|do|does|will)\b/i.test(s)
+      ) {
+        candidates.add(s.charAt(0).toUpperCase() + s.slice(1) + "?");
       }
-    } catch {
-      // ignore
     }
     if (candidates.size > 12) break;
   }

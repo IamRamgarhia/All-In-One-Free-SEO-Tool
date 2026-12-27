@@ -246,10 +246,15 @@ function KeywordsStep({
   if (accepted?.ok) queueMicrotask(onNext);
 
   const all = state?.ok ? state.keywords : [];
-  // Pre-select top 12 on first arrival of results
-  if (state?.ok && selected.size === 0 && all.length > 0) {
-    const top = new Set(all.slice(0, 12).map((k) => k.query));
-    setSelected(top);
+  // Tick the top 12 once, and only when something backs them up. They
+  // used to be ticked whatever they were, and again if all were cleared,
+  // so one press of "continue" tracked twelve keywords nobody had read.
+  const [tickedFor, setTickedFor] = useState<DiscoverState | null>(null);
+  if (state?.ok && tickedFor !== state) {
+    setTickedFor(state);
+    if (state.confident) {
+      setSelected(new Set(state.keywords.slice(0, 12).map((k) => k.query)));
+    }
   }
 
   return (
@@ -260,7 +265,7 @@ function KeywordsStep({
       </h2>
       <p className="text-xs text-muted-foreground">
         Pulls from {client.gscProperty ? "real GSC data + " : ""}AI brand
-        analysis + Google autocomplete. Pick the ones that look right —
+        analysis + search suggestions. Pick the ones that look right —
         they&apos;ll be tracked from day one.
       </p>
 
@@ -310,7 +315,29 @@ function KeywordsStep({
             <span>· {state.seedsUsed.length} seeds used</span>
           </div>
 
-          {state.siteRead.note && (
+          {state.keywords.length === 0 && state.seedsUsed.length > 0 && (
+            <p className="text-sm text-foreground">{state.siteRead.note ?? "No matching searches came back for this site. You can add keywords yourself later."}</p>
+          )}
+
+          {state.keywords.length === 0 && state.seedsUsed.length === 0 && (
+            <p className="text-sm text-foreground">
+              We could not tell what this business offers, so we are not
+              guessing. Go back one step and add a sentence such as
+              &ldquo;emergency plumber in Leeds&rdquo;, then search again. You
+              can also skip this and add keywords yourself later.
+            </p>
+          )}
+
+          {!state.confident && state.keywords.length > 0 && (
+            <p className="text-sm text-foreground">
+              Nothing is ticked yet, because these are based only on wording
+              from the site. Tick the ones your customers would really type.
+              For a better list, go back and fill in the type of business, or
+              connect an AI in settings.
+            </p>
+          )}
+
+          {state.siteRead.note && state.keywords.length > 0 && (
             <p className="text-xs text-amber-300/80">
               We could not read the site&rsquo;s own words for what it sells:{" "}
               {state.siteRead.note}. These keywords come from the description

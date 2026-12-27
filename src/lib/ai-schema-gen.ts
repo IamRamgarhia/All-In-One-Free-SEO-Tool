@@ -8,6 +8,7 @@
  * faking facts that aren't there (which Google penalises).
  */
 
+import { guardedFetch } from "./url-guard";
 import { callAI, lastAiFailure } from "./ai-call";
 import { decodeEntities } from "./html-text";
 
@@ -135,10 +136,9 @@ async function fetchHtml(url: string): Promise<string | null> {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), 12_000);
   try {
-    const res = await fetch(url, {
+    const res = await guardedFetch(url, {
       headers: { "user-agent": USER_AGENT, accept: "text/html" },
       signal: ac.signal,
-      redirect: "follow",
     });
     if (!res.ok) return null;
     const ct = res.headers.get("content-type") ?? "";

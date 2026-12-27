@@ -27,7 +27,8 @@
  */
 
 import { guardedFetch } from "./url-guard";
-import { decodeEntities as decodeHtml } from "./html-text";
+import { decodeEntities as decodeHtml, metaContent } from "./html-text";
+import { isSentenceFragment, wordsOf } from "./keyword-relevance";
 import { isInfrastructureUrl } from "./infrastructure-urls";
 
 /** Where a term was found. Ranked by how deliberate the naming is. */
@@ -71,6 +72,11 @@ export type SiteVocabulary = {
   selfDescription: string | null;
   /** Brand words, already excluded from `terms`, returned so callers can too. */
   brandWords: string[];
+  /**
+   * Every word the site uses often enough to mean it, for judging whether
+   * a suggestion belongs to this business. See keyword-relevance.ts.
+   */
+  contextWords?: string[];
   /** Set when the read produced nothing useful, and why. */
   note?: string;
 };
@@ -121,7 +127,66 @@ const CHROME = new Set([
   "brochure", "certificates", "enquiry form", "our clients", "our work",
   "case studies", "projects", "work with us", "apply now", "view more",
   "shop", "store", "get quote", "quote", "offers", "deals", "sale",
+  // Found on nineteen unrelated sites, 27 Dec 2026. Each of these came
+  // out as a top seed and brought back keywords about something else.
+  "call", "call us", "whatsapp", "facebook", "instagram", "linkedin",
+  "youtube", "twitter", "tiktok", "pinterest",
+  "all", "more", "features", "feature", "integrations", "integration",
+  "request a demo", "book a demo", "get a demo", "demo", "free trial",
+  "start free trial", "try for free", "get started", "get started - free",
+  "help center", "help centre", "help & support", "customer service",
+  "customer support", "documentation", "docs", "api", "api documentation",
+  "developers", "developer resources", "changelog", "product updates",
+  "release notes", "roadmap", "status", "community", "forum", "academy",
+  "people", "experts", "partner program", "affiliate program", "affiliates",
+  "become a partner", "become a member", "membership", "donate", "volunteer",
+  "announcements", "accessibility", "accessibility statement",
+  "code of conduct", "cookie policy", "cookies", "legal", "disclaimer",
+  "refund policy", "return policy", "returns", "shipping", "shipping policy",
+  "track order", "track your order", "order tracking", "store locator",
+  "find a store", "find a location", "locations", "our locations",
+  "gift cards", "gift card", "wishlist", "compare", "new arrivals", "new in",
+  "best sellers", "bestsellers", "best seller", "popular picks", "featured",
+  "customer favorites", "customer favourites", "trending", "collections",
+  "all products", "all collections", "accessories", "clearance", "outlet",
+  "reservations", "book a table", "book online", "book an appointment",
+  "schedule an appointment", "make an appointment", "patient services",
+  "opening hours", "hours", "directions", "current issue", "issues",
+  "archive", "archives", "articles", "categories", "category", "topics",
+  "authors", "advertise", "write for us", "videos", "podcast", "podcasts",
+  "webinars", "newsletters", "create account", "create an account",
+  "log out", "sign out", "sign up free", "language", "english", "overview",
+  "introduction", "marketplace", "enterprise", "solutions", "industries",
+  "use cases", "customers", "customer stories", "success stories",
+  "savings plan", "financing", "insurance", "mission", "our mission",
+  "sustainability", "investors", "investor relations", "core", "misc",
+  "other", "others", "uncategorized", "general", "page not found",
+  // The same menu entries in the languages this is most used in.
+  "accueil", "contactez-nous", "à propos", "a propos", "mentions légales",
+  "politique de confidentialité", "se connecter", "connexion", "panier",
+  "aide", "actualités", "boutique", "recherche",
+  "inicio", "contacto", "contáctanos", "sobre nosotros", "quiénes somos",
+  "aviso legal", "política de privacidad", "política de cookies", "carrito",
+  "iniciar sesión", "ayuda", "noticias", "tienda", "servicios", "productos",
+  "startseite", "kontakt", "über uns", "impressum", "datenschutz",
+  "datenschutzerklärung", "agb", "warenkorb", "anmelden", "hilfe",
+  "aktuelles", "leistungen", "produkte", "karriere", "suche",
+  "início", "contato", "contacto", "sobre nós", "quem somos", "carrinho",
+  "entrar", "ajuda", "notícias", "serviços", "produtos",
+  "contatti", "chi siamo", "carrello", "accedi", "servizi", "prodotti",
+  "over ons", "winkelwagen", "inloggen", "diensten", "producten",
+  "om os", "om oss", "kundeservice", "handla", "kurv",
+  "会社概要", "お問い合わせ", "ログイン", "カート", "ホーム", "ニュース",
+  "お知らせ", "採用情報", "プライバシーポリシー", "よくある質問", "サイトマップ",
+  "关于我们", "联系我们", "首页", "登录", "新闻", "购物车",
+  "الرئيسية", "من نحن", "اتصل بنا", "تسجيل الدخول", "الحساب",
+  "होम", "संपर्क करें", "हमारे बारे में",
+  "главная", "контакты", "о нас", "войти", "корзина", "новости",
 ]);
+
+/** Buttons and page furniture, whatever words surround them. */
+const FURNITURE =
+  /\b(log ?in|sign ?(in|up)|demo|free trial|newsletter|cookies?|careers?|polic(y|ies)|accepted|app store|google play|available on|download the|subscribe|accordion|toggle|menu|search results|skip to|view (all|cart)|add to (cart|bag)|learn more|read more|see (all|more)|step \d|chapter \d|part \d)\b/i;
 
 /**
  * Words that make a phrase a sentence rather than the name of a thing.
@@ -257,7 +322,7 @@ export function brandFilterFor(
 
   const nameWords = (brand ?? "")
     .toLowerCase()
-    .split(/[^a-z0-9]+/)
+    .split(/[^\p{L}\p{N}\p{M}]+/u)
     .filter(Boolean);
   if (nameWords.length > 0) phrases.push(nameWords.join(" "));
   // The first substantial word is the one that identifies this company
@@ -300,17 +365,27 @@ export function brandFilterFor(
 export function normaliseTerm(raw: string, brand: BrandFilter): string | null {
   let t = decodeEntities(raw)
     .replace(/[®™©]/g, " ")
+    .replace(/[’‘]/g, "'")
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase()
     // Leading/trailing punctuation rides along on menu labels.
-    .replace(/^[^a-z0-9]+|[^a-z0-9%)]+$/g, "")
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}\p{M}%)?!]+$/gu, "")
     .trim();
 
   if (!t || t.length > 80) return null;
-  if (NOT_A_THING.test(t)) return null;
-  // A phone number, a price, a year.
-  if (!/[a-z]/.test(t)) return null;
+  if (NOT_A_THING.test(t) || FURNITURE.test(t) || isSentenceFragment(t)) return null;
+  // A version number, or a billing plan: "6.2.2 release", "basic - monthly".
+  if (/\d\.\d/.test(t) || /\b(monthly|annually|yearly)\b/.test(t)) return null;
+  // Icon fonts print their name into the link: "calendar_month book online".
+  if (/[a-z]_[a-z]|\d{3}[\s-]\d{3}|\d{6}/.test(t)) return null;
+  t = t.replace(/[?!]+$/, "").replace(/^all\s+/, "");
+  // A phone number, a price, a year. Any script: this used to require a
+  // Latin letter, so an Arabic or Japanese site named nothing at all.
+  if (!/\p{L}/u.test(t)) return null;
+  // Scripts without spaces: a long run is a sentence, and the word limit
+  // below cannot see it.
+  if (UNSPACED_SCRIPT.test(t) && t.length > 16) return null;
   // A model code, not a search.
   //
   // The tape manufacturer gives every model its own page with Product
@@ -327,9 +402,10 @@ export function normaliseTerm(raw: string, brand: BrandFilter): string | null {
   // is nobody's search; "bopp tape" is.
   for (const phrase of brand.phrases) {
     if (!phrase) continue;
+    // Whole words only. A brand called "Art" was being cut out of the
+    // middle of "party supplies".
     t = t
-      .split(phrase)
-      .join(" ")
+      .replace(wholeWord(phrase), " ")
       .replace(/\s+/g, " ")
       .trim();
   }
@@ -338,10 +414,24 @@ export function normaliseTerm(raw: string, brand: BrandFilter): string | null {
   if (words.length === 0 || words.length > MAX_TERM_WORDS) return null;
   // What is left is the company's distinctive word and nothing else.
   if (words.every((w) => brand.distinctive.has(w))) return null;
+  // "roto-rooter" is rotorooter.com with a hyphen in it.
+  if (brand.distinctive.has(t.replace(/[^\p{L}\p{N}\p{M}]/gu, ""))) return null;
 
   t = words.join(" ");
-  if (t.length < MIN_TERM_LEN || CHROME.has(t)) return null;
+  // Again, because taking the name out can leave half a sentence:
+  // "the people's path to Basecamp".
+  if (isSentenceFragment(t)) return null;
+  // Two characters are a whole word in Chinese and Japanese.
+  const tooShort = UNSPACED_SCRIPT.test(t) ? 2 : MIN_TERM_LEN;
+  if (t.length < tooShort || CHROME.has(t)) return null;
   return t;
+}
+
+const UNSPACED_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
+
+function wholeWord(phrase: string): RegExp {
+  const safe = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<![\\p{L}\\p{N}\\p{M}])${safe}(?![\\p{L}\\p{N}\\p{M}])`, "gu");
 }
 
 /**
@@ -353,13 +443,7 @@ export function normaliseTerm(raw: string, brand: BrandFilter): string | null {
  */
 export function selfDescriptionOf(html: string): string | null {
   const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1];
-  const desc =
-    html.match(
-      /<meta[^>]+name=["']description["'][^>]*content=["']([^"']*)["']/i,
-    )?.[1] ??
-    html.match(
-      /<meta[^>]+content=["']([^"']*)["'][^>]*name=["']description["']/i,
-    )?.[1];
+  const desc = metaContent(html, "description");
   const parts = [title, desc]
     .map((s) => (s ? decodeEntities(s).replace(/\s+/g, " ").trim() : ""))
     .filter(Boolean);
@@ -374,7 +458,7 @@ export function titleTerm(html: string, brand: BrandFilter): string | null {
   // which half is the brand varies by site — plenty of sites lead with
   // it. So every chunk is tried and the first real term wins, rather
   // than assuming the page name comes first.
-  for (const chunk of decodeEntities(raw).split(/\s*[|·—–‒»>]\s*|\s+-\s+/)) {
+  for (const chunk of decodeEntities(raw).split(/\s*[|｜·•—–‒»>]\s*|\s+-\s+|:\s+/)) {
     const t = normaliseTerm(chunk, brand);
     if (t) return t;
   }
@@ -562,6 +646,26 @@ async function defaultFetch(
   }
 }
 
+/**
+ * Count the words on a page into `said`.
+ *
+ * The title, description and headings count for enough on their own; a
+ * word in the body has to be repeated, so one stray mention does not make
+ * a subject the site's own.
+ */
+function listen(html: string, said: Map<string, number>): void {
+  const add = (text: string, weight: number) => {
+    for (const w of wordsOf(text)) {
+      if (w.length < 2 || /^\d+$/.test(w)) continue;
+      said.set(w, (said.get(w) ?? 0) + weight);
+    }
+  };
+  add(selfDescriptionOf(html) ?? "", 3);
+  const body = html.replace(/<(script|style|noscript|svg)\b[\s\S]*?<\/\1>/gi, " ");
+  for (const m of body.matchAll(/<h[1-3]\b[^>]*>([\s\S]*?)<\/h[1-3]>/gi)) add(textOf(m[1]), 3);
+  add(textOf(body), 1);
+}
+
 /** Confidence a term names something the business sells. */
 function scoreTerm(sources: Set<VocabSource>, pages: number): number {
   const WEIGHT: Record<VocabSource, number> = {
@@ -651,6 +755,8 @@ export async function readSiteVocabulary(
   };
 
   harvest(home.html, home.url, true);
+  const said = new Map<string, number>();
+  listen(home.html, said);
 
   // Which pages the nav points at, so they can be read first.
   const navHrefs = new Set<string>();
@@ -697,6 +803,7 @@ export async function readSiteVocabulary(
       if (!page) continue;
       urlsRead.push(page.url);
       harvest(page.html, page.url, false);
+      listen(page.html, said);
     }
   };
   await Promise.all(
@@ -725,6 +832,11 @@ export async function readSiteVocabulary(
     selfDescription: selfDescriptionOf(home.html),
     terms,
     brandWords: brandWordList,
+    contextWords: Array.from(said)
+      .filter(([, n]) => n >= 3)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3000)
+      .map(([w]) => w),
     note:
       usable.length === 0
         ? "the site was read but named nothing it sells in its navigation, titles or headings"

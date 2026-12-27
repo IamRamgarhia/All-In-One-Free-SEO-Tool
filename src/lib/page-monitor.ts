@@ -1,3 +1,4 @@
+import { guardedFetch } from "./url-guard";
 import { createHash } from "node:crypto";
 
 /**
@@ -171,8 +172,7 @@ export async function fetchSnapshot(
   const c = new AbortController();
   const t = setTimeout(() => c.abort(), 12_000);
   try {
-    const res = await fetch(url, {
-      redirect: "follow",
+    const res = await guardedFetch(url, {
       signal: c.signal,
       headers: {
         "user-agent": USER_AGENT,

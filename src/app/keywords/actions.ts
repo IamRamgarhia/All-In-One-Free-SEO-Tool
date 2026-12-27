@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { keywords } from "@/db/schema";
 import { researchKeywords } from "@/lib/keyword-research";
+import { SUGGESTIONS_REFUSED } from "@/lib/search-suggest";
 import { normaliseCountry } from "@/lib/countries";
 import { guardAction } from "@/lib/action-guard";
 
@@ -55,6 +56,9 @@ export async function researchAction(
 
   try {
     const r = await researchKeywords(seed, { country, expand, mode, source });
+    if (source === "google" && r.suggestionsFrom === null) {
+      return { ok: false, error: SUGGESTIONS_REFUSED };
+    }
     return {
       ok: true,
       seed: r.seed,

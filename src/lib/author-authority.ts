@@ -20,6 +20,7 @@
  *      worth recruiting.
  */
 
+import { guardedFetch } from "./url-guard";
 import { db } from "@/db/client";
 import {
   authorAuthorityRecords,
@@ -80,10 +81,9 @@ async function fetchHtml(url: string): Promise<string | null> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 12_000);
   try {
-    const res = await fetch(url, {
+    const res = await guardedFetch(url, {
       headers: { "user-agent": USER_AGENT, accept: "text/html" },
       signal: ctrl.signal,
-      redirect: "follow",
     });
     if (!res.ok) return null;
     return (await res.text()).slice(0, 600_000);

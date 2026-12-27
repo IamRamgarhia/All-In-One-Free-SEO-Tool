@@ -23,6 +23,7 @@
  *   5) Asks the AI for a one-line risk explanation per flagged section.
  */
 
+import { guardedFetch } from "./url-guard";
 import { callAI } from "./ai-call";
 
 const USER_AGENT =
@@ -68,10 +69,9 @@ async function fetchText(url: string): Promise<string | null> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 10_000);
   try {
-    const res = await fetch(url, {
+    const res = await guardedFetch(url, {
       headers: { "user-agent": USER_AGENT, accept: "text/html,text/xml" },
       signal: ctrl.signal,
-      redirect: "follow",
     });
     if (!res.ok) return null;
     return (await res.text()).slice(0, 800_000);

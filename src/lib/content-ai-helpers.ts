@@ -3,6 +3,7 @@
  * generator, News SEO headline tester, paste-from-Docs content scorer.
  */
 
+import { guardedFetch } from "./url-guard";
 import { callAI, lastAiFailure } from "./ai-call";
 
 const USER_AGENT =
@@ -203,10 +204,9 @@ export async function fetchImagesFromUrl(url: string): Promise<{
 } | null> {
   let html: string;
   try {
-    const res = await fetch(url, {
+    const res = await guardedFetch(url, {
       headers: { "user-agent": USER_AGENT, accept: "text/html" },
-      signal: AbortSignal.timeout(12_000),
-      redirect: "follow",
+      signal: AbortSignal.timeout(12_000),
     });
     if (!res.ok) return null;
     html = (await res.text()).slice(0, 1_500_000);

@@ -30,6 +30,7 @@
  * modifier match = higher).
  */
 
+import { SUGGESTIONS_REFUSED, type SuggestSource } from "./search-suggest";
 import { researchKeywords, type KeywordSuggestion } from "./keyword-research";
 import { getGscTopQueries } from "./google-data";
 import { callAI } from "./ai-call";
@@ -39,6 +40,8 @@ import {
   marketLanguage,
   rankIdeas,
 } from "./google-ads";
+import { languageForCountry } from "./countries";
+import { contentWords, isRelevant, phrasesInProse, wordsOf } from "./keyword-relevance";
 import { expandProductList, looksB2B } from "./product-list";
 import {
   readSiteVocabulary,
@@ -102,6 +105,14 @@ export async function discoverKeywords(
   gscRowsUsed: number;
   /** Ideas that came from the Google Keyword Planner. */
   plannerUsed: number;
+  /** Who supplied the suggestions; null when nobody would answer. */
+  suggestionsFrom: SuggestSource | null;
+  /**
+   * Is there evidence these suit the business, beyond wording on the site?
+   * Real search data, an AI that read the site, or the user saying what
+   * the business is. Without one, nothing should be ticked for them.
+   */
+  confident: boolean;
   /** What reading the site produced, for provenance in the UI. */
   siteRead: {
     pagesRead: number;
@@ -167,7 +178,7 @@ export async function discoverKeywords(
   // 3. Brand seeds — derived from niche + description + (optionally) city
   const baseSeeds = brandSeeds(enriched);
 
-  // The brand name is deliberately NOT a seed.
+  // The brand name is NEVER a seed.
   //
   // Google autocomplete on a small brand returns whatever bigger thing
   // shares those words. Seeding "Dice Codes" — a web agency — produced
@@ -180,27 +191,51 @@ export async function discoverKeywords(
   // for by name yet, so its own name is the least useful seed it has.
   // What it does and where it does it are the useful ones.
   //
-  // It stays as a last resort below, because no seeds at all is worse.
+  // It used to stay as a last resort, on the reasoning that something is
+  // better than nothing. It is not: that is where "dice discount code"
+  // came from, and twelve wrong keywords were tracked for weeks because
+  // they looked like an answer. An empty list says "tell us what this
+  // business does", which is the truth and takes ten seconds to fix.
   const allSeeds = Array.from(
     new Set(
       [
+        // What the user typed in "type of business", when they did.
+        input.businessTypeFromDesc ?? "",
         // The site's own words first, so the cap below can never drop
-        // them in favour of something inferred from a meta tag.
+        // them in favour of something inferred from a meta tag. The AI's
+        // come next: they are written from those same words, and behind
+        // the pattern-made ones they never fitted under the cap at all.
+        ...specific(siteSeeds).slice(0, aiSeeds.length > 0 ? 5 : 7),
+        ...aiSeeds.slice(0, 6),
+        // What the home page's own title and description call it. On a
+        // software site the menu is headlines and this is the only place
+        // that says "project management software".
+        ...phrasesInProse(vocab?.selfDescription ?? "", new Set(wordsOf(input.clientName))).slice(0, 3),
         ...siteSeeds,
         ...baseSeeds,
-        ...aiSeeds,
       ]
         .map((s) => s.trim().toLowerCase())
         .filter((s) => s && s.length >= 2 && s.length <= 60),
     ),
   ).slice(0, 12); // cap fan-out — autocomplete is fast but not infinite
 
-  // Nothing to go on: no description, no niche, no city, no AI. The
-  // brand name is a poor seed and better than returning an empty list,
-  // so it is used and the caller is told that is what happened.
-  if (allSeeds.length === 0) {
-    allSeeds.push(input.clientName.trim().toLowerCase());
-  }
+  // What the site talks about, to judge suggestions against.
+  const ctx = {
+    words: new Set([
+      ...(vocab?.contextWords ?? (vocab?.terms ?? []).flatMap((t) => wordsOf(t.term))),
+      ...wordsOf(vocab?.selfDescription ?? ""),
+      ...wordsOf(input.description ?? ""),
+      ...wordsOf(input.businessTypeFromDesc ?? ""),
+      ...aiSeeds.flatMap(wordsOf),
+    ]),
+    places: [input.city ?? "", countryName(input.country)],
+    editorial: input.niche === "blog",
+    local: input.niche === "local",
+  };
+  // Never the company's own name with something bolted on.
+  const brandOnly = new Set(wordsOf(input.clientName));
+  const aboutTheBrand = (q: string) =>
+    contentWords(q).length > 0 && contentWords(q).every((w) => brandOnly.has(w));
 
   // Suggestions that belong to a different company.
   //
@@ -228,6 +263,8 @@ export async function discoverKeywords(
         const key = idea.text.toLowerCase();
         if (seenQueries.has(key)) continue;
         if (HIJACK.test(key) && input.niche !== "ecommerce") continue;
+        // Planner widens on purpose, so any one seed vouching is enough.
+        if (!allSeeds.some((seed) => isRelevant(key, seed, ctx))) continue;
         seenQueries.set(
           key,
           scoreKeyword({
@@ -260,17 +297,37 @@ export async function discoverKeywords(
   // all of them.
   const perSeed = Math.max(4, Math.ceil((limit * 2) / Math.max(1, allSeeds.length)));
 
-  for (const seed of allSeeds) {
+  // The extra wording ("near me", "best", "how to") is English, so it is
+  // only added where people search in English.
+  const english = searchesInEnglish(enriched);
+  let suggestionsFrom: SuggestSource | null = null;
+
+  for (const [rank, seed] of allSeeds.entries()) {
     try {
       const result = await researchKeywords(seed, {
         country: input.country,
-        mode: "lsi",
+        mode: "focused",
+        english,
         source: "google",
+        withVolume: false,
       });
+      suggestionsFrom ??= result.suggestionsFrom;
       let fromThisSeed = 0;
-      for (const s of result.suggestions) {
+      const mine = result.suggestions.filter((s) => isRelevant(s.query, seed, ctx));
+      // The seed itself, once Google has shown people search around it.
+      // Research leaves the seed out of its own results, so "drain
+      // cleaning" was never offered to a drain-cleaning company.
+      if (mine.length > 0 && contentWords(seed).length > 1) {
+        mine.unshift({
+          query: seed,
+          intent: classifyIntentSimple(seed),
+          wordCount: seed.split(/\s+/).length,
+          isLongTail: false,
+        });
+      }
+      for (const s of mine) {
         const key = s.query.toLowerCase();
-        if (seenQueries.has(key)) continue;
+        if (seenQueries.has(key) || aboutTheBrand(key)) continue;
         // A retailer legitimately wants "discount code" queries. Nobody
         // else does, and for everybody else they are the signature of
         // autocomplete answering about a different company entirely.
@@ -282,6 +339,8 @@ export async function discoverKeywords(
             intent: s.intent,
             source: "autocomplete",
             city: input.city,
+            // Seeds are in order of how sure we are of them.
+            seedBonus: Math.max(0, 12 - rank) + (key === seed ? 10 : 0),
           }),
         );
         fromThisSeed++;
@@ -295,20 +354,30 @@ export async function discoverKeywords(
   }
 
   // Sort by score desc, take top N
-  const keywords = Array.from(seenQueries.values())
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit);
+  const ranked = Array.from(seenQueries.values()).sort((a, b) => b.score - a.score);
+  const keywords = (await keepOnlyOurs(ranked.slice(0, limit + 20), enriched)).slice(0, limit);
 
   return {
     keywords,
     seedsUsed: allSeeds,
     gscRowsUsed,
     plannerUsed,
+    suggestionsFrom,
+    confident:
+      gscRowsUsed > 0 ||
+      plannerUsed > 0 ||
+      aiSeeds.length > 0 ||
+      !!input.businessTypeFromDesc?.trim(),
     siteRead: {
       pagesRead: vocab?.pagesRead ?? 0,
       termsFound: vocab?.terms.length ?? 0,
       seeds: siteSeeds,
-      note: vocab?.note ?? (vocab ? undefined : "the site was not read"),
+      note:
+        allSeeds.length === 0
+          ? "nothing on the site or in its description says what it offers"
+          : suggestionsFrom === null && keywords.length === 0
+          ? SUGGESTIONS_REFUSED
+          : (vocab?.note ?? (vocab ? undefined : "the site was not read")),
     },
   };
 }
@@ -335,22 +404,6 @@ export function descriptorFor(input: DiscoveryInput): string | null {
   const phrases = servicePhrases(input);
   return phrases[0] ?? null;
 }
-
-/**
- * Words that start a clause about the company rather than name a thing
- * it sells.
- *
- * "builds fast websites" and "delivers SEO" are both about the business,
- * and neither is a search. Dropping the verb leaves the noun phrase that
- * is — "fast websites", "SEO".
- */
-const ACTION_WORDS = new Set([
-  "builds", "build", "building", "delivers", "deliver", "delivering",
-  "grows", "grow", "growing", "helps", "help", "helping", "provides",
-  "provide", "providing", "offers", "offer", "offering", "creates",
-  "create", "creating", "makes", "make", "making", "specialises",
-  "specializes", "works", "serving", "serves", "designs", "design",
-]);
 
 /**
  * Noun phrases from the description that could plausibly be searched.
@@ -387,25 +440,30 @@ export function servicePhrases(input: DiscoveryInput): string[] {
   const products = expandProductList(desc);
   if (products.length > 0) return products.slice(0, 6);
 
-  const brandWords = new Set(
-    input.clientName.toLowerCase().split(/\s+/).filter(Boolean),
-  );
+  return phrasesInProse(desc, new Set(wordsOf(input.clientName))).slice(0, 5);
+}
 
-  const tokens = desc
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, " ")
-    .split(/\s+/)
-    .filter(
-      (w) => w.length > 3 && !STOP_WORDS.has(w) && !brandWords.has(w),
-    );
+/** Seeds of two words or more: one word alone matches everybody. */
+function specific(seeds: string[]): string[] {
+  return seeds.filter((s) => contentWords(s).length > 1);
+}
 
-  const out: string[] = [];
-  for (let i = 0; i < tokens.length - 1; i++) {
-    if (ACTION_WORDS.has(tokens[i]) || ACTION_WORDS.has(tokens[i + 1])) continue;
-    const phrase = `${tokens[i]} ${tokens[i + 1]}`;
-    if (!out.includes(phrase)) out.push(phrase);
+/** Do this site's customers search in English? */
+function searchesInEnglish(input: DiscoveryInput): boolean {
+  if (languageForCountry(input.country) !== "en") return false;
+  // An English-speaking country with a site in another script.
+  const said = `${input.siteVocabulary?.selfDescription ?? ""} ${input.description ?? ""}`;
+  const letters = said.match(/\p{L}/gu) ?? [];
+  const latin = said.match(/\p{Script=Latin}/gu) ?? [];
+  return letters.length === 0 || latin.length / letters.length > 0.5;
+}
+
+function countryName(code: string): string {
+  try {
+    return new Intl.DisplayNames(["en"], { type: "region" }).of(code.toUpperCase()) ?? "";
+  } catch {
+    return "";
   }
-  return out.slice(0, 5);
 }
 
 /**
@@ -438,13 +496,6 @@ export function businessVoice(input: DiscoveryInput): string {
 
 export function brandSeeds(input: DiscoveryInput): string[] {
   const seeds: string[] = [];
-  // Strip stop-suffixes from the brand for a cleaner seed
-  const cleanedName = input.clientName.replace(
-    /\b(inc|llc|ltd|co|corp|company)\b\.?/gi,
-    "",
-  ).trim();
-  if (cleanedName && cleanedName !== input.clientName) seeds.push(cleanedName);
-
   const niche = input.niche;
   if (niche) {
     // "near me" only for businesses whose customers are nearby.
@@ -475,9 +526,12 @@ export function brandSeeds(input: DiscoveryInput): string[] {
     // agency ludhiana" is one its customers actually type.
     const subject =
       descriptorFor(input) ?? input.businessTypeFromDesc ?? null;
+    // English endings on an English subject only: "produit near me" is a
+    // search nobody has ever made.
     if (subject) {
-      for (const t of nicheTerms[niche] ?? []) {
-        seeds.push(`${subject} ${t}`);
+      for (const t of searchesInEnglish(input) ? (nicheTerms[niche] ?? []) : []) {
+        // "whiteboard tool tool" helps nobody.
+        if (!subject.split(" ").includes(t)) seeds.push(`${subject} ${t}`);
       }
       if (input.city) seeds.push(`${subject} ${input.city}`);
     }
@@ -493,22 +547,12 @@ export function brandSeeds(input: DiscoveryInput): string[] {
   seeds.push(...servicePhrases(input));
 
   // Local-niche city seeds
-  if (input.city && input.niche === "local") {
-    if (input.businessTypeFromDesc) {
-      seeds.push(`${input.businessTypeFromDesc} ${input.city}`);
-    }
-    seeds.push(`${input.clientName} ${input.city}`);
+  if (input.city && input.niche === "local" && input.businessTypeFromDesc) {
+    seeds.push(`${input.businessTypeFromDesc} ${input.city}`);
   }
 
   return seeds;
 }
-
-const STOP_WORDS = new Set([
-  "this", "that", "with", "from", "have", "your", "their", "ours", "they",
-  "them", "those", "these", "into", "about", "more", "most", "some", "such",
-  "than", "then", "what", "when", "where", "while", "would", "could", "should",
-  "been", "being", "here", "there", "very", "just", "only", "also", "like",
-]);
 
 function classifyIntentSimple(query: string): KeywordSuggestion["intent"] {
   const q = query.toLowerCase();
@@ -528,12 +572,16 @@ function scoreKeyword(opts: {
   volume?: number;
   competition?: DiscoveredKeyword["competition"];
   city?: string | null;
+  /** How sure we are of the seed this came from. */
+  seedBonus?: number;
 }): DiscoveredKeyword {
-  const wordCount = opts.query.trim().split(/\s+/).length;
+  // Counted by word, not by space, or every Japanese keyword is one word.
+  const wordCount = Math.max(1, wordsOf(opts.query).length);
   const isLongTail = wordCount >= 3;
   const isLocal = opts.city ? opts.query.toLowerCase().includes(opts.city.toLowerCase()) : false;
 
   let score = 30;
+  const bonus = opts.seedBonus ?? 0;
   // GSC keywords are gold — they're real traffic
   if (opts.source === "gsc") {
     score = 60;
@@ -542,7 +590,7 @@ function scoreKeyword(opts: {
   } else if (opts.source === "ai_seed") {
     score = 45;
   } else if (opts.source === "autocomplete") {
-    score = 35;
+    score = 35 + bonus;
   } else if (opts.source === "planner") {
     // Real demand: 50 for a niche term up to ~75 for a big one, less
     // where advertisers crowd it.
@@ -580,26 +628,73 @@ Rules:
 - Avoid the brand name itself (those are navigational)
 - Stay inside the business the site's own words describe. If those words say the company manufactures industrial tape, do not propose retail or hobby searches. Extend the range; do not invent a different one.
 - If you cannot tell what the business sells, output nothing rather than guessing.
+- Write them in the language the site is written in.
 - One phrase per line. No numbering, no bullets, no quotes.
 - Lowercase.`;
+
+const AI_KEEP_SYSTEM = `You check a keyword list for a business. You are told what the business does and given numbered searches.
+Reply with only the numbers of the searches that a likely customer or reader of THIS business would type, separated by commas.
+Leave out searches about another company, another product, another meaning of the same word, jobs, or homework.`;
+
+/**
+ * Let the AI throw out what is about somebody else, when there is one.
+ *
+ * It can only remove. Without an AI, or if the reply makes no sense, the
+ * list stands as the rules above left it.
+ */
+async function keepOnlyOurs(
+  found: DiscoveredKeyword[],
+  input: DiscoveryInput,
+): Promise<DiscoveredKeyword[]> {
+  const doubtful = found.filter((k) => k.source !== "gsc");
+  if (doubtful.length < 3) return found;
+  const about = [
+    `Business: ${input.clientName}`,
+    input.businessTypeFromDesc ? `Type: ${input.businessTypeFromDesc}` : "",
+    `About: ${businessVoice(input).slice(0, 700)}`,
+    "",
+    ...doubtful.map((k, i) => `${i + 1}. ${k.query}`),
+  ];
+  try {
+    const raw = await callAI({
+      system: AI_KEEP_SYSTEM,
+      user: about.filter(Boolean).join("\n"),
+      maxTokens: 600,
+      temperature: 0,
+      timeoutMs: 25_000,
+    });
+    const keep = new Set((raw?.match(/\d+/g) ?? []).map(Number));
+    const kept = new Set(doubtful.filter((_, i) => keep.has(i + 1)));
+    // Refusing nearly everything is more likely a bad reply than a bad list.
+    if (kept.size < Math.max(3, doubtful.length * 0.15)) return found;
+    return found.filter((k) => k.source === "gsc" || kept.has(k));
+  } catch {
+    return found;
+  }
+}
 
 async function aiSeedKeywords(input: DiscoveryInput): Promise<string[]> {
   // The site's own vocabulary, given to the model as the thing to stay
   // inside. Without it the model has a name and a domain and fills the
   // gap: on a client whose title tag read "Home Page" it proposed
   // keywords for a mobile game that shares two words with the company.
+  //
+  // All of them, not only the ones sure enough to seed on. A software
+  // site's menu is often headlines, and the model can tell a headline
+  // from a product where a threshold cannot.
   const ownWords = (input.siteVocabulary?.terms ?? [])
-    .filter((t) => t.confidence >= SEED_CONFIDENCE_FLOOR)
-    .slice(0, 20)
+    .slice(0, 30)
     .map((t) => t.term);
+  const says = input.siteVocabulary?.selfDescription?.slice(0, 400);
 
   const userPrompt = [
     `Site: ${input.clientName}`,
     `Domain: ${input.domain}`,
     input.niche ? `Niche: ${input.niche}` : "",
     input.description ? `Description: ${input.description.slice(0, 300)}` : "",
+    says ? `How the home page describes itself: ${says}` : "",
     ownWords.length > 0
-      ? `What the site calls its own products and services: ${ownWords.join(", ")}`
+      ? `Menu entries and headings on the site: ${ownWords.join(", ")}`
       : "",
     input.city ? `City: ${input.city}` : "",
     "",

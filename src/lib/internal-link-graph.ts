@@ -13,6 +13,7 @@
  * No external services. Pure in-memory math, capped at 200 pages.
  */
 
+import { guardedFetch } from "./url-guard";
 import { crawlSite } from "./sitemap-generator";
 import { decodeEntities } from "./html-text";
 
@@ -90,7 +91,7 @@ async function sitemapUrls(origin: string): Promise<string[]> {
   // robots.txt is where a site declares a sitemap somewhere unusual —
   // WordPress with Yoast, for instance, uses /sitemap_index.xml.
   try {
-    const res = await fetch(`${origin}/robots.txt`, {
+    const res = await guardedFetch(`${origin}/robots.txt`, {
       headers: { "user-agent": USER_AGENT },
       signal: AbortSignal.timeout(8000),
     });
@@ -107,7 +108,7 @@ async function sitemapUrls(origin: string): Promise<string[]> {
   const found = new Set<string>();
   for (const sm of candidates.slice(0, 5)) {
     try {
-      const res = await fetch(sm, {
+      const res = await guardedFetch(sm, {
         headers: { "user-agent": USER_AGENT },
         signal: AbortSignal.timeout(10_000),
       });
@@ -278,10 +279,9 @@ async function fetchPageContent(
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), 12_000);
   try {
-    const res = await fetch(url, {
+    const res = await guardedFetch(url, {
       headers: { "user-agent": USER_AGENT, accept: "text/html" },
       signal: ac.signal,
-      redirect: "follow",
     });
     if (!res.ok) return null;
     const ct = res.headers.get("content-type") ?? "";

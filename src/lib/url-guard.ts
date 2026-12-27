@@ -28,6 +28,7 @@
  */
 
 import { lookup } from "node:dns/promises";
+import { quoteAttributes } from "./html-text";
 
 export type UrlGuardResult =
   | { ok: true; url: URL }
@@ -222,6 +223,17 @@ export async function guardedFetch(
     if (res.status >= 300 && res.status < 400 && location) {
       current = new URL(location, current).toString();
       continue;
+    }
+    // Redirects are followed by hand above, so the response itself thinks
+    // there were none and "this link redirects" was never reported.
+    if (hop > 0) Object.defineProperty(res, "redirected", { value: true });
+    // Every tool reads pages through here, so unquoted attributes are
+    // tidied once rather than in each tool's own pattern.
+    if (/html/i.test(res.headers.get("content-type") ?? "")) {
+      const read = res.text.bind(res);
+      Object.defineProperty(res, "text", {
+        value: async () => quoteAttributes(await read()),
+      });
     }
     return res;
   }

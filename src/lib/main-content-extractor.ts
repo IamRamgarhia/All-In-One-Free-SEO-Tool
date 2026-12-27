@@ -13,6 +13,7 @@
  * more than 50 characters and drops the rest as chrome.
  */
 
+import { guardedFetch } from "./url-guard";
 import { REPO_UA_SUFFIX } from "./repo";
 import { decodeEntities } from "./html-text";
 
@@ -55,13 +56,12 @@ export async function extractMainContent(
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), opts?.timeoutMs ?? 15_000);
   try {
-    const res = await fetch(url, {
+    const res = await guardedFetch(url, {
       headers: {
         "user-agent": USER_AGENT,
         accept: "text/html,application/xhtml+xml",
       },
       signal: ac.signal,
-      redirect: "follow",
     });
     if (!res.ok) {
       return {

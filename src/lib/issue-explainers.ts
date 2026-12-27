@@ -314,6 +314,20 @@ export const ISSUE_EXPLAINERS: Record<string, IssueExplainer> = {
         : "https://search.google.com/search-console",
     }),
   },
+  crawler_refused: {
+    whatIsIt:
+      "The site answered our crawler with a refusal instead of the page, so those pages could not be checked.",
+    whyItMatters:
+      "Usually nothing is wrong: a firewall or security plugin turned away an unknown crawler and visitors see the page normally. It matters if the same thing happens to Google, because a page Google cannot open cannot rank.",
+    howToFix: [
+      "Open one of the pages in a private browser window. If it loads, visitors are fine.",
+      "In Search Console, use URL inspection and \"Test live URL\" to confirm Google can open it.",
+      "To have these pages checked here, allow \"SeoToolBot\" in your firewall or security plugin, then run the audit again.",
+    ],
+    confidence: "test",
+    googleDoc:
+      "https://developers.google.com/search/docs/crawling-indexing/http-network-errors",
+  },
   blocked_by_robots: {
     whatIsIt:
       "Your robots.txt is blocking Googlebot from crawling this URL.",

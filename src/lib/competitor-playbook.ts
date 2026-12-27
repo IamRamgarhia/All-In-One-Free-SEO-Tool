@@ -10,6 +10,7 @@
  * pages, which is the same fundamental limit any tool faces.
  */
 
+import { guardedFetch } from "./url-guard";
 import { detectTechStack, type DetectionResult } from "./tech-detect";
 import { crawlSite } from "./sitemap-generator";
 import { callAI, lastAiFailure } from "./ai-call";
@@ -163,10 +164,9 @@ async function fetchHomepage(url: string): Promise<string> {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), 12_000);
   try {
-    const res = await fetch(url, {
+    const res = await guardedFetch(url, {
       headers: { "user-agent": USER_AGENT, accept: "text/html" },
       signal: ac.signal,
-      redirect: "follow",
     });
     if (!res.ok) return "";
     return (await res.text()).slice(0, 800_000);
@@ -292,13 +292,12 @@ async function extractMetadata(url: string): Promise<CompetitorPage | null> {
   const ac = new AbortController();
   const timeout = setTimeout(() => ac.abort(), 15_000);
   try {
-    const res = await fetch(url, {
+    const res = await guardedFetch(url, {
       headers: {
         "user-agent": USER_AGENT,
         accept: "text/html",
       },
       signal: ac.signal,
-      redirect: "follow",
     });
     if (!res.ok) return null;
     const ct = res.headers.get("content-type") ?? "";

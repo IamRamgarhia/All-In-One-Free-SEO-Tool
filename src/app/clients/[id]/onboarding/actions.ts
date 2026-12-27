@@ -164,6 +164,8 @@ export type DiscoverState =
       keywords: DiscoveredKeyword[];
       gscRowsUsed: number;
       plannerUsed: number;
+      /** False when nothing but wording on the site backs these up. */
+      confident: boolean;
       seedsUsed: string[];
       /** What reading the site produced, so the user can see it happened. */
       siteRead: { pagesRead: number; termsFound: number; seeds: string[]; note?: string };
@@ -197,6 +199,9 @@ export async function runKeywordDiscovery(
     clientId: id,
     url: c.url,
     brand: c.name,
+    // Always fresh here. Suggestions are judged against every word the
+    // site uses, and the saved copy keeps only its products.
+    force: true,
   });
 
   const result = await discoverKeywords({
@@ -229,6 +234,7 @@ export async function runKeywordDiscovery(
     keywords: result.keywords,
     gscRowsUsed: result.gscRowsUsed,
     plannerUsed: result.plannerUsed,
+    confident: result.confident,
     seedsUsed: result.seedsUsed,
     siteRead: result.siteRead,
   };

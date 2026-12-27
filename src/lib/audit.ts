@@ -3,7 +3,19 @@ import {
   fetchRobotsPolicy,
   isAllowed,
 } from "./robots-policy";
-import { attr, decodeEntities, imgTags, isPrivatePage, lacksDimensions, metaContent } from "./html-text";
+import {
+  attr,
+  decodeEntities,
+  displayLength,
+  imgTags,
+  insecureResources,
+  isArticle,
+  isPrivatePage,
+  lacksDimensions,
+  metaContent,
+  quoteAttributes,
+  wordCountOf,
+} from "./html-text";
 import { guardedFetch, guardUrl } from "./url-guard";
 import { isInfrastructureUrl } from "./infrastructure-urls";
 
@@ -66,14 +78,13 @@ function extractAll(html: string, tagPattern: RegExp): string[] {
 }
 
 function extractLink(html: string, rel: string): string | null {
-  const m = html.match(
-    new RegExp(`<link[^>]+rel=["']${rel}["'][^>]*href=["']([^"']+)["']`, "i"),
-  );
-  if (m) return m[1].trim();
-  const m2 = html.match(
-    new RegExp(`<link[^>]+href=["']([^"']+)["'][^>]*rel=["']${rel}["']`, "i"),
-  );
-  return m2 ? m2[1].trim() : null;
+  for (const [tag] of html.matchAll(/<link\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi)) {
+    // rel is a list: "shortcut icon" is an icon.
+    if (!(attr(tag, "rel") ?? "").toLowerCase().split(/\s+/).includes(rel)) continue;
+    const href = attr(tag, "href")?.trim();
+    if (href) return href;
+  }
+  return null;
 }
 
 // Moved to its own module. Reaching it through the crawler dragged the
@@ -82,12 +93,16 @@ function extractLink(html: string, rel: string): string | null {
 export { isInfrastructureUrl } from "./infrastructure-urls";
 
 function extractHrefs(html: string, baseUrl: string): string[] {
-  const re = /<a\s+[^>]*href=["']([^"']+)["']/gi;
   const out = new Set<string>();
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(html))) {
+  // Markup inside a script or a comment is not a link anybody can follow.
+  const visible = html.replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1\s*>/gi, "");
+  for (const [tag] of visible.matchAll(/<a\s(?:"[^"]*"|'[^']*'|[^>"'])*>/gi)) {
+    // attr() reads "href" itself, not ":href" or "x-bind:href", which hold
+    // code: one was reported as a dead link to "/volumeIndex < volumes".
+    const href = attr(tag, "href");
+    if (!href) continue;
     try {
-      const abs = new URL(decodeEntities(m[1]), baseUrl);
+      const abs = new URL(href, baseUrl);
       // Infrastructure, not content. Dropped here rather than later so
       // it never reaches the crawl queue or the broken-link check.
       if (isInfrastructureUrl(abs.toString())) continue;
@@ -111,9 +126,7 @@ function countWords(html: string): number {
     .replace(/<script[\s\S]*?<\/script>/gi, " ")
     .replace(/<style[\s\S]*?<\/style>/gi, " ")
     .replace(/<[^>]+>/g, " ");
-  const text = decodeEntities(stripped).replace(/\s+/g, " ").trim();
-  if (!text) return 0;
-  return text.split(/\s+/).length;
+  return wordCountOf(decodeEntities(stripped));
 }
 
 function hasJsonLd(html: string): boolean {
@@ -201,6 +214,13 @@ async function fetchPage(
   }
 }
 
+/**
+ * Is this address really broken?
+ *
+ * Plenty of servers answer HEAD with 403, 404 or 405 and serve the page
+ * perfectly well to a normal request, so a failure is asked again the way
+ * a browser would before anyone is told a link is dead.
+ */
 async function fetchUrlStatus(
   url: string,
   timeoutMs = 8_000,
@@ -215,12 +235,18 @@ async function fetchUrlStatus(
     // hosts that option exists to support (a staging box, a LAN address,
     // a docker hostname) broken-link checking silently found nothing at
     // all. No error, no empty result, just a check that never ran.
-    const res = await guardedFetch(url, {
-      method: "HEAD",
-      signal: controller.signal,
-      headers: { "user-agent": USER_AGENT },
-      allowPrivate,
-    });
+    const ask = (method: "HEAD" | "GET") =>
+      guardedFetch(url, {
+        method,
+        signal: controller.signal,
+        headers: { "user-agent": USER_AGENT, accept: "text/html,*/*" },
+        allowPrivate,
+      });
+    let res = await ask("HEAD");
+    if (res.status >= 400) {
+      res = await ask("GET");
+      await res.body?.cancel();
+    }
     return { status: res.status, finalUrl: res.url };
   } catch {
     return null;
@@ -249,6 +275,18 @@ async function fetchText(
   } finally {
     clearTimeout(t);
   }
+}
+
+/**
+ * Answers that mean "not to you", not "this page is broken".
+ *
+ * A firewall that lets the first few requests through and then answers
+ * 429 or 403 had every one of those pages reported as a critical server
+ * error, and every link to them as dead, on sites that work for everyone
+ * else.
+ */
+export function refusedCrawler(status: number): boolean {
+  return [401, 402, 403, 406, 407, 429, 451, 999].includes(status);
 }
 
 /** The query parameter used to defeat a CDN on a re-check. */
@@ -422,19 +460,19 @@ export function checkPage(page: FetchedPage): {
       url,
       message: "Missing <title> tag.",
     });
-  } else if (title.length < 10) {
+  } else if (displayLength(title) < 10) {
     findings.push({
       type: "short_title",
       severity: "high",
       url,
-      message: `Title is only ${title.length} characters — aim for 50–60.`,
+      message: `Title is only ${displayLength(title)} characters — aim for 50–60.`,
     });
-  } else if (title.length > 60) {
+  } else if (displayLength(title) > 60) {
     findings.push({
       type: "long_title",
       severity: "medium",
       url,
-      message: `Title is ${title.length} characters — Google may truncate beyond ~60.`,
+      message: `Title is ${displayLength(title)} characters — Google may truncate beyond ~60.`,
     });
   }
 
@@ -447,19 +485,19 @@ export function checkPage(page: FetchedPage): {
       url,
       message: "Missing meta description.",
     });
-  } else if (description.length < 50) {
+  } else if (displayLength(description) < 50) {
     findings.push({
       type: "short_meta_description",
       severity: "medium",
       url,
-      message: `Meta description is ${description.length} characters — aim for 120–155.`,
+      message: `Meta description is ${displayLength(description)} characters — aim for 120–155.`,
     });
-  } else if (description.length > 160) {
+  } else if (displayLength(description) > 160) {
     findings.push({
       type: "long_meta_description",
       severity: "low",
       url,
-      message: `Meta description is ${description.length} characters — may truncate beyond ~160.`,
+      message: `Meta description is ${displayLength(description)} characters — may truncate beyond ~160.`,
     });
   }
 
@@ -527,7 +565,7 @@ export function checkPage(page: FetchedPage): {
   }
 
   // Favicon
-  if (!extractLink(html, "icon") && !extractLink(html, "shortcut icon")) {
+  if (!extractLink(html, "icon")) {
     findings.push({
       type: "missing_favicon",
       severity: "low",
@@ -623,16 +661,13 @@ export function checkPage(page: FetchedPage): {
 
   // Mixed content (HTTP resources on HTTPS page)
   if (page.finalUrl.startsWith("https://")) {
-    const httpRefs =
-      html.match(
-        /(?:src|href)\s*=\s*["']http:\/\/(?!localhost|127\.0\.0\.1)[^"']+["']/gi,
-      ) ?? [];
+    const httpRefs = insecureResources(html);
     if (httpRefs.length > 0) {
       findings.push({
         type: "mixed_content",
         severity: "high",
         url,
-        message: `${httpRefs.length} insecure HTTP resource${httpRefs.length === 1 ? "" : "s"} loaded on an HTTPS page — browsers block these.`,
+        message: `${httpRefs.length} insecure HTTP resource${httpRefs.length === 1 ? "" : "s"} loaded on an HTTPS page — browsers block these. First: ${httpRefs[0].slice(0, 120)}`,
       });
     }
   }
@@ -750,7 +785,7 @@ export function checkPage(page: FetchedPage): {
   const headBlock = headMatch?.[0] ?? "";
   const blockingScripts = (
     headBlock.match(/<script\s[^>]*src=[^>]+>/gi) ?? []
-  ).filter((s) => !/\b(async|defer|type=["']module["'])\b/i.test(s)).length;
+  ).filter((s) => !/\s(async|defer)\b|\stype=["']module["']/i.test(s)).length;
   if (blockingScripts >= 3) {
     findings.push({
       type: "render_blocking_scripts",
@@ -771,9 +806,12 @@ export function checkPage(page: FetchedPage): {
   }
 
   // Twitter card completeness (Open Graph already checked)
-  const hasTwitterCard = /<meta[^>]+name=["']twitter:card["']/i.test(html);
-  const hasTwitterTitle = /<meta[^>]+name=["']twitter:title["']/i.test(html);
-  if (!hasTwitterCard || !hasTwitterTitle) {
+  // Only the card type is needed: X reads the title and picture from Open
+  // Graph. Some sites write it as property= and X accepts that too.
+  if (
+    !extractMeta(html, "twitter:card") &&
+    !extractMeta(html, "twitter:card", "property")
+  ) {
     findings.push({
       type: "missing_twitter_card",
       severity: "low",
@@ -784,21 +822,22 @@ export function checkPage(page: FetchedPage): {
   }
 
   // Article pages should have author Person schema
-  const looksLikeArticle =
-    /<article\b/i.test(html) ||
-    /"@type"\s*:\s*"(?:Article|BlogPosting|NewsArticle)"/i.test(html);
-  if (looksLikeArticle) {
+  // Not "has an <article> tag": themes wrap every card in a list in one,
+  // so shops and home pages were told they had an anonymous article.
+  if (new URL(url).pathname.length > 1 && isArticle(url, html, false)) {
     const hasAuthor =
       /"@type"\s*:\s*"Person"/i.test(html) ||
-      /<meta[^>]+name=["']author["']/i.test(html) ||
-      /<a[^>]+rel=["']author["']/i.test(html);
+      /"author"\s*:/i.test(html) ||
+      !!extractMeta(html, "author") ||
+      !!extractMeta(html, "article:author", "property") ||
+      /\s(?:rel|itemprop|class)=["'][^"']*\b(?:author|byline)\b/i.test(html);
     if (!hasAuthor) {
       findings.push({
         type: "article_missing_author",
         severity: "medium",
         url,
         message:
-          "Article-type page has no author byline or Person schema — Google's E-E-A-T uses author entity verification in 2026. Add author + Person JSON-LD.",
+          "This looks like an article but names no author, on the page or in its structured data. Google's article markup recommends one.",
       });
     }
   }
@@ -859,6 +898,16 @@ function sameUrl(a: string, b: string): boolean {
   return norm(a) === norm(b);
 }
 
+const isGone = (status: number) => status === 404 || status === 410;
+
+/** Where the common platforms publish a sitemap when robots.txt names none. */
+const SITEMAP_PATHS = [
+  "/sitemap.xml",
+  "/sitemap_index.xml",
+  "/wp-sitemap.xml",
+  "/sitemap-index.xml",
+];
+
 async function checkSiteWide(
   homeUrl: string,
   pages: FetchedPage[],
@@ -874,6 +923,8 @@ async function checkSiteWide(
    * time. Same shape as the broken-link checker, found the same way.
    */
   allowPrivate = false,
+  /** False when the crawl stopped at its page limit. */
+  sawWholeSite = true,
 ): Promise<AuditFinding[]> {
   const findings: AuditFinding[] = [];
   const root = new URL(homeUrl);
@@ -882,7 +933,10 @@ async function checkSiteWide(
   // robots.txt
   const robotsTxt = await fetchText(`${origin}/robots.txt`, 6_000, allowPrivate);
   let robotsExists = false;
-  if (!robotsTxt || robotsTxt.status >= 400) {
+  if (!robotsTxt || (robotsTxt.status >= 400 && !isGone(robotsTxt.status))) {
+    // Refused, timed out or a server error. That is not knowing, and
+    // "you have no robots.txt" was being said to sites that have one.
+  } else if (robotsTxt.status >= 400) {
     findings.push({
       type: "missing_robots_txt",
       severity: "medium",
@@ -893,8 +947,8 @@ async function checkSiteWide(
   } else {
     robotsExists = true;
     if (
-      !/User-agent:/i.test(robotsTxt.text) ||
-      robotsTxt.text.length < 10
+      // A file with only a Sitemap line is valid and allows everything.
+      !/^\s*(user-agent|sitemap)\s*:/im.test(robotsTxt.text)
     ) {
       findings.push({
         type: "invalid_robots_txt",
@@ -941,7 +995,9 @@ async function checkSiteWide(
   }
 
   // sitemap.xml — try root + check robots.txt for Sitemap: directive
-  const sitemapUrls = new Set<string>([`${origin}/sitemap.xml`]);
+  const sitemapUrls = new Set<string>(
+    SITEMAP_PATHS.map((path) => origin + path),
+  );
   if (robotsExists && robotsTxt) {
     const sitemapMatch = robotsTxt.text.match(/^Sitemap:\s*(\S+)/gim);
     if (sitemapMatch) {
@@ -952,14 +1008,18 @@ async function checkSiteWide(
     }
   }
   let foundSitemap = false;
+  let sitemapUnknown = false;
   for (const sm of sitemapUrls) {
     const r = await fetchText(sm, 6_000, allowPrivate);
     if (r && r.status < 400 && /<urlset|<sitemapindex/i.test(r.text)) {
       foundSitemap = true;
       break;
     }
+    // A compressed sitemap named in robots.txt is a real one we don't unpack.
+    if (r && r.status < 400 && /\.gz(\?|$)/i.test(sm)) sitemapUnknown = true;
+    if (!r || (r.status >= 400 && !isGone(r.status))) sitemapUnknown = true;
   }
-  if (!foundSitemap) {
+  if (!foundSitemap && !sitemapUnknown) {
     findings.push({
       type: "missing_sitemap",
       severity: "medium",
@@ -1149,7 +1209,10 @@ async function checkSiteWide(
     const count = incomingLinks.get(p.finalUrl) ?? 0;
     if (count === 0) orphans.push(p.finalUrl);
   }
-  if (orphans.length > 0 && pages.length >= 4) {
+  // Only when the crawl reached everything. Reading 25 pages of a
+  // 5,000-page site and saying one of them is "not linked from anywhere"
+  // is a statement about the other 4,975 pages.
+  if (orphans.length > 0 && pages.length >= 4 && sawWholeSite) {
     findings.push({
       type: "orphan_pages",
       severity: "medium",
@@ -1162,9 +1225,7 @@ async function checkSiteWide(
   // canonicalizes to C, Google may ignore both signals. Walk the chain.
   const canonicalMap = new Map<string, string>();
   for (const p of pages) {
-    const can = p.html.match(
-      /<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i,
-    )?.[1];
+    const can = canonicalOf(p.html);
     if (!can) continue;
     try {
       const abs = new URL(can, p.finalUrl).toString();
@@ -1228,7 +1289,7 @@ async function checkBrokenLinks(
   let broken = 0;
   for (const u of toCheck) {
     const r = await fetchUrlStatus(u, 8_000, allowPrivate);
-    if (r && r.status >= 400) {
+    if (r && r.status >= 400 && !refusedCrawler(r.status)) {
       broken++;
       if (broken <= 5) {
         findings.push({
@@ -1283,6 +1344,8 @@ export type CrawlOutcome = {
   /** Crawl-delay we actually applied, in ms. */
   appliedDelayMs: number;
   robotsUnreachable: boolean;
+  /** There were more pages than the limit let us read. */
+  truncated: boolean;
 };
 
 /**
@@ -1314,16 +1377,33 @@ async function collectSitemapUrls(
   // A sitemap index points at more sitemaps. One level is enough for
   // the sites this tool is for, and stops a malformed or hostile
   // sitemap becoming an unbounded fetch loop.
-  for (const sm of [...candidates].slice(0, 5)) {
+  const read = async (sm: string): Promise<string[]> => {
     const r = await fetchText(sm, 10_000, allowPrivate);
-    if (!r || r.status >= 400) continue;
-    for (const m of r.text.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)) {
-      found.add(m[1]);
+    if (!r || r.status >= 400) return [];
+    const locs = [
+      ...r.text.matchAll(/<loc>\s*(?:<!\[CDATA\[)?\s*([^<\s\]]+)/gi),
+    ].map((m) => decodeEntities(m[1]));
+    if (!/<sitemapindex/i.test(r.text)) return locs;
+    return ["<index>", ...locs];
+  };
+  for (const sm of [...candidates].slice(0, 5)) {
+    let locs = await read(sm);
+    if (locs[0] === "<index>") {
+      // An index lists sitemaps, not pages. Its entries used to be
+      // crawled as though they were pages, and none of them are.
+      const children = await Promise.all(locs.slice(1, 5).map(read));
+      locs = children.flat().filter((l) => l !== "<index>");
+    }
+    for (const loc of locs) {
+      found.add(loc);
       if (found.size >= 500) return [...found];
     }
   }
   return [...found];
 }
+
+const NOT_A_PAGE =
+  /\.(pdf|jpe?g|png|gif|svg|webp|avif|mp4|zip|css|js|xml|gz|txt|json)$/i;
 
 async function crawlSite(
   homeUrl: string,
@@ -1362,6 +1442,7 @@ async function crawlSite(
   const visited = new Set<string>();
   const results: FetchedPage[] = [];
   const blockedByRobots: string[] = [];
+  let truncated = false;
   const origin = new URL(homeUrl).origin;
 
   const policy = options.ignoreRobots
@@ -1392,6 +1473,7 @@ async function crawlSite(
       blockedByRobots: [homeUrl],
       appliedDelayMs: delayMs,
       robotsUnreachable: policy.unreachable,
+      truncated: false,
     };
   }
 
@@ -1399,13 +1481,17 @@ async function crawlSite(
   // depth. Within a level, pages are fetched `concurrency` at a time.
   let frontier: string[] = [homeUrl];
   visited.add(homeUrl);
+  const servedAs = new Set<string>();
 
-  // Sitemap URLs join the first level. Same-origin only — a sitemap is
+  // Sitemap URLs join the second level, alternating with the links on the
+  // home page. They used to go in first and fill the visited list, so on
+  // any site with a long sitemap no link was ever followed: the audit
+  // read 25 arbitrary pages and none of the ones in the menu. Same-origin only — a sitemap is
   // data from the site being audited, and a wrong or hostile one must
   // not be able to send the crawler somewhere else — and still subject
   // to robots.txt and maxPages like anything else.
+  const seeds: string[] = [];
   for (const seed of options.seedUrls ?? []) {
-    if (results.length >= options.maxPages) break;
     let u: URL;
     try {
       u = new URL(seed, homeUrl);
@@ -1414,10 +1500,9 @@ async function crawlSite(
     }
     if (u.origin !== origin) continue;
     const normalised = u.toString().split("#")[0];
-    if (visited.has(normalised)) continue;
+    if (NOT_A_PAGE.test(u.pathname)) continue;
     if (!crawlable(u)) continue;
-    visited.add(normalised);
-    frontier.push(normalised);
+    seeds.push(normalised);
   }
 
   for (let depth = 0; depth <= options.maxDepth; depth++) {
@@ -1425,6 +1510,7 @@ async function crawlSite(
     if (results.length >= options.maxPages) break;
 
     const level = frontier.slice(0, options.maxPages - results.length);
+    if (level.length < frontier.length) truncated = true;
     frontier = [];
 
     let cursor = 0;
@@ -1443,6 +1529,11 @@ async function crawlSite(
         const page = await fetchPage(level[i], 12_000, options.allowPrivate === true);
         if (!page) continue;
         if (!page.headers.get("content-type")?.includes("html")) continue;
+        // A link of theirs that forwards to Discord is not their page.
+        if (!sameHost(page.finalUrl, origin)) continue;
+        // Two addresses that land on one page are one page.
+        if (servedAs.has(page.finalUrl)) continue;
+        servedAs.add(page.finalUrl);
         results.push(page);
         // Report after each page so a caller can show real progress
         // rather than an indeterminate spinner. Never let a reporting
@@ -1466,12 +1557,7 @@ async function crawlSite(
       try {
         const u = new URL(href);
         if (u.origin !== origin) continue;
-        if (
-          /\.(pdf|jpg|jpeg|png|gif|svg|webp|avif|mp4|zip|css|js)(\?|$)/i.test(
-            u.pathname,
-          )
-        )
-          continue;
+        if (NOT_A_PAGE.test(u.pathname)) continue;
         // Cap check FIRST. Previously this ran AFTER `visited.add`,
         // so a site with pathological redirects could grow visited
         // into 10k+ entries (~50 MB) before the check fired.
@@ -1488,6 +1574,21 @@ async function crawlSite(
         // ignore malformed
       }
     }
+
+    if (depth === 0 && seeds.length > 0) {
+      const fromSitemap = seeds.filter((s) => !visited.has(s));
+      const linked = frontier;
+      frontier = [];
+      for (let i = 0; i < Math.max(linked.length, fromSitemap.length); i++) {
+        if (linked[i]) frontier.push(linked[i]);
+        if (fromSitemap[i]) {
+          visited.add(fromSitemap[i]);
+          frontier.push(fromSitemap[i]);
+        }
+      }
+    }
+    if (results.length >= options.maxPages && frontier.length > 0) truncated = true;
+    if (depth === options.maxDepth && frontier.length > 0) truncated = true;
   }
 
   return {
@@ -1495,6 +1596,7 @@ async function crawlSite(
     blockedByRobots,
     appliedDelayMs: delayMs,
     robotsUnreachable: policy.unreachable,
+    truncated,
   };
 }
 
@@ -1602,13 +1704,42 @@ async function renderIfClientSide(
       { blockHeavyResources: true },
     );
     if (html && countWords(html) > wordCount) {
-      return { ...page, html, renderedWithJs: true };
+      return { ...page, html: quoteAttributes(html), renderedWithJs: true };
     }
   } catch {
     // Browser unavailable / lean mode / navigation failed — fall back
     // to static HTML rather than failing the audit.
   }
   return page;
+}
+
+const bareHost = (h: string) => h.replace(/^www\./, "");
+
+function sameHost(a: string, b: string): boolean {
+  return bareHost(new URL(a).hostname) === bareHost(new URL(b).hostname);
+}
+
+/**
+ * The address to crawl from: where the typed one ends up.
+ *
+ * A redirect to a different company's domain is followed only from the
+ * front door (a rebrand). From a deeper page it is usually a sign-in or
+ * consent screen, and auditing that would grade somebody else's site.
+ */
+async function resolveStart(url: string, allowPrivate: boolean): Promise<string> {
+  const typed = new URL(url);
+  const page = await fetchPage(url, 12_000, allowPrivate);
+  if (!page || page.status >= 400) return typed.toString();
+  const landed = new URL(page.finalUrl);
+  landed.hash = "";
+  if (landed.origin === typed.origin) return typed.toString();
+  const a = bareHost(typed.hostname);
+  const b = bareHost(landed.hostname);
+  const sameSite = a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`);
+  const frontDoor =
+    typed.pathname === "/" &&
+    landed.pathname.split("/").filter(Boolean).length <= 1;
+  return sameSite || frontDoor ? landed.toString() : typed.toString();
 }
 
 export async function runAudit(
@@ -1674,6 +1805,11 @@ export async function runAudit(
     };
   }
 
+  // Where the site actually lives. "www.shop.com" that redirects to
+  // "shop.com" was crawled as www, every link pointed at the other name,
+  // and the audit of the whole site was one page.
+  const start = await resolveStart(url, options.allowPrivateHosts === true);
+
   // Crawl
   let pages: FetchedPage[];
   let crawl: CrawlOutcome;
@@ -1683,11 +1819,11 @@ export async function runAudit(
     // by then the crawl was over and anything nothing links to had
     // already been missed.
     const seedUrls = await collectSitemapUrls(
-      new URL(url).origin,
+      new URL(start).origin,
       options.allowPrivateHosts === true,
     );
 
-    crawl = await crawlSite(url, {
+    crawl = await crawlSite(start, {
       maxPages,
       maxDepth,
       ignoreRobots: options.ignoreRobots,
@@ -1786,9 +1922,11 @@ export async function runAudit(
   // Re-render client-side pages before checking them, so an SPA is
   // graded on what a browser sees rather than on its empty shell.
   // Concurrency-capped by the shared browser pool.
+  const refused = pages.filter((p) => refusedCrawler(p.status));
+  const readable = pages.filter((p) => !refusedCrawler(p.status));
   const checkable = renderJs
-    ? await Promise.all(pages.map((p) => renderIfClientSide(p)))
-    : pages;
+    ? await Promise.all(readable.map((p) => renderIfClientSide(p)))
+    : readable;
 
   for (const page of checkable) {
     const r = checkPage(page);
@@ -1816,7 +1954,17 @@ export async function runAudit(
   // crawled page. Snapshot the count before site-wide checks append to
   // the same array, so scoring can weight the two classes correctly.
   const perPageFindings = findings.length;
-  const origin = new URL(url).origin;
+  const origin = new URL(start).origin;
+
+  if (refused.length > 0) {
+    const codes = [...new Set(refused.map((p) => p.status))].join(", ");
+    findings.push({
+      type: "crawler_refused",
+      severity: "low",
+      url: refused[0].url,
+      message: `The site refused to show us ${refused.length} page${refused.length === 1 ? "" : "s"} (HTTP ${codes}), so ${refused.length === 1 ? "it was" : "they were"} not checked and ${refused.length === 1 ? "does" : "do"} not count against the score (e.g. ${refused[0].url}). Firewalls often do this to crawlers. If you see the same error in a browser, the page needs fixing.`,
+    });
+  }
 
   // Tell the user what we skipped and why. Silently crawling fewer
   // pages than asked looks like the crawler failed; naming robots.txt
@@ -1841,10 +1989,11 @@ export async function runAudit(
 
   // Site-wide checks
   const siteFindings = await checkSiteWide(
-    url,
+    start,
     working,
     metaIndex,
     options.allowPrivateHosts === true,
+    !crawl.truncated && refused.length === 0,
   );
   findings.push(...siteFindings);
 
@@ -1857,16 +2006,16 @@ export async function runAudit(
   );
   findings.push(...linkFindings);
 
-  const score = scoreFindings(findings, perPageFindings, pages.length);
+  const score = scoreFindings(findings, perPageFindings, readable.length);
 
   // Pages arrive in the order they finished, so the first is not always home.
-  const home = pages.find((p) => sameUrl(p.url, url)) ?? pages[0];
+  const home = pages.find((p) => sameUrl(p.url, start)) ?? pages[0];
   return {
     url,
     finalUrl: home.finalUrl,
     status: home.status,
     fetchedAt,
-    pagesCrawled: pages.length,
+    pagesCrawled: readable.length,
     findings,
     score,
   };

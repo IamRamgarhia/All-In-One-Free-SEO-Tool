@@ -182,6 +182,7 @@ describe("the unfixable are unfixable for a reason", () => {
       "fetch_failed",
       "bad_status",
       "blocked_url",
+      "crawler_refused",
     ],
     "another platform's source repo": [
       "next_chunk_explosion",

@@ -20,6 +20,7 @@
  * post style stays consistent with single-post writing.
  */
 
+import { guardedFetch } from "./url-guard";
 import { callAI } from "./ai-call";
 
 const USER_AGENT =
@@ -55,10 +56,9 @@ async function fetchHomepage(url: string): Promise<string> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 12_000);
   try {
-    const res = await fetch(url, {
+    const res = await guardedFetch(url, {
       headers: { "user-agent": USER_AGENT, accept: "text/html" },
       signal: ctrl.signal,
-      redirect: "follow",
     });
     if (!res.ok) return "";
     return (await res.text()).slice(0, 400_000);
