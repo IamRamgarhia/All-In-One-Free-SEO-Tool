@@ -623,12 +623,11 @@ export const FIXTURES: Fixture[] = [
       "Who wrote it is part of how Google assesses expertise. An article with no byline is anonymous advice.",
     expect: ["article_missing_author"],
     respond: () => ({
-      // og:type is not what the check reads. It looks for an <article>
-      // element or Article/BlogPosting JSON-LD — which is the right
-      // signal, since og:type is set by templates on pages that are not
-      // articles at all.
+      // Structured data is what says it is an article. og:type and
+      // <article> do not: templates put both on pages that are not one.
       body: page({
         canonicalPath: "/content/no-author",
+        head: '<script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"The content no author fixture page","datePublished":"2026-01-05"}</script>',
         body: `<article>${prose()}</article>`,
       }),
     }),

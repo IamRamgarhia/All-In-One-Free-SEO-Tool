@@ -102,16 +102,14 @@ async function main() {
       // Static HTML: a browser would add 20 seconds and change nothing.
       renderJs: false,
       maxPages: FIXTURES.length + 5,
-      // Zero, and that is not a typo.
+      // One, and no more.
       //
-      // The crawler seeds from sitemap.xml, so every fixture is already
-      // at depth 0 — depth counts hops beyond the seed set, not clicks
-      // from the home page. At depth 1 the crawler also visits the 404
-      // that /http/broken-link points at, and once a URL has been
-      // visited it reports bad_status on the target rather than
-      // broken_link on the page that linked to it. Depth 0 crawls every
-      // fixture and nothing else, which is exactly the shape this needs.
-      maxDepth: 0,
+      // The home page is read first and the sitemap, which lists every
+      // fixture, joins the level after it. A level further and the
+      // crawler also visits the 404 that /http/broken-link points at,
+      // and once a URL has been visited it reports bad_status on the
+      // target rather than broken_link on the page that linked to it.
+      maxDepth: 1,
     });
   } finally {
     await fixtures.close();

@@ -16,6 +16,8 @@ const USER_AGENT =
   "Mozilla/5.0 (compatible; SeoToolBot/1.0; +https://example.com/bot)";
 
 export type CrawlOptions = {
+  /** See `guardUrl`: only for a site its owner runs on their own network. */
+  allowPrivate?: boolean;
   startUrl: string;
   maxPages?: number;
   maxDepth?: number;
@@ -89,7 +91,7 @@ export async function crawlSite(opts: CrawlOptions): Promise<{
 
   let robots: RobotsPolicy = ALLOW_ALL;
   if (opts.respectRobots !== false) {
-    robots = await fetchRobotsPolicy(startUrl.origin, "SeoToolBot");
+    robots = await fetchRobotsPolicy(startUrl.origin, "SeoToolBot", undefined, opts.allowPrivate);
   }
   const crawlDelayMs = Math.min(robots.crawlDelaySec ?? 0, 30) * 1000;
 
@@ -140,7 +142,7 @@ export async function crawlSite(opts: CrawlOptions): Promise<{
     const batch = queue.splice(0, Math.min(concurrency, queue.length, maxPages - pages.length));
 
     const results = await Promise.allSettled(
-      batch.map((b) => fetchPage(b.url, b.depth)),
+      batch.map((b) => fetchPage(b.url, b.depth, opts.allowPrivate)),
     );
 
     for (const r of results) {
@@ -207,12 +209,13 @@ type FetchResult = {
   error?: string;
 };
 
-async function fetchPage(url: string, depth: number): Promise<FetchResult> {
+async function fetchPage(url: string, depth: number, allowPrivate = false): Promise<FetchResult> {
   const ac = new AbortController();
   const timeout = setTimeout(() => ac.abort(), 15_000);
   try {
     const res = await guardedFetch(url, {
       method: "GET",
+      allowPrivate,
       headers: {
         "user-agent": USER_AGENT,
         accept: "text/html,application/xhtml+xml",

@@ -1003,6 +1003,7 @@ async function planInternalLinks(clientId: number): Promise<{
     analysis = await analyseInternalLinks({
       startUrl: client.url,
       maxPages: LINK_CRAWL_MAX_PAGES,
+      allowPrivate: process.env.SEO_ALLOW_PRIVATE_WP_ENDPOINT === "1",
     });
   } catch {
     // A crawl that fails shouldn't take the whole run with it — the

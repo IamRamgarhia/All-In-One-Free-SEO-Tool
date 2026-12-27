@@ -91,7 +91,7 @@ const STOP_WORDS = new Set([
  * Best-effort: a site with no sitemap simply falls back to the old
  * link-following behaviour, which is no worse than before.
  */
-export async function sitemapUrls(origin: string): Promise<string[]> {
+export async function sitemapUrls(origin: string, allowPrivate = false): Promise<string[]> {
   const candidates = [`${origin}/sitemap.xml`];
 
   // robots.txt is where a site declares a sitemap somewhere unusual —
@@ -99,6 +99,7 @@ export async function sitemapUrls(origin: string): Promise<string[]> {
   try {
     const res = await guardedFetch(`${origin}/robots.txt`, {
       headers: { "user-agent": USER_AGENT },
+      allowPrivate,
       signal: AbortSignal.timeout(8000),
     });
     if (res.ok) {
@@ -120,6 +121,7 @@ export async function sitemapUrls(origin: string): Promise<string[]> {
     try {
       const res = await guardedFetch(sm, {
         headers: { "user-agent": USER_AGENT },
+        allowPrivate,
         signal: AbortSignal.timeout(10_000),
       });
       if (!res.ok) continue;
@@ -140,6 +142,8 @@ export async function sitemapUrls(origin: string): Promise<string[]> {
 export async function analyseInternalLinks(opts: {
   startUrl: string;
   maxPages?: number;
+  /** See CrawlOptions. */
+  allowPrivate?: boolean;
 }): Promise<LinkAnalysis> {
   const maxPages = Math.min(opts.maxPages ?? 150, 200);
 
@@ -149,7 +153,7 @@ export async function analyseInternalLinks(opts: {
   } catch {
     // Handled by the host check below.
   }
-  const seedUrls = origin ? await sitemapUrls(origin) : [];
+  const seedUrls = origin ? await sitemapUrls(origin, opts.allowPrivate) : [];
 
   const pageData = new Map<string, PageContent>();
   // "/plumbing", "/plumbing/" and the www form are one page to a visitor.
@@ -159,6 +163,7 @@ export async function analyseInternalLinks(opts: {
     maxPages,
     maxDepth: 4,
     respectRobots: true,
+    allowPrivate: opts.allowPrivate,
     // Without the sitemap as seeds, an orphan is never fetched and so
     // can never be reported as one.
     seedUrls,
