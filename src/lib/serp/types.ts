@@ -46,8 +46,17 @@ export type SerpQuery = {
   language?: string;
 };
 
+/** One result, in the order the source returned it. */
+export type SerpRow = { url: string; title: string; snippet: string | null };
+
+export type SerpSearch =
+  | { ok: true; rows: SerpRow[]; detail?: string }
+  | { ok: false; error: string };
+
 export type SerpProvider = {
   id: SerpProviderId;
   label: string;
+  /** The ranked list itself, for tools that read the pages in it. */
+  search(q: Omit<SerpQuery, "domain">): Promise<SerpSearch>;
   lookup(q: SerpQuery): Promise<SerpLookup>;
 };

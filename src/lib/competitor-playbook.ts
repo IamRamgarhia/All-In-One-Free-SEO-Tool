@@ -13,7 +13,7 @@
 import { detectTechStack, type DetectionResult } from "./tech-detect";
 import { crawlSite } from "./sitemap-generator";
 import { callAI, lastAiFailure } from "./ai-call";
-import { searchDuckDuckGo } from "./link-prospector";
+import { searchWeb } from "./link-prospector";
 import { discoverBacklinks, type FollowStatus } from "./backlink-discovery";
 import { citationsForCountry, type CitationEntry } from "./citations-data";
 
@@ -231,7 +231,7 @@ async function checkCitations(
     try {
       const directoryHost = new URL(c.url).hostname.replace(/^www\./, "");
       const q = `site:${directoryHost} "${competitorDomain}"`;
-      const results = await searchDuckDuckGo(q);
+      const results = await searchWeb(q);
       out.push({ citation: c, listed: results.length > 0 });
     } catch {
       out.push({ citation: c, listed: "unknown" });

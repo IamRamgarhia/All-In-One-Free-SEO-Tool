@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { clients } from "@/db/schema";
 import { getGscTopQueries, type GscKeyword } from "@/lib/google-data";
+import { listGscProperties } from "@/lib/google-oauth";
 import { guardAction } from "@/lib/action-guard";
 
 export type GapResult =
@@ -45,6 +46,17 @@ export async function analyzeContentGap(opts: {
         "Connect Google Search Console first — gap analysis needs the client's real query data.",
     };
   }
+
+  // getGscTopQueries answers [] for "Google refused" and for "no queries"
+  // alike, which showed here as a row of confident zeros.
+  const refused = await listGscProperties().then(
+    (all) =>
+      all.some((p) => p.siteUrl === client.gscProperty)
+        ? null
+        : `The connected Google account has no access to ${client.gscProperty} in Search Console. Give it access there, or connect an account that has it.`,
+    () => "Google Search Console isn't connected, or the connection has expired. Connect it again to use this.",
+  );
+  if (refused) return { ok: false, error: refused };
 
   const ourQueries = await getGscTopQueries({
     siteUrl: client.gscProperty,

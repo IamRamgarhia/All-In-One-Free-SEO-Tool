@@ -194,7 +194,10 @@ export async function extractSocialPreviews(url: string): Promise<SocialPreview>
   if (!html) {
     return emptySocial(url, "Couldn't fetch the page.");
   }
-  const get = (re: RegExp) => html.match(re)?.[1]?.trim() ?? null;
+  const get = (re: RegExp) => {
+    const v = html.match(re)?.[1];
+    return v === undefined ? null : decodeEntities(v).trim();
+  };
   const og = {
     title: get(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)/i),
     description: get(

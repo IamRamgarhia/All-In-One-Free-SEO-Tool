@@ -16,30 +16,46 @@
  */
 
 import { positionOf } from "./match";
-import type { SerpLookup, SerpProvider } from "./types";
+import { plainText } from "./text";
+import type { SerpLookup, SerpProvider, SerpRow, SerpSearch } from "./types";
 
 const ENDPOINT = "https://api.search.brave.com/res/v1/web/search";
 const TIMEOUT_MS = 20_000;
 /** The API's own cap per request. */
 const MAX_COUNT = 20;
 
-type BraveWebResult = { url?: unknown };
+/** The free tier's limit is one request a second. */
+const GAP_MS = 1_100;
+
+type BraveWebResult = { url?: unknown; title?: unknown; description?: unknown };
+
+let nextSlot = 0;
+
+/** Wait for this process's next free slot, so a batch is not refused. */
+async function takeSlot(): Promise<void> {
+  const now = Date.now();
+  const at = Math.max(now, nextSlot);
+  nextSlot = at + GAP_MS;
+  if (at > now) await new Promise((r) => setTimeout(r, at - now));
+}
 
 /**
- * Ordered result URLs from a Brave response.
+ * Ordered results from a Brave response.
  *
  * Exported because it parses a third party's shape, and the standing
  * rule is that anything which does needs a fixture test — these
  * responses change without notice and the failure is silent.
  */
-export function parseBraveResults(body: unknown): string[] {
+export function parseBraveRows(body: unknown): SerpRow[] {
   const web =
     body && typeof body === "object"
       ? (body as { web?: { results?: unknown } }).web
       : undefined;
-  const rows = Array.isArray(web?.results) ? (web.results as BraveWebResult[]) : [];
+  const rows = Array.isArray(web?.results)
+    ? (web.results as BraveWebResult[])
+    : [];
 
-  const urls: string[] = [];
+  const out: SerpRow[] = [];
   const seen = new Set<string>();
   for (const r of rows) {
     if (typeof r?.url !== "string" || !r.url) continue;
@@ -52,9 +68,17 @@ export function parseBraveResults(body: unknown): string[] {
     }
     if (seen.has(key)) continue;
     seen.add(key);
-    urls.push(r.url);
+    out.push({
+      url: r.url,
+      title: plainText(r.title) ?? "",
+      snippet: plainText(r.description),
+    });
   }
-  return urls;
+  return out;
+}
+
+export function parseBraveResults(body: unknown): string[] {
+  return parseBraveRows(body).map((r) => r.url);
 }
 
 export function createBraveProvider(opts: {
@@ -63,82 +87,104 @@ export function createBraveProvider(opts: {
 }): SerpProvider {
   const doFetch = opts.fetchImpl ?? fetch;
 
+  const search: SerpProvider["search"] = async ({
+    query,
+    country,
+    language,
+  }): Promise<SerpSearch> => {
+    if (!opts.apiKey.trim()) {
+      return { ok: false, error: "No Brave Search API key is set." };
+    }
+
+    const params = new URLSearchParams({ q: query, count: String(MAX_COUNT) });
+    if (country) params.set("country", country.toUpperCase());
+    if (language) params.set("search_lang", language);
+
+    if (!opts.fetchImpl) await takeSlot();
+    let res: Response;
+    try {
+      res = await doFetch(`${ENDPOINT}?${params}`, {
+        headers: {
+          accept: "application/json",
+          "accept-encoding": "gzip",
+          "x-subscription-token": opts.apiKey.trim(),
+        },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    } catch (err) {
+      return {
+        ok: false,
+        error: `Couldn't reach the Brave Search API: ${(err as Error).message}`,
+      };
+    }
+
+    // Each of these needs its own message. "It didn't work" sends
+    // somebody to check the wrong thing — the exact failure mode the
+    // AI layer was fixed for.
+    if (res.status === 401 || res.status === 403) {
+      return {
+        ok: false,
+        error:
+          "Brave Search rejected the API key. Check it in Settings, or generate a new one at api.search.brave.com.",
+      };
+    }
+    if (res.status === 429) {
+      return {
+        ok: false,
+        error:
+          "Brave Search rate-limited us. The free tier allows one request per second and a monthly cap — rank checks will resume on their own.",
+      };
+    }
+    if (!res.ok) {
+      return { ok: false, error: `Brave Search returned HTTP ${res.status}.` };
+    }
+
+    let body: unknown;
+    try {
+      body = JSON.parse(await res.text());
+    } catch {
+      return {
+        ok: false,
+        error: "Brave Search returned a response we couldn't read.",
+      };
+    }
+
+    const rows = parseBraveRows(body);
+    if (rows.length === 0) {
+      // An empty web section is not "position 21+". It is no answer.
+      return {
+        ok: false,
+        error: "Brave Search returned no web results for this query.",
+      };
+    }
+
+    return {
+      ok: true,
+      rows,
+      // Says what was actually searched. Not finding a domain in
+      // Brave's top 20 is a much weaker claim than not finding it in
+      // Google's top 100, and the number must not pretend otherwise.
+      detail: `Brave's own index, top ${rows.length}`,
+    };
+  };
+
   return {
     id: "brave",
     label: "Brave Search",
-    async lookup({ query, domain, country, language }): Promise<SerpLookup> {
-      if (!opts.apiKey.trim()) {
-        return { ok: false, error: "No Brave Search API key is set." };
-      }
-
-      const params = new URLSearchParams({ q: query, count: String(MAX_COUNT) });
-      if (country) params.set("country", country.toUpperCase());
-      if (language) params.set("search_lang", language);
-
-      let res: Response;
-      try {
-        res = await doFetch(`${ENDPOINT}?${params}`, {
-          headers: {
-            accept: "application/json",
-            "accept-encoding": "gzip",
-            "x-subscription-token": opts.apiKey.trim(),
-          },
-          signal: AbortSignal.timeout(TIMEOUT_MS),
-        });
-      } catch (err) {
-        return {
-          ok: false,
-          error: `Couldn't reach the Brave Search API: ${(err as Error).message}`,
-        };
-      }
-
-      // Each of these needs its own message. "It didn't work" sends
-      // somebody to check the wrong thing — the exact failure mode the
-      // AI layer was fixed for.
-      if (res.status === 401 || res.status === 403) {
-        return {
-          ok: false,
-          error:
-            "Brave Search rejected the API key. Check it in Settings, or generate a new one at api.search.brave.com.",
-        };
-      }
-      if (res.status === 429) {
-        return {
-          ok: false,
-          error:
-            "Brave Search rate-limited us. The free tier allows one request per second and a monthly cap — rank checks will resume on their own.",
-        };
-      }
-      if (!res.ok) {
-        return { ok: false, error: `Brave Search returned HTTP ${res.status}.` };
-      }
-
-      let body: unknown;
-      try {
-        body = JSON.parse(await res.text());
-      } catch {
-        return { ok: false, error: "Brave Search returned a response we couldn't read." };
-      }
-
-      const urls = parseBraveResults(body);
-      if (urls.length === 0) {
-        // An empty web section is not "position 21+". It is no answer.
-        return {
-          ok: false,
-          error: "Brave Search returned no web results for this query.",
-        };
-      }
-
-      const hit = positionOf(urls, domain);
+    search,
+    async lookup({ domain, ...q }): Promise<SerpLookup> {
+      const r = await search(q);
+      if (!r.ok) return r;
+      const hit = positionOf(
+        r.rows.map((x) => x.url),
+        domain,
+      );
       return {
         ok: true,
         position: hit?.position ?? null,
         url: hit?.url ?? null,
-        resultsScanned: urls.length,
-        // Says what was actually searched. Not finding a domain in
-        // Brave's top 20 is a much weaker claim than not finding it in
-        // Google's top 100, and the number must not pretend otherwise.
-        detail: `Brave's own index, top ${urls.length}`,
+        resultsScanned: r.rows.length,
+        detail: r.detail,
       };
     },
   };

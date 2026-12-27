@@ -33,6 +33,7 @@ describe("every integration is set up to be followed", () => {
       "/settings#ai",
       "/settings#email",
       "/settings/google",
+      "/settings/google#speed-key",
       "/tools/bing",
       "/tools/yandex",
       "/clients",

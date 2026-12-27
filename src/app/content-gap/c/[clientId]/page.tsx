@@ -3,13 +3,13 @@ export const dynamic = "force-dynamic";
 import { notFound } from "next/navigation";
 import { eq, asc } from "drizzle-orm";
 import {
-  AlertCircle,
   GitCompare,
   Sparkles,
   TrendingUp,
 } from "lucide-react";
 import { db } from "@/db/client";
 import { clients } from "@/db/schema";
+import { SetupPrompt } from "@/components/setup-prompt";
 import { PageHeader } from "@/components/shell/page-header";
 import { ClientToolHeader } from "@/components/shell/client-tool-grid";
 import { analyzeContentGap } from "@/app/content-gap/actions";
@@ -62,10 +62,12 @@ export default async function PerClientContentGapPage({
       />
 
       {!result.ok ? (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
-          <AlertCircle className="mr-2 inline size-4" />
-          {result.error}
-        </div>
+        <SetupPrompt
+          title="Connect Google Search Console to use this"
+          detail={result.error}
+          href="/settings/google"
+          cta="Connect Search Console"
+        />
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-3">

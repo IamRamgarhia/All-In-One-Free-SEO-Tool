@@ -6,6 +6,7 @@ import { useState } from "react";
 import { motion, LayoutGroup } from "motion/react";
 import { Search, PanelLeftClose, PanelLeftOpen, ChevronDown, ChevronRight, MoreHorizontal } from "lucide-react";
 import { NAV_GROUPS, navLayout, type NavGroup, type NavItem } from "./nav-items";
+import { NO_SOURCES, type ConnectedSources } from "@/lib/tool-needs";
 import { useStoredState } from "@/components/use-stored-state";
 
 const COLLAPSED_KEY = "seo:sidebar-collapsed";
@@ -28,6 +29,7 @@ export function Sidebar({
   uiMode = "guided",
   aiReady = false,
   chatApp = false,
+  connected = NO_SOURCES,
   version,
 }: {
   unreadByHref?: Record<string, number>;
@@ -35,6 +37,8 @@ export function Sidebar({
   aiReady?: boolean;
   /** A chat app has connected over MCP. */
   chatApp?: boolean;
+  /** Accounts and search sources that work: decides what is listed. */
+  connected?: ConnectedSources;
   /** "guided" shows the beginner subset; "pro" shows every page. */
   uiMode?: "guided" | "pro";
   /** From package.json. Omitted rather than guessed when unreadable. */
@@ -61,7 +65,7 @@ export function Sidebar({
   const openGroups = { ...storedOpenGroups, ...routeOpened };
   const unread = unreadByHref ?? {};
 
-  const layout = navLayout({ aiReady, chatApp, guided: uiMode !== "pro" });
+  const layout = navLayout({ aiReady, chatApp, connected, guided: uiMode !== "pro" });
 
   // Keep the section holding the current page open, "More" included, so
   // you can always see where you are. Searched in the full list because a

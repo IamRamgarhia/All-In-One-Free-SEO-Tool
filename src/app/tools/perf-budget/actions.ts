@@ -1,6 +1,7 @@
 "use server";
 
 import { scanCwv } from "@/lib/pagespeed";
+import { measureCwv } from "@/lib/local-cwv";
 import { fetchCruxData } from "@/lib/crux";
 import { recordToolRun } from "@/lib/tool-findings";
 import { perfBudgetFindings } from "@/lib/tool-finding-builders";
@@ -14,7 +15,13 @@ export type BudgetLine = {
 };
 
 export type BudgetState =
-  | { ok: true; fails: number; lines: BudgetLine[] }
+  | {
+      ok: true;
+      fails: number;
+      lines: BudgetLine[];
+      /** Who measured: Google's PageSpeed, or a browser on this computer. */
+      measuredBy: "pagespeed" | "local";
+    }
   | { ok: false; error: string }
   | null;
 
@@ -47,13 +54,39 @@ export async function runBudget(
   };
 
   // Pull PageSpeed Insights for byte/request breakdown + lab metrics.
-  const psi = await scanCwv({ url: parsed.toString() });
-  if (!psi.ok) {
-    return {
-      ok: false,
-      error:
-        psi.error ??
-        "PageSpeed Insights didn't return data. Check the URL or configure your Google API key in Settings.",
+  let psi: Pick<
+    Awaited<ReturnType<typeof scanCwv>>,
+    "bytesByType" | "totalBytes" | "requestCount" | "lcpMs" | "cls"
+  >;
+  let measuredBy: "pagespeed" | "local" = "pagespeed";
+  const google = await scanCwv({ url: parsed.toString() });
+  if (google.ok) {
+    psi = google;
+  } else {
+    // Without a key, PageSpeed runs on an allowance every install shares,
+    // and it is usually used up. A browser here can measure the same page.
+    const local = await measureCwv(parsed.toString());
+    if (!local.ok) {
+      return {
+        ok: false,
+        error: [google.error, local.error].filter(Boolean).join(" "),
+      };
+    }
+    measuredBy = "local";
+    const t = local.resources.byType;
+    psi = {
+      bytesByType: {
+        document: t.html?.bytes ?? 0,
+        stylesheet: t.css?.bytes ?? 0,
+        script: t.js?.bytes ?? 0,
+        image: t.image?.bytes ?? 0,
+        font: t.font?.bytes ?? 0,
+      },
+      totalBytes: local.resources.bytes,
+      requestCount: local.resources.count,
+      lcpMs: local.lcpMs,
+      // scanCwv keeps CLS times 100; the budget line divides it back.
+      cls: local.cls === null ? null : local.cls * 100,
     };
   }
 
@@ -129,11 +162,11 @@ export async function runBudget(
     return {
       ok: false,
       error:
-        "No measurable signals returned from PageSpeed. Check that the URL is publicly reachable.",
+        "Nothing could be measured on this page. Check that the URL is publicly reachable.",
     };
   }
   const fails = lines.filter((l) => !l.passed).length;
-  const result: BudgetState = { ok: true, fails, lines };
+  const result: BudgetState = { ok: true, fails, lines, measuredBy };
   await recordToolRun({
     toolId: "perf-budget",
     label: `${parsed.toString()} · ${fails} fail${fails === 1 ? "" : "s"}`,

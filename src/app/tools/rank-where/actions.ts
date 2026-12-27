@@ -1,7 +1,7 @@
 "use server";
 
 import { checkOnGoogle } from "@/lib/rank-checker";
-import { scanSerp } from "@/lib/serp-scanner";
+import { scanSerpResults } from "@/lib/serp-scanner";
 import { saveToolRun } from "@/lib/tool-runs";
 import { guardAction } from "@/lib/action-guard";
 
@@ -22,6 +22,8 @@ export type RankWhereResult = {
   topCompetitors: { position: number; domain: string; url: string; title: string }[];
   /** Competitors directly above (your "outrank these next" list). */
   outrankTargets: { position: number; domain: string; url: string; title: string }[];
+  /** Whose results these are: "Google", "SearXNG" or "Brave Search". */
+  source: string;
   /** Whether AI Overview is present for this query. */
   aiOverviewPresent: boolean;
   /** Whether you're cited in the AI Overview. */
@@ -64,7 +66,7 @@ export async function checkRank(
   if (!domain) return { ok: false, error: "Domain required." };
   if (!query) return { ok: false, error: "Keyword required." };
 
-  const serp = await scanSerp({
+  const serp = await scanSerpResults({
     query,
     country,
     clientDomain: domain,
@@ -87,7 +89,9 @@ export async function checkRank(
   let found: { position: number; url: string; title: string | null } | undefined =
     onPageOne;
   let resultsScanned = serp.topResults.length;
-  if (!found && topN > 10) {
+  // Only Google's own list can be continued on Google. A SearXNG or
+  // Brave list is what it is; its length is reported below.
+  if (!found && topN > 10 && serp.source === "Google") {
     const deep = await checkOnGoogle(query, domain, false, { country }, "desktop", {
       maxPages: topN / 10,
     }).catch((err: unknown) => ({
@@ -143,7 +147,7 @@ export async function checkRank(
   const recommendations: string[] = [];
   if (!found) {
     recommendations.push(
-      `Not in the first ${resultsScanned} results for "${query}" in ${country}. Start with content audit: do you have a page targeting this query at all?`,
+      `Not in the first ${resultsScanned} ${serp.source} results for "${query}" in ${country}. Start with content audit: do you have a page targeting this query at all?`,
     );
     recommendations.push(
       "Build a dedicated landing page for this query — BlogPilot can draft it from the SERP.",
@@ -204,6 +208,7 @@ export async function checkRank(
     rankingTitle: found?.title ?? null,
     topCompetitors: top3,
     outrankTargets,
+    source: serp.source,
     aiOverviewPresent: serp.aiOverviewPresent,
     citedInAiOverview,
     featuredSnippet: serp.featuredSnippet

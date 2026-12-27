@@ -123,11 +123,13 @@ export default function RankWherePage() {
                 <h2 className="text-base font-semibold">
                   {state.result.position === null ? (
                     <>
-                      Not in the first {state.result.resultsScanned} results
+                      Not in the first {state.result.resultsScanned}{" "}
+                      {state.result.source} results
                     </>
                   ) : (
                     <>
-                      Ranked at <strong>#{state.result.position}</strong>
+                      Ranked at <strong>#{state.result.position}</strong> on{" "}
+                      {state.result.source}
                     </>
                   )}
                 </h2>

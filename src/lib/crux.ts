@@ -77,7 +77,7 @@ export async function fetchCruxData(opts: {
       formFactor: null,
       collectionPeriod: null,
       metrics: {},
-      error: "CrUX API requires a Google API key (same as PageSpeed Insights). Add one in Settings.",
+      error: "CrUX API requires a Google API key (same as PageSpeed Insights). Add one under Settings → Google.",
     };
   }
 
@@ -443,7 +443,7 @@ export async function fetchCruxHistory(opts: {
   });
   const key = await getPageSpeedKey();
   if (!key) {
-    return none("CrUX API requires a Google API key (same as PageSpeed Insights). Add one in Settings.");
+    return none("CrUX API requires a Google API key (same as PageSpeed Insights). Add one under Settings → Google.");
   }
   let origin: string;
   try {

@@ -15,9 +15,9 @@
 import { getSetting } from "../settings-store";
 import { createBraveProvider } from "./brave";
 import { createSearxngProvider } from "./searxng";
-import type { SerpProvider } from "./types";
+import type { SerpProvider, SerpQuery, SerpRow } from "./types";
 
-export type { SerpLookup, SerpProvider, SerpQuery } from "./types";
+export type { SerpLookup, SerpProvider, SerpQuery, SerpRow } from "./types";
 export { positionOf, urlMatchesDomain } from "./match";
 export {
   RANK_SOURCES,
@@ -54,4 +54,28 @@ export async function configuredSerpProviders(): Promise<SerpProvider[]> {
   const brave = await getBraveApiKey();
   if (brave) out.push(createBraveProvider({ apiKey: brave }));
   return out;
+}
+
+/**
+ * A ranked list of pages from the first configured source that answers,
+ * or null when none did. `errors` says why, so the caller can show it
+ * instead of an empty list.
+ */
+export async function searchConfiguredSources(
+  q: Omit<SerpQuery, "domain">,
+): Promise<{
+  found: { source: string; rows: SerpRow[] } | null;
+  errors: string[];
+}> {
+  const errors: string[] = [];
+  for (const p of await configuredSerpProviders()) {
+    try {
+      const r = await p.search(q);
+      if (r.ok) return { found: { source: p.label, rows: r.rows }, errors };
+      errors.push(`${p.label}: ${r.error}`);
+    } catch (err) {
+      errors.push(`${p.label}: ${(err as Error).message}`);
+    }
+  }
+  return { found: null, errors };
 }

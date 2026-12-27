@@ -35,12 +35,14 @@
  */
 
 import { positionOf } from "./match";
-import type { SerpLookup, SerpProvider } from "./types";
+import { plainText } from "./text";
+import type { SerpLookup, SerpProvider, SerpRow, SerpSearch } from "./types";
 
 /** SearXNG's JSON result rows, as far as we rely on them. */
 type SearxResult = {
   url?: unknown;
   title?: unknown;
+  content?: unknown;
   engine?: unknown;
   engines?: unknown;
   positions?: unknown;
@@ -65,7 +67,9 @@ export function normaliseInstanceUrl(raw: string): string | null {
     return null;
   }
 
-  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  const withScheme = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`;
   try {
     const u = new URL(withScheme);
     if (!/^https?:$/.test(u.protocol)) return null;
@@ -89,14 +93,17 @@ export function normaliseInstanceUrl(raw: string): string | null {
  */
 export function parseSearxResults(body: unknown): {
   urls: string[];
+  rows: SerpRow[];
   engines: string[];
 } {
   const results =
-    body && typeof body === "object" && Array.isArray((body as { results?: unknown }).results)
-      ? ((body as { results: SearxResult[] }).results)
+    body &&
+    typeof body === "object" &&
+    Array.isArray((body as { results?: unknown }).results)
+      ? (body as { results: SearxResult[] }).results
       : [];
 
-  const urls: string[] = [];
+  const rows: SerpRow[] = [];
   const seen = new Set<string>();
   const engines = new Set<string>();
 
@@ -127,7 +134,11 @@ export function parseSearxResults(body: unknown): {
     }
     if (seen.has(key)) continue;
     seen.add(key);
-    urls.push(r.url);
+    rows.push({
+      url: r.url,
+      title: plainText(r.title) ?? "",
+      snippet: plainText(r.content),
+    });
 
     if (typeof r.engine === "string") engines.add(r.engine);
     if (Array.isArray(r.engines)) {
@@ -135,7 +146,7 @@ export function parseSearxResults(body: unknown): {
     }
   }
 
-  return { urls, engines: [...engines].sort() };
+  return { urls: rows.map((r) => r.url), rows, engines: [...engines].sort() };
 }
 
 export function createSearxngProvider(opts: {
@@ -145,84 +156,105 @@ export function createSearxngProvider(opts: {
   const base = normaliseInstanceUrl(opts.instanceUrl);
   const doFetch = opts.fetchImpl ?? fetch;
 
+  const search: SerpProvider["search"] = async ({
+    query,
+    country,
+    language,
+  }): Promise<SerpSearch> => {
+    if (!base) {
+      return {
+        ok: false,
+        error:
+          "The SearXNG address isn't a valid URL. It should look like https://searx.example.com.",
+      };
+    }
+
+    const params = new URLSearchParams({ q: query, format: "json" });
+    // SearXNG takes a single locale tag. Country alone is not one.
+    if (language) {
+      params.set(
+        "language",
+        country ? `${language}-${country.toUpperCase()}` : language,
+      );
+    }
+
+    let res: Response;
+    try {
+      res = await doFetch(`${base}/search?${params}`, {
+        headers: { accept: "application/json" },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    } catch (err) {
+      return {
+        ok: false,
+        error: `Couldn't reach the SearXNG instance at ${base}: ${
+          (err as Error).message
+        }`,
+      };
+    }
+
+    if (res.status === 429) {
+      return {
+        ok: false,
+        error:
+          "The SearXNG instance rate-limited us. Public instances do this quickly — point this at one you run yourself.",
+      };
+    }
+    if (!res.ok) {
+      return { ok: false, error: `SearXNG returned HTTP ${res.status}.` };
+    }
+
+    const text = await res.text();
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      // The overwhelmingly common misconfiguration, and the error
+      // message has to name the fix or nobody will find it.
+      return {
+        ok: false,
+        error:
+          "The SearXNG instance answered with HTML, not JSON. Add `json` under `search.formats` in its settings.yml and restart it — JSON is off by default.",
+      };
+    }
+
+    const { rows, engines } = parseSearxResults(body);
+    if (rows.length === 0) {
+      return {
+        ok: false,
+        error:
+          "SearXNG returned no results at all, which usually means every engine it tried was blocked or disabled.",
+      };
+    }
+
+    return {
+      ok: true,
+      rows,
+      // Provenance: which engines actually answered. Two SearXNG
+      // readings are only comparable if the same engines backed them,
+      // and a user staring at a 10-place move deserves to see that
+      // Google dropped out of the mix.
+      detail: engines.length > 0 ? `via ${engines.join(", ")}` : undefined,
+    };
+  };
+
   return {
     id: "searxng",
     label: "SearXNG",
-    async lookup({ query, domain, country, language }): Promise<SerpLookup> {
-      if (!base) {
-        return {
-          ok: false,
-          error:
-            "The SearXNG address isn't a valid URL. It should look like https://searx.example.com.",
-        };
-      }
-
-      const params = new URLSearchParams({ q: query, format: "json" });
-      // SearXNG takes a single locale tag. Country alone is not one.
-      if (language) {
-        params.set("language", country ? `${language}-${country.toUpperCase()}` : language);
-      }
-
-      let res: Response;
-      try {
-        res = await doFetch(`${base}/search?${params}`, {
-          headers: { accept: "application/json" },
-          signal: AbortSignal.timeout(TIMEOUT_MS),
-        });
-      } catch (err) {
-        return {
-          ok: false,
-          error: `Couldn't reach the SearXNG instance at ${base}: ${
-            (err as Error).message
-          }`,
-        };
-      }
-
-      if (res.status === 429) {
-        return {
-          ok: false,
-          error:
-            "The SearXNG instance rate-limited us. Public instances do this quickly — point this at one you run yourself.",
-        };
-      }
-      if (!res.ok) {
-        return { ok: false, error: `SearXNG returned HTTP ${res.status}.` };
-      }
-
-      const text = await res.text();
-      let body: unknown;
-      try {
-        body = JSON.parse(text);
-      } catch {
-        // The overwhelmingly common misconfiguration, and the error
-        // message has to name the fix or nobody will find it.
-        return {
-          ok: false,
-          error:
-            "The SearXNG instance answered with HTML, not JSON. Add `json` under `search.formats` in its settings.yml and restart it — JSON is off by default.",
-        };
-      }
-
-      const { urls, engines } = parseSearxResults(body);
-      if (urls.length === 0) {
-        return {
-          ok: false,
-          error:
-            "SearXNG returned no results at all, which usually means every engine it tried was blocked or disabled.",
-        };
-      }
-
-      const hit = positionOf(urls, domain);
+    search,
+    async lookup({ domain, ...q }): Promise<SerpLookup> {
+      const r = await search(q);
+      if (!r.ok) return r;
+      const hit = positionOf(
+        r.rows.map((x) => x.url),
+        domain,
+      );
       return {
         ok: true,
         position: hit?.position ?? null,
         url: hit?.url ?? null,
-        resultsScanned: urls.length,
-        // Provenance: which engines actually answered. Two SearXNG
-        // readings are only comparable if the same engines backed them,
-        // and a user staring at a 10-place move deserves to see that
-        // Google dropped out of the mix.
-        detail: engines.length > 0 ? `via ${engines.join(", ")}` : undefined,
+        resultsScanned: r.rows.length,
+        detail: r.detail,
       };
     },
   };

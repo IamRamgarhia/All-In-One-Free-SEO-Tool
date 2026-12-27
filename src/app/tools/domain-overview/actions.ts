@@ -1,5 +1,6 @@
 "use server";
 
+import { decodeEntities, metaContent } from "@/lib/html-text";
 import { fetchSiteMetadata, type SiteMetadata } from "@/lib/site-metadata";
 import { saveToolRun } from "@/lib/tool-runs";
 import { guardedFetch, guardUrl } from "@/lib/url-guard";
@@ -95,11 +96,9 @@ export async function runDomainOverview(
   const html = (await res.text()).slice(0, 1_500_000);
 
   const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  const title = titleMatch?.[1]?.trim() ?? "";
-  const desc =
-    html.match(
-      /<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i,
-    )?.[1] ?? "";
+  // Decoded before it is measured: "&amp;" is one character in Google.
+  const title = decodeEntities(titleMatch?.[1] ?? "").trim();
+  const desc = metaContent(html, "description") ?? "";
   const h1Count = (html.match(/<h1[\s>]/gi) ?? []).length;
   const imgs = [...html.matchAll(/<img\b[^>]*>/gi)].map((m) => m[0]);
   const imgWithAlt = imgs.filter((s) => /\balt=(?:"[^"]*"|'[^']*')/i.test(s))

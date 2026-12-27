@@ -6,6 +6,7 @@ import { ProfileMenu } from "./profile-menu";
 import { NextStep } from "./next-step";
 import { ThemeToggle } from "./theme-toggle";
 import { getUiMode } from "@/app/settings/ui-actions";
+import type { ConnectedSources } from "@/lib/tool-needs";
 import type { ThemePreference } from "@/app/settings/theme-actions";
 
 export async function TopBar({
@@ -13,16 +14,18 @@ export async function TopBar({
   theme = "system",
   aiReady = false,
   chatApp = false,
+  connected,
 }: {
   unreadByHref?: Record<string, number>;
   theme?: ThemePreference;
   aiReady?: boolean;
   chatApp?: boolean;
+  connected?: ConnectedSources;
 }) {
   const mode = await getUiMode();
   return (
     <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background px-4">
-      <MobileNav unreadByHref={unreadByHref} aiReady={aiReady} chatApp={chatApp} />
+      <MobileNav unreadByHref={unreadByHref} aiReady={aiReady} chatApp={chatApp} connected={connected} />
       <SearchPalette />
       <NextStep />
       <div className="ml-auto flex items-center gap-1">

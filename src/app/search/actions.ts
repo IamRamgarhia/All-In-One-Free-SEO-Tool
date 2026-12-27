@@ -1,5 +1,7 @@
 "use server";
 
+import { getConnectedSources } from "@/lib/connected-sources";
+import { isHiddenSearchTool } from "@/lib/tool-needs";
 import { like, or, eq, desc } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
@@ -85,7 +87,9 @@ export async function search(rawQuery: string): Promise<SearchResults> {
   // tools from the top search bar. In-memory match against title +
   // subtitle + keyword tags. Limited to 8 to keep the palette tidy.
   let toolIdx = 0;
+  const connected = await getConnectedSources();
   for (const t of TOOL_INDEX) {
+    if (isHiddenSearchTool(t.href, connected)) continue;
     const hay = `${t.title} ${t.subtitle} ${t.keywords}`.toLowerCase();
     if (hay.includes(qLc)) {
       hits.push({

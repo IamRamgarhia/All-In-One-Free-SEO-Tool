@@ -38,6 +38,12 @@ export default function KeywordDifficultyPage() {
   const [result, setResult] = useState<DifficultyApiResult | null>(null);
   const [pending, startTransition] = useTransition();
 
+  // SearXNG and Brave list pages only; what Google adds around them was
+  // not looked at, which is not "absent".
+  const featuresRead = result?.ok ? result.signals.featuresRead : true;
+  const feature = (present: boolean) =>
+    !featuresRead ? "Not checked" : present ? "Present" : "Absent";
+
   function run() {
     if (!query.trim()) return;
     setResult(null);
@@ -207,18 +213,16 @@ export default function KeywordDifficultyPage() {
               />
               <SignalItem
                 label="AI Overview"
-                value={result.signals.aiOverviewPresent ? "Present" : "Absent"}
+                value={feature(result.signals.aiOverviewPresent)}
                 hint={
-                  result.signals.aiOverviewPresent
+                  !featuresRead ? null : result.signals.aiOverviewPresent
                     ? "Eats clicks above results"
                     : "Free territory above the fold"
                 }
               />
               <SignalItem
                 label="Featured snippet"
-                value={
-                  result.signals.featuredSnippetPresent ? "Present" : "Absent"
-                }
+                value={feature(result.signals.featuredSnippetPresent)}
                 hint={
                   result.signals.featuredSnippetPresent
                     ? "Win-win-back if you can answer better"
@@ -227,7 +231,7 @@ export default function KeywordDifficultyPage() {
               />
               <SignalItem
                 label="Local pack"
-                value={result.signals.localPackPresent ? "Present" : "Absent"}
+                value={feature(result.signals.localPackPresent)}
                 hint={
                   result.signals.localPackPresent
                     ? "Likely local-intent query"
@@ -236,7 +240,7 @@ export default function KeywordDifficultyPage() {
               />
               <SignalItem
                 label="People also ask"
-                value={`${result.signals.paaCount} questions`}
+                value={featuresRead ? `${result.signals.paaCount} questions` : "Not checked"}
                 hint={
                   result.signals.paaCount > 0
                     ? "Easy subtopic capture"

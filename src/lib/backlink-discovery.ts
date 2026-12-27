@@ -40,7 +40,7 @@
  * lies.
  */
 
-import { searchDuckDuckGo } from "./link-prospector";
+import { searchWeb } from "./link-prospector";
 import { guardedFetch } from "./url-guard";
 
 const USER_AGENT =
@@ -171,7 +171,7 @@ export async function findCandidatePages(
   const candidates = new Map<string, DiscoveredBacklink>();
   for (const q of queries) {
     try {
-      const rows = await searchDuckDuckGo(q, { signal });
+      const rows = await searchWeb(q, { signal });
       for (const r of rows) {
         const key = r.url.split("#")[0];
         if (candidates.has(key)) continue;
@@ -194,7 +194,7 @@ export async function findCandidatePages(
         });
       }
     } catch (err) {
-      errors.push(`DuckDuckGo search failed for ${q}: ${(err as Error).message}`);
+      errors.push(`Web search failed for ${q}: ${(err as Error).message}`);
     }
   }
 

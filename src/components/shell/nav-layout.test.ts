@@ -1,15 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { NAV_ITEMS, NEEDS_AI_GROUP_ID, navLayout } from "./nav-items";
+import { NAV_ITEMS, NEEDS_ACCOUNT_GROUP_ID, NEEDS_AI_GROUP_ID, navLayout } from "./nav-items";
+
+const SEARCH = { accounts: [], search: ["results", "google-page", "ranks"] as const };
 
 const all = (l: ReturnType<typeof navLayout>) =>
   [l.main, ...l.more, l.account].flatMap((g) => g.items.map((i) => i.href)).sort();
 
 describe("the menu", () => {
-  it("loses nothing, whatever is connected", () => {
+  it("loses nothing once search works, whatever else is connected", () => {
     const every = NAV_ITEMS.map((i) => i.href).sort();
-    expect(all(navLayout({ aiReady: true }))).toEqual(every);
-    expect(all(navLayout({ aiReady: false }))).toEqual(every);
-    expect(all(navLayout({ aiReady: false, chatApp: true }))).toEqual(every);
+    const connected = SEARCH;
+    expect(all(navLayout({ aiReady: true, connected }))).toEqual(every);
+    expect(all(navLayout({ aiReady: false, connected }))).toEqual(every);
+    expect(all(navLayout({ aiReady: false, chatApp: true, connected }))).toEqual(every);
+  });
+
+  it("leaves out only the pages that read Google live when nothing can", () => {
+    const shown = new Set(all(navLayout({ aiReady: true })));
+    expect(NAV_ITEMS.map((i) => i.href).filter((h) => !shown.has(h))).toEqual([
+      "/local-rank",
+      "/local-grid",
+    ]);
+  });
+
+  it("folds pages that need an account into one group, and back again", () => {
+    const off = navLayout({ aiReady: true }).more.find((g) => g.id === NEEDS_ACCOUNT_GROUP_ID);
+    expect(off?.items.map((i) => i.href)).toContain("/cannibalization");
+    const on = navLayout({ aiReady: true, connected: { accounts: ["gsc"], search: [] } });
+    expect(on.more.some((g) => g.id === NEEDS_ACCOUNT_GROUP_ID)).toBe(false);
   });
 
   it("keeps the always-visible list short", () => {

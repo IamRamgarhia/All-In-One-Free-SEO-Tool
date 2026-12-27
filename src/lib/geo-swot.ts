@@ -87,6 +87,8 @@ export type GeoSwotInputs = {
   mentionRate: number;
   sentimentLabel: string;
   competitorCount: number;
+  /** AI visibility checks in the window. Zero means unmeasured, not invisible. */
+  checksRun: number;
 };
 
 export async function collectGeoSwotInputs(input: {
@@ -110,6 +112,7 @@ export async function collectGeoSwotInputs(input: {
       mentionRate: 0,
       sentimentLabel: "neutral",
       competitorCount: 0,
+      checksRun: 0,
     };
   }
 
@@ -228,6 +231,7 @@ export async function collectGeoSwotInputs(input: {
     mentionRate,
     sentimentLabel,
     competitorCount: comps.length,
+    checksRun: totalChecks,
   };
 }
 
@@ -243,6 +247,11 @@ export async function interpretGeoSwot(
 ): Promise<GeoSwot> {
   const { dataPoints, mentionRate, sentimentLabel, competitorCount } = inputs;
   if (!inputs.client) return emptySwot("Client not found");
+  // Zero checks is a 0% mention rate to a model, and it wrote "complete
+  // invisibility" about a site nobody had measured.
+  if (inputs.checksRun === 0) {
+    return emptySwot("no AI visibility checks have run in this period");
+  }
 
   const raw = await callAI({
     system: SYSTEM_PROMPT,

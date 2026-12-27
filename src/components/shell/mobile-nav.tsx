@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronDown, Menu, Search, X } from "lucide-react";
 import { NAV_GROUPS, navLayout, type NavGroup, type NavItem } from "./nav-items";
+import { NO_SOURCES, isHiddenSearchTool, type ConnectedSources } from "@/lib/tool-needs";
 
 /**
  * Mobile-only navigation drawer. Hidden ≥md where the regular sidebar
@@ -25,11 +26,13 @@ export function MobileNav({
   unreadByHref,
   aiReady = false,
   chatApp = false,
+  connected = NO_SOURCES,
 }: {
   unreadByHref?: Record<string, number>;
   /** Same meaning as the sidebar's: decides what sits under "needs AI". */
   aiReady?: boolean;
   chatApp?: boolean;
+  connected?: ConnectedSources;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -60,15 +63,19 @@ export function MobileNav({
   }, [open]);
 
   const q = query.trim().toLowerCase();
-  const layout = useMemo(() => navLayout({ aiReady, chatApp }), [aiReady, chatApp]);
-  // Filtering searches everything, folded or not.
+  const layout = useMemo(() => navLayout({ aiReady, chatApp, connected }), [aiReady, chatApp, connected]);
+  // Filtering searches everything listed, folded or not.
   const matches = useMemo(
     () =>
       NAV_GROUPS.map((g) => ({
         ...g,
-        items: g.items.filter((it: NavItem) => it.label.toLowerCase().includes(q)),
+        items: g.items.filter(
+          (it: NavItem) =>
+            it.label.toLowerCase().includes(q) &&
+            !isHiddenSearchTool(it.href, connected),
+        ),
       })).filter((g) => g.items.length > 0),
-    [q],
+    [q, connected],
   );
   const inMore = layout.more.some((g) =>
     g.items.some((it) => pathname === it.href || pathname.startsWith(it.href + "/")),

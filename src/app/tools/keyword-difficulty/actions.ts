@@ -1,6 +1,6 @@
 "use server";
 
-import { scanSerp } from "@/lib/serp-scanner";
+import { scanSerpResults } from "@/lib/serp-scanner";
 import { callAI } from "@/lib/ai-call";
 import { saveToolRun } from "@/lib/tool-runs";
 import { guardAction } from "@/lib/action-guard";
@@ -21,6 +21,8 @@ export type DifficultyResult = {
     featuredSnippetPresent: boolean;
     localPackPresent: boolean;
     paaCount: number;
+    /** False when the source lists pages only: the four above are unknown. */
+    featuresRead: boolean;
     bigBrandsInTop10: number;
     avgWordsInTitle: number;
     uniqueDomainsInTop10: number;
@@ -65,6 +67,7 @@ function inferIntent(
     aiOverviewPresent: boolean;
     localPackPresent: boolean;
     featuredSnippetPresent: boolean;
+    uniqueDomains: number;
   },
 ): DifficultyResult["intent"] {
   const q = query.toLowerCase();
@@ -87,8 +90,10 @@ function inferIntent(
   ) {
     return "informational";
   }
-  // Brand-name searches usually have very low diversity in top results
-  return "navigational";
+  // A brand search is a few sites holding most of the list. This used to
+  // be the answer for everything unmatched, so "web design agency pune",
+  // ten rival agencies, came back as navigational.
+  return signals.uniqueDomains <= 5 ? "navigational" : "commercial";
 }
 
 function calculateDifficulty(signals: {
@@ -136,7 +141,7 @@ export async function estimateDifficulty(
   const query = rawQuery.trim();
   if (!query) return { ok: false, error: "Enter a keyword" };
 
-  const serp = await scanSerp({ query });
+  const serp = await scanSerpResults({ query });
   if (!serp.ok) {
     return {
       ok: false,
@@ -169,6 +174,7 @@ export async function estimateDifficulty(
     aiOverviewPresent: serp.aiOverviewPresent,
     featuredSnippetPresent: !!serp.featuredSnippet,
     paaCount: serp.paaQuestions.length,
+    featuresRead: serp.featuresRead,
   };
 
   const difficulty = calculateDifficulty(computedSignals);
@@ -176,13 +182,14 @@ export async function estimateDifficulty(
     aiOverviewPresent: serp.aiOverviewPresent,
     localPackPresent: serp.localPackPresent,
     featuredSnippetPresent: !!serp.featuredSnippet,
+    uniqueDomains,
   });
 
   // Optional AI summary — gracefully degrades if no AI key configured
   const aiContext = `Query: "${query}"
 Difficulty score: ${difficulty}/100 (${band(difficulty)})
 Intent: ${intent}
-SERP features: ${[
+SERP features: ${!serp.featuresRead ? "not checked, do not mention them" : [
     serp.aiOverviewPresent && "AI Overview",
     serp.featuredSnippet && "Featured Snippet",
     serp.localPackPresent && "Local Pack",

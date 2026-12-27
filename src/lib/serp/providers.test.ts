@@ -106,7 +106,7 @@ describe("parseSearxResults", () => {
 
   it("survives a shape it does not recognise", () => {
     for (const junk of [null, undefined, {}, { results: "nope" }, { results: [null, 5] }]) {
-      expect(parseSearxResults(junk)).toEqual({ urls: [], engines: [] });
+      expect(parseSearxResults(junk)).toEqual({ urls: [], rows: [], engines: [] });
     }
   });
 });

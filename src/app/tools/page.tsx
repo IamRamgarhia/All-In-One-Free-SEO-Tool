@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { MostUsedTools } from "./most-used";
 import { ToolsGrid } from "./tools-grid";
+import { getConnectedSources } from "@/lib/connected-sources";
 import { getConnectionMode } from "../settings/connection-mode-actions";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +17,10 @@ export default async function ToolsHubPage() {
   // Read here rather than in the grid: the grid is a client component, and
   // this decides which badge every card shows, so it has to be known on the
   // server or the badges would pop in after hydration.
-  const mode = await getConnectionMode();
+  const [mode, connected] = await Promise.all([
+    getConnectionMode(),
+    getConnectedSources(),
+  ]);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -25,7 +29,7 @@ export default async function ToolsHubPage() {
       <Suspense fallback={null}>
         <MostUsedTools />
       </Suspense>
-      <ToolsGrid mode={mode} />
+      <ToolsGrid mode={mode} connected={connected} />
     </div>
   );
 }

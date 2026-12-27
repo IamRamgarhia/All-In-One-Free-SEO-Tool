@@ -5,6 +5,8 @@ import { headers } from "next/headers";
 import { Sidebar } from "@/components/shell/sidebar";
 import { NeedsKeyBanner } from "@/components/shell/needs-key-banner";
 import { getAiAvailability } from "@/lib/ai-availability";
+import { getConnectedSources } from "@/lib/connected-sources";
+import { NO_SOURCES } from "@/lib/tool-needs";
 import { TopBar } from "@/components/shell/top-bar";
 import { AIAssistant } from "@/components/shell/ai-assistant";
 import { PowerWidget } from "@/components/shell/power-widget";
@@ -105,6 +107,7 @@ export default async function RootLayout({
     hasSubscription: false,
     client: null,
   }));
+  const connected = await getConnectedSources().catch(() => NO_SOURCES);
 
   return (
     <html
@@ -144,6 +147,7 @@ export default async function RootLayout({
                     uiMode={uiMode}
                     aiReady={aiAvailability.available}
                     chatApp={aiAvailability.hasSubscription}
+                    connected={connected}
                     version={appVersion()}
                   />
                   <div className="flex h-full min-w-0 flex-1 flex-col">
@@ -152,6 +156,7 @@ export default async function RootLayout({
                       theme={theme}
                       aiReady={aiAvailability.available}
                       chatApp={aiAvailability.hasSubscription}
+                      connected={connected}
                     />
                     {/* The bottom space is for the two floating buttons, which
                         otherwise sit on the last row's own controls. */}

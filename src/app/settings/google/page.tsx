@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { SpeedKeyForm } from "./speed-key-form";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -455,6 +456,8 @@ GOOGLE_OAUTH_CLIENT_SECRET=GOCSPX-…`}</pre>
           </Step>
         </ol>
       </Section>
+
+      <SpeedKeyForm />
     </div>
   );
 }

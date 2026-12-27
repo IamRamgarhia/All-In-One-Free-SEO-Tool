@@ -14,6 +14,7 @@ import {
 import {
   buildClientToolGroups,
   CLIENT_TOOL_NEEDS_HINTS,
+  NEEDS_ACCOUNT_LABEL,
   type ClientToolsClient,
 } from "./client-tools-launcher";
 import { ToolDot, ToolDotLegend } from "@/components/tool-dot";
@@ -23,6 +24,7 @@ import {
   groupsForSurfaces,
   type SurfaceId,
 } from "@/lib/engagement-surfaces";
+import type { ConnectedSources } from "@/lib/tool-needs";
 import type { OpenToolState } from "./client-tools-panel";
 
 /**
@@ -43,9 +45,12 @@ export function ClientToolsSidebar({
   client,
   hasAiKey = false,
   surfaces,
+  connected,
   onOpenTool,
 }: {
   client: ClientToolsClient;
+  /** Accounts and search sources that work: decides what is listed. */
+  connected?: ConnectedSources;
   /**
    * What this engagement covers. Groups belonging to a chosen surface
    * sort first and stay open; the rest fall below a divider, collapsed.
@@ -67,7 +72,7 @@ export function ClientToolsSidebar({
    */
   onOpenTool?: (tool: OpenToolState) => void;
 }) {
-  const allGroups = buildClientToolGroups(client);
+  const allGroups = buildClientToolGroups(client, connected);
 
   // Scope order. Groups no surface claims — "Paid ads & growth" — keep
   // their place among the in-scope ones rather than being demoted:
@@ -81,7 +86,7 @@ export function ClientToolsSidebar({
   const groups = scoped
     ? [...allGroups].sort((a, b2) => {
         const rank = (label: string) =>
-          outOfScope.has(label) ? 2 : scoped.indexOf(label) === -1 ? 1 : 0;
+          label === NEEDS_ACCOUNT_LABEL ? 3 : outOfScope.has(label) ? 2 : scoped.indexOf(label) === -1 ? 1 : 0;
         const d = rank(a.label) - rank(b2.label);
         if (d !== 0) return d;
         return scoped.indexOf(a.label) - scoped.indexOf(b2.label);
@@ -94,13 +99,14 @@ export function ClientToolsSidebar({
     // scope rather than derived every render, so a user who opens one
     // does not have it snap shut again.
     () =>
-      new Set(
-        surfaces && surfaces.length > 0
+      new Set([
+        NEEDS_ACCOUNT_LABEL,
+        ...(surfaces && surfaces.length > 0
           ? allMappedGroups().filter(
               (g) => !groupsForSurfaces(surfaces).includes(g),
             )
-          : [],
-      ),
+          : []),
+      ]),
   );
 
   const q = query.trim().toLowerCase();
@@ -194,7 +200,8 @@ export function ClientToolsSidebar({
           </p>
         )}
         {filteredGroups.map((g, gIdx) => {
-          const collapsed = collapsedGroups.has(g.label);
+          // A search opens everything, or its matches would be invisible.
+          const collapsed = !q && collapsedGroups.has(g.label);
           const groupAccent = GROUP_ACCENTS[gIdx % GROUP_ACCENTS.length];
           // First group past the scope boundary gets the divider, so the
           // client's agreed scope is visible here and not only in the PDF.

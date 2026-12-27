@@ -123,7 +123,9 @@ export default function PerfBudgetPage() {
                 : `${state.fails} budget${state.fails === 1 ? "" : "s"} over limit`}
             </h2>
             <span className="text-[11px] text-muted-foreground">
-              Measured at {new Date().toLocaleTimeString()}
+              {state.measuredBy === "local"
+                ? "Measured by a browser on this computer"
+                : "Measured by Google PageSpeed"}
             </span>
           </header>
           <ul className="divide-y divide-white/[0.06]">

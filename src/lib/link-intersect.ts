@@ -195,7 +195,7 @@ export async function linkIntersect(opts: {
 export function summariseErrors(errors: string[]): string[] {
   const counts = new Map<string, number>();
   for (const e of errors) {
-    const reason = e.replace(/^DuckDuckGo search failed for .*?: /, "");
+    const reason = e.replace(/^Web search failed for .*?: /, "");
     counts.set(reason, (counts.get(reason) ?? 0) + 1);
   }
   return Array.from(counts, ([reason, n]) =>

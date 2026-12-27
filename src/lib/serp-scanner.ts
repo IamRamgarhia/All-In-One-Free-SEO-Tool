@@ -1,6 +1,7 @@
 import { withBrowserContext } from "./browser-pool";
 import { captchaUserMessage, detectCaptcha, emptyResultsReason } from "./captcha-detect";
 import { normaliseCountry } from "./countries";
+import { searchConfiguredSources } from "./serp";
 
 /**
  * Scrapes a Google SERP for everything an SEO actually wants to see:
@@ -21,6 +22,14 @@ export type SerpScanInput = {
 
 export type SerpScanOutput = {
   ok: boolean;
+  /**
+   * False when the list came from SearXNG or Brave, which return pages
+   * and nothing else. AI Overview, snippet, local pack and questions were
+   * then not looked at, which is not the same as "absent".
+   */
+  featuresRead: boolean;
+  /** Who answered, for the reader: "Google", "SearXNG", "Brave Search". */
+  source: string;
   error?: string;
   aiOverviewPresent: boolean;
   aiOverviewText: string | null;
@@ -61,6 +70,8 @@ function hostOf(url: string): string {
 
 const empty = (): SerpScanOutput => ({
   ok: false,
+  featuresRead: true,
+  source: "Google",
   aiOverviewPresent: false,
   aiOverviewText: null,
   aiOverviewSources: [],
@@ -71,6 +82,57 @@ const empty = (): SerpScanOutput => ({
   localPackPresent: false,
   totalResults: null,
 });
+
+/**
+ * The ranked pages for a query, from whichever source can answer.
+ *
+ * For tools that read the pages in the list rather than Google's own
+ * page furniture. The user's own Chrome sees the real Google page, so it
+ * goes first when it is set up; otherwise SearXNG or Brave, which answer
+ * without a browser; and the headless browser last, because it is the
+ * one search engines block.
+ */
+export async function scanSerpResults(
+  opts: SerpScanInput,
+): Promise<SerpScanOutput> {
+  const { getSetting } = await import("./settings-store");
+  const ownChrome = Boolean((await getSetting<string>("browser.cdp_url"))?.trim());
+  let google: SerpScanOutput | null = null;
+  if (ownChrome) {
+    google = await scanSerp(opts);
+    if (google.ok && google.topResults.length > 0) return google;
+  }
+
+  const { found, errors } = await searchConfiguredSources({
+    query: opts.query,
+    country: (opts.country ?? "US").toUpperCase(),
+    language: "en",
+  });
+  if (found) {
+    const clientDomain = normalizeDomain(opts.clientDomain);
+    return {
+      ...empty(),
+      ok: true,
+      featuresRead: false,
+      source: found.source,
+      topResults: found.rows.slice(0, 10).map((r, i) => {
+        const domain = hostOf(r.url);
+        return {
+          position: i + 1,
+          title: r.title,
+          url: r.url,
+          domain,
+          snippet: r.snippet,
+          isClient: clientDomain ? domain === clientDomain : false,
+        };
+      }),
+    };
+  }
+
+  google ??= await scanSerp(opts);
+  if (google.ok || errors.length === 0) return google;
+  return { ...google, error: [google.error, ...errors].filter(Boolean).join(" ") };
+}
 
 export async function scanSerp(opts: SerpScanInput): Promise<SerpScanOutput> {
   const country = (opts.country ?? "US").toUpperCase();

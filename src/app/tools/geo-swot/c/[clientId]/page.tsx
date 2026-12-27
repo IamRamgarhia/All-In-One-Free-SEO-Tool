@@ -16,6 +16,7 @@ import {
 } from "@/lib/geo-swot";
 import { configuredProviders } from "@/lib/api-keys";
 import { clientScope } from "@/lib/client-scope";
+import { SetupPrompt } from "@/components/setup-prompt";
 
 /**
  * Per-client GEO SWOT report: the S/W/O/T, a summary, and the
@@ -67,6 +68,8 @@ export default async function PerClientGeoSwotPage({
   // Fast half, awaited here so the evidence is on screen immediately.
   const inputs = await collectGeoSwotInputs({ clientId, windowDays: 30 });
 
+  const measured = inputs.checksRun > 0;
+
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <ClientToolHeader
@@ -89,7 +92,16 @@ export default async function PerClientGeoSwotPage({
         accent="rose"
       />
 
-      {!hasAiProvider && (
+      {!measured && (
+        <SetupPrompt
+          title="Check AI visibility first"
+          detail="This report reads the last 30 days of AI visibility checks, and none have run for this client yet. With nothing measured there is nothing to say about how visible it is."
+          href={`/ai-visibility/c/${clientId}`}
+          cta="Run AI visibility checks"
+        />
+      )}
+
+      {measured && !hasAiProvider && (
         <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-5 text-sm text-amber-200">
           <div className="mb-1 font-semibold">No AI provider configured</div>
           <p>
@@ -100,7 +112,7 @@ export default async function PerClientGeoSwotPage({
         </div>
       )}
 
-      {hasAiProvider && (
+      {measured && hasAiProvider && (
         <>
           {/* The model's reading of the numbers. Streams in; everything
               below it is already on screen while this is still running. */}

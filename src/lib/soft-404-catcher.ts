@@ -10,6 +10,7 @@
  * "soft 404", but most teams never check.
  */
 
+import { decodeEntities } from "./html-text";
 import { crawlSite } from "./sitemap-generator";
 
 const USER_AGENT =
@@ -121,7 +122,7 @@ async function checkOne(
 
     // Check title for 404-like wording
     const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
-    const title = titleMatch ? titleMatch[1].trim() : "";
+    const title = titleMatch ? decodeEntities(titleMatch[1]).trim() : "";
     for (const re of TITLE_PATTERNS) {
       if (re.test(title)) {
         const text = extractMainText(html);

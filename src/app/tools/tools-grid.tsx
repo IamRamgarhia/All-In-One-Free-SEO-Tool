@@ -33,6 +33,15 @@ import {
 // already exists — least of all a number, which drifts in silence.
 import { LISTED_TOOL_COUNT } from "@/lib/connection-coverage";
 import { TOOLS } from "@/lib/tool-registry";
+import { NAV_ITEMS } from "@/components/shell/nav-items";
+import {
+  ACCOUNTS,
+  NO_SOURCES,
+  isHiddenSearchTool,
+  missingAccount,
+  type AccountId,
+  type ConnectedSources,
+} from "@/lib/tool-needs";
 
 // The list itself now lives in lib/tool-registry.ts, so that global
 // search, the capability generator and this grid all read one array.
@@ -69,10 +78,18 @@ function parsePinned(raw: string): ReadonlySet<string> {
 const serializePinned = (set: ReadonlySet<string>) =>
   JSON.stringify(Array.from(set));
 
-export function ToolsGrid({ mode = "none" }: { mode?: ConnectionMode }) {
+export function ToolsGrid({
+  mode = "none",
+  connected = NO_SOURCES,
+}: {
+  mode?: ConnectionMode;
+  /** Accounts and search sources that work right now. */
+  connected?: ConnectedSources;
+}) {
   const [query, setQuery] = useState("");
   // Closed on every visit; a search opens it, like the other sections.
   const [blockedOpen, setBlockedOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   // useSyncExternalStore rather than useState + a hydrate effect: the
   // old version rendered with zero pins, committed that, then re-rendered
   // with the real set — so pinned tools visibly jumped to the top a beat
@@ -111,19 +128,48 @@ export function ToolsGrid({ mode = "none" }: { mode?: ConnectionMode }) {
   // Tools that cannot run with what is connected go to one folded section
   // at the end, instead of being hidden behind a setting or mixed in with
   // the ones that work. They move back by themselves once AI is available.
-  const [filteredTools, blockedTools] = useMemo(() => {
+  //
+  // Same for tools waiting on an account. Search tools that nothing can
+  // answer are left out and named in one line at the foot instead.
+  const [filteredTools, blockedTools, accountTools] = useMemo(() => {
     const works: Tool[] = [];
     const blocked: Tool[] = [];
+    const waiting = new Map<AccountId, Tool[]>();
     for (const t of searchMatches) {
-      if (isRetired(t.href)) continue;
+      if (isRetired(t.href) || isHiddenSearchTool(t.href, connected)) continue;
+      const account = missingAccount(t.href, connected);
+      if (account) {
+        waiting.set(account, [...(waiting.get(account) ?? []), t]);
+        continue;
+      }
       (worksIn(capabilityOf(t.href), mode) ? works : blocked).push(t);
     }
-    return [works, blocked];
-  }, [searchMatches, mode]);
+    return [works, blocked, waiting];
+  }, [searchMatches, mode, connected]);
+  const hiddenTools = useMemo(
+    () =>
+      tools.filter(
+        (t) => !isRetired(t.href) && isHiddenSearchTool(t.href, connected),
+      ),
+    [connected],
+  );
+
+  // Menu pages are held back by the same rule, so they are named here too.
+  const hiddenNames = [
+    ...hiddenTools.map((t) => t.title),
+    ...NAV_ITEMS.filter(
+      (n) =>
+        isHiddenSearchTool(n.href, connected) &&
+        !tools.some((t) => t.href === n.href),
+    ).map((n) => n.label),
+  ];
+  const accountCount = [...accountTools.values()].flat().length;
 
   const pinnedTools = useMemo(
-    () => tools.filter((t) => pinned.has(t.href)),
-    [pinned],
+    () => tools.filter(
+        (t) => pinned.has(t.href) && !isHiddenSearchTool(t.href, connected),
+      ),
+    [pinned, connected],
   );
 
   // Bucket every (filtered) tool into its category, skipping retired
@@ -139,14 +185,15 @@ export function ToolsGrid({ mode = "none" }: { mode?: ConnectionMode }) {
     byCategory.set(cat, arr);
   }
 
-  const totalMatches = filteredTools.length + blockedTools.length;
+  const totalMatches = filteredTools.length + blockedTools.length + accountCount;
   const showBlocked = blockedOpen || q !== "";
+  const showAccount = accountOpen || q !== "";
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Tools"
-        description={`${LISTED_TOOL_COUNT} SEO utilities. Pin the ones you use daily and they'll stick to the top.`}
+        description={`${LISTED_TOOL_COUNT - hiddenTools.length} SEO utilities. Pin the ones you use daily and they'll stick to the top.`}
         icon={Wrench}
       />
 
@@ -200,7 +247,13 @@ export function ToolsGrid({ mode = "none" }: { mode?: ConnectionMode }) {
                 pinned
                 onTogglePin={() => togglePin(t.href)}
                 badge={badgeFor(capabilityOf(t.href), mode)}
-                usable={worksIn(capabilityOf(t.href), mode)}
+                missing={
+                  missingAccount(t.href, connected)
+                    ? "an account"
+                    : worksIn(capabilityOf(t.href), mode)
+                      ? null
+                      : "AI connected"
+                }
               />
             ))}
           </div>
@@ -302,7 +355,7 @@ export function ToolsGrid({ mode = "none" }: { mode?: ConnectionMode }) {
                     pinned={pinned.has(t.href)}
                     onTogglePin={() => togglePin(t.href)}
                     badge={badgeFor(capabilityOf(t.href), mode)}
-                    usable
+                    missing={null}
                   />
                 ))}
               </div>
@@ -310,6 +363,58 @@ export function ToolsGrid({ mode = "none" }: { mode?: ConnectionMode }) {
           </section>
         );
       })}
+
+      {accountCount > 0 && (
+        <section id="needs-account" className="scroll-mt-20 rounded-xl border border-border">
+          <button
+            type="button"
+            onClick={() => setAccountOpen(!showAccount)}
+            aria-expanded={showAccount}
+            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+          >
+            <span>
+              <span className="block text-sm font-semibold">
+                Needs an account ({accountCount})
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                These read your own data, so they work once you connect it. All free.
+              </span>
+            </span>
+            <ChevronDown
+              className={`size-4 shrink-0 text-muted-foreground transition-transform ${showAccount ? "rotate-180" : ""}`}
+            />
+          </button>
+          {showAccount && (
+            <div className="space-y-6 border-t border-border p-4">
+              {[...accountTools].map(([account, list]) => (
+                <div key={account} className="space-y-3">
+                  <p className="flex flex-wrap items-baseline gap-x-3 text-sm">
+                    <span className="font-medium">{ACCOUNTS[account].label}</span>
+                    <Link
+                      href={ACCOUNTS[account].href}
+                      className="text-primary underline underline-offset-2"
+                    >
+                      Connect<span className="sr-only"> {ACCOUNTS[account].label}</span>
+                    </Link>
+                  </p>
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {list.map((t) => (
+                      <ToolCard
+                        key={t.href}
+                        tool={t}
+                        pinned={pinned.has(t.href)}
+                        onTogglePin={() => togglePin(t.href)}
+                        badge={badgeFor(capabilityOf(t.href), mode)}
+                        missing="an account"
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {blockedTools.length > 0 && (
         <section id="needs-ai" className="scroll-mt-20 rounded-xl border border-border">
@@ -363,13 +468,28 @@ export function ToolsGrid({ mode = "none" }: { mode?: ConnectionMode }) {
                     pinned={pinned.has(t.href)}
                     onTogglePin={() => togglePin(t.href)}
                     badge={badgeFor(capabilityOf(t.href), mode)}
-                    usable={false}
+                    missing="AI connected"
                   />
                 ))}
               </div>
             </div>
           )}
         </section>
+      )}
+
+      {hiddenNames.length > 0 && !q && (
+        <p id="hidden-search-tools" className="text-sm text-muted-foreground">
+          {hiddenNames.length} pages that read live search results are not
+          listed, because search engines block automated lookups and nothing
+          is set up to answer instead:{" "}
+          {hiddenNames.join(", ")}.{" "}
+          <Link
+            href="/settings#rank-sources"
+            className="text-primary underline underline-offset-2"
+          >
+            Set up a search source
+          </Link>
+        </p>
       )}
     </div>
   );
@@ -380,14 +500,14 @@ function ToolCard({
   pinned,
   onTogglePin,
   badge,
-  usable,
+  missing,
 }: {
   tool: Tool;
   pinned: boolean;
   onTogglePin: () => void;
   badge: ToolBadge | null;
-  /** Will this page actually run with what is connected? */
-  usable: boolean;
+  /** What this tool is waiting for, in words, or null when it can run. */
+  missing: string | null;
 }) {
   return (
     <div className="glass-apple lift-on-hover group relative overflow-hidden rounded-2xl">
@@ -406,7 +526,7 @@ function ToolCard({
           </div>
           <h3 className="pr-7 text-base font-semibold">
             {tool.title}
-            {!usable && <span className="sr-only"> (needs AI connected)</span>}
+            {missing && <span className="sr-only"> (needs {missing})</span>}
           </h3>
           <p className="text-sm text-muted-foreground">{tool.description}</p>
           {badge && (

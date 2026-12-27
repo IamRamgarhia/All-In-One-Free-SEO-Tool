@@ -2,6 +2,8 @@ import Link from "next/link";
 import { History, Wrench } from "lucide-react";
 import { recentTools, topToolsByUsage, type ToolUsage } from "@/lib/tool-runs";
 import { toolByHref } from "@/lib/tool-registry";
+import { getConnectedSources } from "@/lib/connected-sources";
+import { isHiddenSearchTool, type ConnectedSources } from "@/lib/tool-needs";
 
 const hrefOf = (toolId: string) =>
   toolId.startsWith("/") ? toolId : `/tools/${toolId}`;
@@ -9,12 +11,13 @@ const hrefOf = (toolId: string) =>
 /**
  * Name each entry after the tool. These showed the label of the last run,
  * which is the address it was run on, so eight different tools read as
- * the same cut-off URL. An id with no tool page behind it is left out.
+ * the same cut-off URL. An id with no tool page behind it is left out,
+ * and so is a search tool nothing can currently answer.
  */
-const named = (rows: ToolUsage[]) =>
+const named = (rows: ToolUsage[], connected: ConnectedSources) =>
   rows.flatMap((r) => {
     const tool = toolByHref(hrefOf(r.toolId));
-    return tool ? [{ ...r, label: tool.title, lastTarget: r.label }] : [];
+    return tool && !isHiddenSearchTool(tool.href, connected) ? [{ ...r, label: tool.title, lastTarget: r.label }] : [];
   });
 
 function ago(d: Date | null): string {
@@ -83,8 +86,13 @@ function Rail({
 export async function MostUsedTools() {
   let recent: Awaited<ReturnType<typeof recentTools>> = [];
   let top: Awaited<ReturnType<typeof topToolsByUsage>> = [];
+  let connected: ConnectedSources;
   try {
-    [recent, top] = await Promise.all([recentTools(6), topToolsByUsage(8)]);
+    [recent, top, connected] = await Promise.all([
+      recentTools(6),
+      topToolsByUsage(8),
+      getConnectedSources(),
+    ]);
   } catch {
     return null;
   }
@@ -100,14 +108,14 @@ export async function MostUsedTools() {
         title="Pick up where you left off"
         hint="your most recent runs"
         icon={History}
-        items={named(recent)}
+        items={named(recent, connected)}
       />
       {showTop && (
         <Rail
           title="You use these most"
           hint="across this workspace"
           icon={Wrench}
-          items={named(top)}
+          items={named(top, connected)}
         />
       )}
     </>

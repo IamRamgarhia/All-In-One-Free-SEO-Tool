@@ -53,6 +53,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { toolReadiness } from "@/lib/tool-readiness";
+import { NO_SOURCES, isHiddenSearchTool, missingAccount, type ConnectedSources } from "@/lib/tool-needs";
 
 export type NavItem = {
   href: string;
@@ -246,6 +247,9 @@ export const NAV_GROUPS: NavGroup[] = [
 /** Id of the group that holds pages the current setup cannot run. */
 export const NEEDS_AI_GROUP_ID = "needs-ai";
 
+/** Id of the group for pages waiting on Search Console and the like. */
+export const NEEDS_ACCOUNT_GROUP_ID = "needs-account";
+
 export type NavLayout = {
   /** Always on screen: the first pinned group. */
   main: NavGroup;
@@ -265,23 +269,35 @@ export type NavLayout = {
  * reachable, no longer sitting among things that work. It moves back by
  * itself the moment a key is saved or a chat app starts waiting for work.
  *
- * Nothing is ever dropped here because of what is connected.
+ * A page that needs an account you have not connected gets the same
+ * treatment in its own group. The one thing left out entirely is a page
+ * that reads live search results when no search source works: it can only
+ * answer with a CAPTCHA. /tools says which those are and how to get them.
  */
 export function navLayout({
   aiReady,
   chatApp = false,
   guided = false,
+  connected = NO_SOURCES,
 }: {
   aiReady: boolean;
   /** A chat app is connected: its page moves up, right under Dashboard. */
   chatApp?: boolean;
   guided?: boolean;
+  /** Accounts and search sources that work right now. */
+  connected?: ConnectedSources;
 }): NavLayout {
   const blocked: NavItem[] = [];
+  const noAccount: NavItem[] = [];
   const groups = NAV_GROUPS.map((g) => ({
     ...g,
     items: g.items.filter((it) => {
       if (guided && !it.guided) return false;
+      if (!it.external && isHiddenSearchTool(it.href, connected)) return false;
+      if (!it.external && missingAccount(it.href, connected)) {
+        noAccount.push(it);
+        return false;
+      }
       // Only what is certainly blocked. "unknown" stays where it is.
       const isBlocked =
         !it.external &&
@@ -293,6 +309,9 @@ export function navLayout({
   }));
 
   const more = groups.filter((g) => !g.pinned && g.items.length > 0);
+  if (noAccount.length > 0) {
+    more.push({ id: NEEDS_ACCOUNT_GROUP_ID, title: "Needs an account", items: noAccount });
+  }
   if (blocked.length > 0) {
     more.push({ id: NEEDS_AI_GROUP_ID, title: "Needs AI connected", items: blocked });
   }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { ConnectedSources } from "@/lib/tool-needs";
 import { ClientToolsSidebar } from "./client-tools-sidebar";
 import { ClientToolDrawer } from "./client-tool-drawer";
 import type { ClientToolsClient } from "./client-tools-launcher";
@@ -21,8 +22,11 @@ export function ClientToolsPanel({
   client,
   hasAiKey = false,
   surfaces,
+  connected,
 }: {
   client: ClientToolsClient;
+  /** Accounts and search sources that work: decides what is listed. */
+  connected?: ConnectedSources;
   /** The engagement's agreed scope, which orders the rail. */
   surfaces?: SurfaceId[];
   /**
@@ -40,6 +44,7 @@ export function ClientToolsPanel({
         client={client}
         hasAiKey={hasAiKey}
         surfaces={surfaces}
+        connected={connected}
         onOpenTool={(t) => setOpenTool(t)}
       />
       {openTool && (

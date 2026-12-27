@@ -72,7 +72,7 @@ describe("the quota case says the thing that actually helps", () => {
     const f = psiHttpFailure(429, QUOTA_429);
     expect(f.message).toMatch(/free/i);
     expect(f.message).toMatch(/shares?|shared/i);
-    expect(f.fixHref).toBe("/settings#ai");
+    expect(f.fixHref).toBe("/settings/google#speed-key");
     expect(f.fixLabel).toBeTruthy();
   });
 
@@ -88,7 +88,7 @@ describe("the quota case says the thing that actually helps", () => {
   it("a genuinely bad key sends you to the key, not to quota", () => {
     const f = psiHttpFailure(403, BAD_KEY_403);
     expect(f.message).toMatch(/rejected|wrong key/i);
-    expect(f.fixHref).toBe("/settings#ai");
+    expect(f.fixHref).toBe("/settings/google#speed-key");
   });
 });
 

@@ -20,6 +20,7 @@
  */
 
 import { withBrowserPage } from "./browser-pool";
+import { emptyResultsReason } from "./captcha-detect";
 import { db } from "@/db/client";
 import { knowledgePanelSnapshots, type NewKnowledgePanelSnapshot } from "@/db/schema";
 import { desc, eq } from "drizzle-orm";
@@ -45,102 +46,107 @@ export async function captureKnowledgePanel(
   }
   return withBrowserPage(async (page) => {
     const url = `https://www.google.com/search?q=${encodeURIComponent(trimmed)}&hl=en`;
-    try {
-      await page.goto(url, { waitUntil: "domcontentloaded", timeout: 25_000 });
-      // Knowledge panel selectors are unstable; we try a few known patterns.
-      const data = await page.evaluate(() => {
-        type Out = {
-          present: boolean;
-          title: string | null;
-          subtitle: string | null;
-          description: string | null;
-          imageUrl: string | null;
-          sameAs: string[];
-          socials: string[];
-          facts: { label: string; value: string }[];
-          rawHtmlSnippet: string | null;
-        };
-        const out: Out = {
-          present: false,
-          title: null,
-          subtitle: null,
-          description: null,
-          imageUrl: null,
-          sameAs: [],
-          socials: [],
-          facts: [],
-          rawHtmlSnippet: null,
-        };
-        // Multiple selectors used historically by Google
-        const panel =
-          document.querySelector('div[data-attrid="kc:/common/topic:image"]')
-            ?.closest("div[role='complementary']") ||
-          document.querySelector("div[role='complementary']") ||
-          document.querySelector("g-card.kp-blk") ||
-          document.querySelector(".knowledge-panel") ||
-          null;
-        if (!panel) return out;
-        out.present = true;
-        out.rawHtmlSnippet = (panel as HTMLElement).innerHTML.slice(0, 32_000);
+    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 25_000 });
+    // Knowledge panel selectors are unstable; we try a few known patterns.
+    const data = await page.evaluate(() => {
+      type Out = {
+        present: boolean;
+        title: string | null;
+        subtitle: string | null;
+        description: string | null;
+        imageUrl: string | null;
+        sameAs: string[];
+        socials: string[];
+        facts: { label: string; value: string }[];
+        rawHtmlSnippet: string | null;
+      };
+      const out: Out = {
+        present: false,
+        title: null,
+        subtitle: null,
+        description: null,
+        imageUrl: null,
+        sameAs: [],
+        socials: [],
+        facts: [],
+        rawHtmlSnippet: null,
+      };
+      // Multiple selectors used historically by Google
+      const panel =
+        document.querySelector('div[data-attrid="kc:/common/topic:image"]')
+          ?.closest("div[role='complementary']") ||
+        document.querySelector("div[role='complementary']") ||
+        document.querySelector("g-card.kp-blk") ||
+        document.querySelector(".knowledge-panel") ||
+        null;
+      if (!panel) return out;
+      out.present = true;
+      out.rawHtmlSnippet = (panel as HTMLElement).innerHTML.slice(0, 32_000);
 
-        const title = panel.querySelector("h2, h3, [data-attrid='title']");
-        if (title) out.title = title.textContent?.trim() ?? null;
-        const subtitle = panel.querySelector(
-          "[data-attrid='subtitle'], div.wwUB2c",
-        );
-        if (subtitle) out.subtitle = subtitle.textContent?.trim() ?? null;
-        // First long-text block is usually the description
-        const desc = Array.from(
-          panel.querySelectorAll("div, span"),
-        ).find((el) => {
-          const t = el.textContent ?? "";
-          return t.length > 100 && t.length < 800;
-        });
-        if (desc) out.description = desc.textContent?.trim() ?? null;
-        const img = panel.querySelector("img");
-        if (img) out.imageUrl = (img as HTMLImageElement).src;
-
-        // sameAs / social links inside panel
-        const links = Array.from(panel.querySelectorAll("a[href]"));
-        const sameAs = new Set<string>();
-        const socials = new Set<string>();
-        for (const a of links) {
-          const href = (a as HTMLAnchorElement).href;
-          if (!href) continue;
-          if (
-            /facebook\.com|twitter\.com|x\.com|instagram\.com|linkedin\.com|youtube\.com|tiktok\.com/i.test(
-              href,
-            )
-          ) {
-            socials.add(href);
-          } else if (/wikipedia\.org|crunchbase\.com|imdb\.com|en\.wikipedia/i.test(href)) {
-            sameAs.add(href);
-          }
-        }
-        out.sameAs = Array.from(sameAs);
-        out.socials = Array.from(socials);
-
-        // Facts: rows like "Founder: ...", "Headquarters: ..."
-        const factRows = panel.querySelectorAll(
-          "[data-attrid^='kc:'], [data-md='kc:']",
-        );
-        for (const row of Array.from(factRows).slice(0, 12)) {
-          const text = row.textContent ?? "";
-          // Format usually "Label: Value"
-          const m = text.match(/^([^:\n]{2,40}):\s*(.+)/);
-          if (m) {
-            out.facts.push({
-              label: m[1].trim().slice(0, 60),
-              value: m[2].trim().slice(0, 200),
-            });
-          }
-        }
-        return out;
+      const title = panel.querySelector("h2, h3, [data-attrid='title']");
+      if (title) out.title = title.textContent?.trim() ?? null;
+      const subtitle = panel.querySelector(
+        "[data-attrid='subtitle'], div.wwUB2c",
+      );
+      if (subtitle) out.subtitle = subtitle.textContent?.trim() ?? null;
+      // First long-text block is usually the description
+      const desc = Array.from(
+        panel.querySelectorAll("div, span"),
+      ).find((el) => {
+        const t = el.textContent ?? "";
+        return t.length > 100 && t.length < 800;
       });
-      return data ?? emptyPanel();
-    } catch {
-      return emptyPanel();
+      if (desc) out.description = desc.textContent?.trim() ?? null;
+      const img = panel.querySelector("img");
+      if (img) out.imageUrl = (img as HTMLImageElement).src;
+
+      // sameAs / social links inside panel
+      const links = Array.from(panel.querySelectorAll("a[href]"));
+      const sameAs = new Set<string>();
+      const socials = new Set<string>();
+      for (const a of links) {
+        const href = (a as HTMLAnchorElement).href;
+        if (!href) continue;
+        if (
+          /facebook\.com|twitter\.com|x\.com|instagram\.com|linkedin\.com|youtube\.com|tiktok\.com/i.test(
+            href,
+          )
+        ) {
+          socials.add(href);
+        } else if (/wikipedia\.org|crunchbase\.com|imdb\.com|en\.wikipedia/i.test(href)) {
+          sameAs.add(href);
+        }
+      }
+      out.sameAs = Array.from(sameAs);
+      out.socials = Array.from(socials);
+
+      // Facts: rows like "Founder: ...", "Headquarters: ..."
+      const factRows = panel.querySelectorAll(
+        "[data-attrid^='kc:'], [data-md='kc:']",
+      );
+      for (const row of Array.from(factRows).slice(0, 12)) {
+        const text = row.textContent ?? "";
+        // Format usually "Label: Value"
+        const m = text.match(/^([^:\n]{2,40}):\s*(.+)/);
+        if (m) {
+          out.facts.push({
+            label: m[1].trim().slice(0, 60),
+            value: m[2].trim().slice(0, 200),
+          });
+        }
+      }
+      return out;
+    });
+    if (data?.present) return data;
+    // A block page has no panel on it either. Saving that as "absent"
+    // later reads as "your panel disappeared", so it is an error unless
+    // the page really is a page of results.
+    const isResults = await page.$("#search a[href^='http'], #rso a[href^='http']");
+    if (!isResults) {
+      const reason = emptyResultsReason("google", await page.content());
+      if (reason) throw new Error(reason);
     }
+    return data ?? emptyPanel();
   });
 }
 

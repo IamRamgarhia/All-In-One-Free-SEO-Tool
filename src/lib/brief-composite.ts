@@ -9,7 +9,7 @@
 
 import { callAI } from "./ai-call";
 import { buildCorpus } from "./content-grader";
-import { scanSerp } from "./serp-scanner";
+import { scanSerpResults } from "./serp-scanner";
 
 export type CompositeBrief = {
   ok: boolean;
@@ -76,7 +76,7 @@ export async function generateCompositeBrief(opts: {
 
   const [insights, serp] = await Promise.all([
     buildCorpus({ targetKeyword: opts.query, country }),
-    scanSerp({ query: opts.query, country, clientDomain: opts.clientDomain }),
+    scanSerpResults({ query: opts.query, country, clientDomain: opts.clientDomain }),
   ]);
 
   if (insights.corpusSize === 0) {

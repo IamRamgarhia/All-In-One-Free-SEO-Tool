@@ -36,7 +36,7 @@
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { clients, competitors, keywords } from "@/db/schema";
-import { duckDuckGoRegion, searchDuckDuckGo } from "./link-prospector";
+import { duckDuckGoRegion, searchWeb } from "./link-prospector";
 import { logActivity } from "./activity";
 import { getClientContext } from "./client-knowledge";
 import { looksB2B } from "./product-list";
@@ -360,7 +360,7 @@ export async function suggestCompetitorsFromKeywords(opts: {
   const failures: string[] = [];
   for (const query of seeds) {
     try {
-      searches.push({ query, results: await searchDuckDuckGo(query, { region }) });
+      searches.push({ query, results: await searchWeb(query, { country: c.country }) });
     } catch (err) {
       // One failed search is not a reason to throw away the others.
       failures.push(err instanceof Error ? err.message : String(err));

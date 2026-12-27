@@ -1,5 +1,6 @@
 "use server";
 
+import { decodeEntities } from "@/lib/html-text";
 import { recordToolRun, type FindingDraft } from "@/lib/tool-findings";
 import { guardedFetch } from "@/lib/url-guard";
 import { guardAction } from "@/lib/action-guard";
@@ -47,7 +48,7 @@ async function fetchText(url: string, timeoutMs = 12_000): Promise<string | null
 
 function extractTitle(html: string): string {
   const m = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  return m?.[1]?.trim() ?? "";
+  return decodeEntities(m?.[1] ?? "").trim();
 }
 
 function extractInternalLinks(html: string, base: string): string[] {

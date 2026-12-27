@@ -1,5 +1,6 @@
 "use server";
 
+import { decodeEntities } from "@/lib/html-text";
 import { fetchSiteMetadata } from "@/lib/site-metadata";
 import { callAI, lastAiFailure } from "@/lib/ai-call";
 import { recordToolRun } from "@/lib/tool-findings";
@@ -61,7 +62,7 @@ async function fetchPageContent(
     if (!res.ok) return { title: null, description: null, bodyText: null };
     const html = (await res.text()).slice(0, 600_000);
     const title =
-      html.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1]?.trim() ?? null;
+      decodeEntities(html.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1] ?? "").trim() || null;
     const desc =
       html.match(
         /<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i,

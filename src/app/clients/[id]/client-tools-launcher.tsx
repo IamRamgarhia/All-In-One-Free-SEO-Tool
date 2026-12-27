@@ -24,6 +24,13 @@ import {
   Target,
   TrendingDown,
 } from "lucide-react";
+import {
+  ACCOUNTS,
+  isHiddenSearchTool,
+  missingAccount,
+  type AccountId,
+  type ConnectedSources,
+} from "@/lib/tool-needs";
 
 /**
  * Per-client tool launcher — replaces the "click around the sidebar to find
@@ -70,8 +77,45 @@ export type ClientToolsClient = {
 
 export function buildClientToolGroups(
   client: ClientToolsClient,
+  connected: ConnectedSources = EVERYTHING,
 ): ClientToolGroup[] {
-  return withClientId(buildGroups(client), client.id);
+  return foldByNeeds(withClientId(buildGroups(client), client.id), connected);
+}
+
+/** The last group of the rail: tools waiting on an account. */
+export const NEEDS_ACCOUNT_LABEL = "Needs an account";
+
+const EVERYTHING: ConnectedSources = {
+  accounts: Object.keys(ACCOUNTS) as AccountId[],
+  search: ["results", "google-page", "ranks"],
+};
+
+/**
+ * Same two rules as the tools page: a search tool nothing can answer is
+ * left out, and a tool waiting on an account goes to one group at the end.
+ */
+function foldByNeeds(
+  groups: ClientToolGroup[],
+  connected: ConnectedSources,
+): ClientToolGroup[] {
+  const waiting: ClientToolLink[] = [];
+  const out = groups.map((g) => ({
+    ...g,
+    tools: g.tools.filter((t) => {
+      if (isHiddenSearchTool(t.href, connected)) return false;
+      if (!t.needs && !missingAccount(t.href, connected)) return true;
+      waiting.push(t);
+      return false;
+    }),
+  }));
+  if (waiting.length > 0) {
+    out.push({
+      label: NEEDS_ACCOUNT_LABEL,
+      blurb: "These read data from an account that isn't connected yet.",
+      tools: waiting,
+    });
+  }
+  return out.filter((g) => g.tools.length > 0);
 }
 
 /**

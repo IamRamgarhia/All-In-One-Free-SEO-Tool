@@ -178,9 +178,9 @@ export const INTEGRATIONS: Integration[] = [
     steps: [
       "Open the link below and click 'Get a Key'.",
       "Pick or create a Google Cloud project — the free quota is 25,000 requests a day.",
-      "Copy the key and paste it on the AI settings page, under PageSpeed.",
+      "Copy the key and paste it on the Google settings page, under 'Free Google key for speed data'.",
     ],
-    setupHref: "/settings#ai",
+    setupHref: "/settings/google#speed-key",
     setupLabel: "Add the PageSpeed key",
     envVar: "PAGESPEED_API_KEY",
     group: "data",

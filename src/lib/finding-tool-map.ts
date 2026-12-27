@@ -48,7 +48,7 @@ const TOOL_FOR_FINDING: Record<string, string> = {
   // --- Structure and content -----------------------------------------
   missing_schema: "/tools/schema",
   article_missing_author: "/tools/schema",
-  thin_content: "/tools/content-grader",
+  thin_content: "/tools/content-score",
   missing_h1: "/tools/health-check",
   heading_order: "/tools/health-check",
   orphan_pages: "/tools/internal-linking",

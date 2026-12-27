@@ -64,6 +64,7 @@ import {
 } from "@/db/schema";
 import { Dropdown } from "@/components/ui/dropdown";
 import { ClientToolsPanel } from "./client-tools-panel";
+import { getConnectedSources } from "@/lib/connected-sources";
 import { StartHere } from "./start-here";
 import { NextActionsPanel } from "@/components/next-actions-panel";
 import { nextActions } from "@/lib/next-actions";
@@ -382,6 +383,7 @@ export default async function ClientDetailPage({
           }}
           hasAiKey={ai.available}
           surfaces={surfacesFor(client.surfacesJson, client.niche)}
+          connected={await getConnectedSources()}
         />
 
         <div className="min-w-0 flex-1 space-y-6">

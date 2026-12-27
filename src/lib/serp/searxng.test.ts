@@ -119,7 +119,7 @@ describe("a malformed body is empty, not an exception", () => {
     // provider above turns that into a failure, and this must not throw
     // on the way.
     for (const body of [null, undefined, "<html>", 42, {}, { results: null }]) {
-      expect(parseSearxResults(body)).toEqual({ urls: [], engines: [] });
+      expect(parseSearxResults(body)).toEqual({ urls: [], rows: [], engines: [] });
     }
   });
 

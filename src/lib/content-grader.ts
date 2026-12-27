@@ -20,7 +20,7 @@
  * No paid APIs, no embedding model, no third-party NLP service.
  */
 
-import { scanSerp } from "./serp-scanner";
+import { scanSerpResults } from "./serp-scanner";
 
 const USER_AGENT =
   "Mozilla/5.0 (compatible; SeoToolBot/1.0; +https://example.com/bot)";
@@ -94,7 +94,7 @@ export async function buildCorpus(opts: {
 }): Promise<CorpusInsights> {
   const limit = opts.limit ?? 10;
 
-  const serp = await scanSerp({
+  const serp = await scanSerpResults({
     query: opts.targetKeyword,
     country: opts.country ?? "US",
   });

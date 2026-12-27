@@ -3,7 +3,7 @@
 // graph (see tool-capabilities.derive.ts) and by reading the tool copy out
 // of tools-grid.tsx. tool-capabilities.test.ts fails when this drifts.
 //
-// 228 routes · 101 need AI · 76 use a browser.
+// 228 routes · 101 need AI · 77 use a browser.
 // 92 are /tools/* · 33 need AI · 92 carry copy.
 
 export const TOOL_CAPABILITIES = [
@@ -198,7 +198,7 @@ export const TOOL_CAPABILITIES = [
   { route: "/tools/og-image", needsAI: false, aiUsage: "none", usesBrowser: false, title: "OG image generator", description: "1200×630 PNG cover image from a title + brand. 4 templates rendered in headless Chrome. No paid AI image API." },
   { route: "/tools/outreach-personalize", needsAI: true, aiUsage: "required", usesBrowser: false, title: "Outreach personalizer", description: "Paste prospect URL + your generic template. AI mines their site for recent posts and topical signals, rewrites your opener with a specific reference. 2% → 15% reply rates." },
   { route: "/tools/pagerank", needsAI: false, aiUsage: "none", usesBrowser: false, title: "Internal PageRank simulator", description: "Crawls site, builds link graph, runs 30 iterations of PageRank. Surfaces authority hubs and starved pages so you know where to add internal links." },
-  { route: "/tools/perf-budget", needsAI: false, aiUsage: "none", usesBrowser: false, title: "Performance budget enforcement", description: "Define byte / request / Core Web Vitals budgets. We measure actuals via PageSpeed + CrUX and surface every line item over budget. Catch regressions before prod." },
+  { route: "/tools/perf-budget", needsAI: false, aiUsage: "none", usesBrowser: true, title: "Performance budget enforcement", description: "Define byte / request / Core Web Vitals budgets. We measure actuals via PageSpeed + CrUX and surface every line item over budget. Catch regressions before prod." },
   { route: "/tools/person-schema", needsAI: false, aiUsage: "none", usesBrowser: false, title: "Person schema generator (E-E-A-T)", description: "Person JSON-LD is the top E-E-A-T signal in 2026 — Google's AI Mode uses it for entity verification. Fill in author details, get a copy-paste <script>." },
   { route: "/tools/pixel-preview", needsAI: false, aiUsage: "none", usesBrowser: false, title: "Pixel preview", description: "See exactly how your title + meta description will look in Google's SERP. Click pre-cut, character counts, mobile + desktop." },
   { route: "/tools/plagiarism", needsAI: true, aiUsage: "required", usesBrowser: false, title: "Plagiarism + AI detector", description: "AI-likelihood + originality scores on any draft. Flags AI-template phrases. Links to Copyleaks, GPTZero, Originality.ai for definitive web check." },

@@ -9,6 +9,7 @@
  */
 
 import { captchaUserMessage, detectCaptcha, emptyResultsReason } from "./captcha-detect";
+import { searchConfiguredSources, type SerpRow } from "./serp";
 
 export type ProspectQuery = {
   /** A built search query, e.g. `intitle:"resources" "digital marketing"` */
@@ -84,6 +85,37 @@ export function buildProspectQueries(opts: {
   }
 
   return queries;
+}
+
+/**
+ * One web search: your SearXNG or Brave when set up, DuckDuckGo when not.
+ *
+ * DuckDuckGo needs no setup but challenges many networks, so it is the
+ * last resort rather than the only one. Throws SearchUnavailableError
+ * when nothing answered; an empty list really means no results.
+ */
+export async function searchWeb(
+  query: string,
+  opts?: { signal?: AbortSignal; country?: string | null },
+): Promise<SerpRow[]> {
+  const country = opts?.country ?? undefined;
+  const { found, errors } = await searchConfiguredSources({
+    query,
+    country,
+    language: country ? "en" : undefined,
+  });
+  if (found) return found.rows;
+  try {
+    return await searchDuckDuckGo(query, {
+      signal: opts?.signal,
+      region: duckDuckGoRegion(country),
+    });
+  } catch (err) {
+    if (errors.length === 0) throw err;
+    throw new SearchUnavailableError(
+      [...errors, `DuckDuckGo: ${(err as Error).message}`].join(" "),
+    );
+  }
 }
 
 /**
@@ -250,7 +282,7 @@ export async function findProspects(opts: {
   try {
     const settled = await Promise.allSettled(
       queries.map(async (q) => {
-        const results = await searchDuckDuckGo(q.q, { signal: ac.signal });
+        const results = await searchWeb(q.q, { signal: ac.signal });
         const limited = results.slice(0, perQueryLimit);
         return { query: q, results: limited };
       }),
