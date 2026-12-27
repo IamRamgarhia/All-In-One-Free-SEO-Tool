@@ -34,6 +34,8 @@ import { AgencyWeekInReview } from "./agency-week";
 import { OnboardingChecklistPanel } from "./onboarding-checklist-panel";
 import { AutonomyPrompt } from "./autonomy-prompt";
 import { InstallHealthBanner } from "./install-health-banner";
+import { FeedbackCard } from "@/components/support/feedback-card";
+import { FEEDBACK_CARD_KEY } from "@/lib/feedback";
 import { SupportNudgeSlot } from "./support-nudge-slot";
 import { startScheduler, tickScheduler } from "@/lib/scheduler";
 import { redirect } from "next/navigation";
@@ -333,6 +335,10 @@ export default async function DashboardPage() {
       <Suspense fallback={null}>
         <SupportNudgeSlot auditsRun={auditCount} />
       </Suspense>
+
+      {/* Once someone has used it enough to have an opinion. Closing it is
+          for good; the profile menu keeps the same form. */}
+      {!isFresh && !(await getSetting(FEEDBACK_CARD_KEY)) && <FeedbackCard />}
 
       {/* GET STARTED — two-column on fresh state (checklist + features),
           single column once user has clients (checklist auto-hides when done). */}

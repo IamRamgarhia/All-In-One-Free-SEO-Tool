@@ -10,8 +10,10 @@ import {
   LogOut,
   ExternalLink,
   Heart,
+  MessageSquarePlus,
   Users2,
 } from "lucide-react";
+import { OPEN_FEEDBACK } from "@/lib/feedback";
 import { REPO_URL } from "@/lib/repo";
 import { ModeToggle } from "./mode-toggle";
 
@@ -226,6 +228,17 @@ export function ProfileMenu({
               What&apos;s automated
             </Link>
             <div className="my-1 border-t border-white/[0.06]" />
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                window.dispatchEvent(new Event(OPEN_FEEDBACK));
+              }}
+              className="flex items-center gap-2 px-3 py-2 text-left text-xs hover:bg-white/5"
+            >
+              <MessageSquarePlus className="size-3.5 text-muted-foreground" />
+              Report or suggest something
+            </button>
             <Link
               href="/about"
               onClick={() => setOpen(false)}

@@ -22,6 +22,7 @@ import { ShortcutsHelpHotkey } from "@/components/shell/shortcuts-help-hotkey";
 import { getUnreadCounts } from "@/lib/unread-counts";
 import { getUiMode } from "./settings/ui-actions";
 import { getThemePreference } from "./settings/theme-actions";
+import { FeedbackDialog } from "@/components/support/feedback-dialog";
 import { appVersion } from "@/lib/app-version";
 import "./globals.css";
 
@@ -174,6 +175,7 @@ export default async function RootLayout({
                   </div>
                 </div>
                 <AIAssistant />
+                <FeedbackDialog version={appVersion()} />
                 <PowerWidget isDesktopApp={isDesktopApp()} />
                 {isHostAgentEnabled() && <ClaudeDock />}
                 {/* Not inside the desktop app. It offers to install as

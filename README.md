@@ -728,7 +728,7 @@ If this tool saves you a ₹10,000+/month Ahrefs subscription, the cheapest way 
 - **⭐ Star this repo** — helps other SEOs discover it (huge impact, zero cost)
 - **💜 Tip via UPI** — `princeramgarhiaa-1@okaxis` (QR + preset amounts in the app)
 - **💳 Donate via PayPal** (international, cards / bank / PayPal balance) — <https://www.paypal.com/donate/?business=princeramgarhiaa@gmail.com&currency_code=USD&item_name=Support%20DiceCodes>
-- **🛠️ Contribute** — open issues, send PRs, suggest features
+- **🛠️ Contribute** — open issues, send PRs, suggest features. In the app: profile menu → **Report or suggest something**
 
 ---
 

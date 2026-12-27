@@ -1,0 +1,2 @@
+# Blank issues stay on: the app opens one with the text already filled in.
+blank_issues_enabled: true

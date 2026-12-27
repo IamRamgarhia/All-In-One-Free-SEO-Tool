@@ -1,0 +1,25 @@
+name: Something is wrong
+description: An error, a wrong number, or something that doesn't work
+title: "[Problem] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: This page is public. Please leave out passwords, API keys and client names.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you see, and what did you expect instead?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Shown at the bottom of the left menu
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run it?
+      options: [Windows app, Mac or Linux install, Docker, Not sure]

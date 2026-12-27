@@ -1,0 +1,16 @@
+name: An idea, big or small
+description: A new tool, a better way to do something, a typo, one click too many
+title: "[Idea] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: Tiny things count too.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What would it help you with?
