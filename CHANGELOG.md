@@ -3,6 +3,23 @@
 Each release has full notes under [docs/releases](docs/releases/). This
 file is the short version.
 
+## v0.10.5 — 2026-12-27
+
+Right answers on any website, and a place to tell us what to fix next.
+[Full notes](docs/releases/v0.10.5.md)
+
+- **Security: zip and source installs answered the whole network.** They
+  now answer only your own computer.
+- **Feedback card** on the dashboard, which stays closed once closed.
+- **Audits, keywords and page tools** corrected on dozens of public sites,
+  in several languages.
+- **One teal look, a shorter menu,** and tools that need an account in
+  their own section.
+- **Fixed:** one client's score under another's name, and buttons that
+  covered every client instead of one.
+- **Removed:** Reddit research, which Reddit blocks.
+- **No migration.** WordPress plugin unchanged at 0.6.2.
+
 ## v0.10.4 — 2026-12-26
 
 Eight reported issues, and the wrong answers found by running every tool
