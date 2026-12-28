@@ -1,5 +1,5 @@
 import { TrendingDown, TrendingUp, Activity } from "lucide-react";
-import { getGa4OrganicTraffic } from "@/lib/google-data";
+import { getGa4AllChannelSessions, getGa4OrganicTraffic } from "@/lib/google-data";
 import { comparePeriodHalves } from "@/lib/period-compare";
 import { cn } from "@/lib/utils";
 
@@ -8,7 +8,16 @@ export async function OrganicTrafficPanel({
 }: {
   propertyId: string;
 }) {
-  const rows = await getGa4OrganicTraffic({ propertyId, days: 28 });
+  const organicRows = await getGa4OrganicTraffic({
+    propertyId,
+    days: 28,
+    throwOnError: true,
+  }).catch(() => null);
+  const rows = organicRows ?? [];
+  const allChannelSessions =
+    organicRows?.length === 0
+      ? await getGa4AllChannelSessions({ propertyId, days: 28 })
+      : null;
 
   const totals = rows.reduce(
     (acc, r) => ({
@@ -38,14 +47,24 @@ export async function OrganicTrafficPanel({
             Organic traffic (last 28 days)
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Real GA4 data — only Organic Search sessions, not paid or social.
+            GA4 Organic Search metrics, with all-channel sessions shown when
+            there are no organic rows.
           </p>
         </div>
       </header>
 
       {rows.length === 0 ? (
         <div className="px-5 py-8 text-center text-sm text-muted-foreground">
-          No GA4 data yet for this period.
+          {organicRows === null ? (
+            "GA4 organic traffic is unavailable."
+          ) : (
+            <>
+              <p>0 Organic Search sessions.</p>
+              {allChannelSessions !== null && (
+                <p>{allChannelSessions.toLocaleString()} sessions across all channels.</p>
+              )}
+            </>
+          )}
         </div>
       ) : (
         <div className="relative space-y-4 p-5">

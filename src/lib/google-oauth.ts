@@ -852,13 +852,13 @@ export type Ga4OverviewRow = {
 };
 
 /**
- * Daily organic-search overview. Expand this as we wire up dashboards;
- * keeping it minimal so it compiles before we touch the dashboard layer.
+ * Daily traffic overview, filtered to Organic Search by default.
  */
 export async function fetchGa4OrganicOverview(opts: {
   propertyId: string;
   startDate: string;
   endDate: string;
+  allChannels?: boolean;
   /** If set, prefer per-client OAuth tokens. */
   clientIdScope?: number;
 }): Promise<Ga4OverviewRow[]> {
@@ -879,12 +879,16 @@ export async function fetchGa4OrganicOverview(opts: {
           { name: "totalUsers" },
           { name: "screenPageViews" },
         ],
-        dimensionFilter: {
-          filter: {
-            fieldName: "sessionDefaultChannelGroup",
-            stringFilter: { matchType: "EXACT", value: "Organic Search" },
-          },
-        },
+        ...(opts.allChannels
+          ? {}
+          : {
+              dimensionFilter: {
+                filter: {
+                  fieldName: "sessionDefaultChannelGroup",
+                  stringFilter: { matchType: "EXACT", value: "Organic Search" },
+                },
+              },
+            }),
       }),
     },
   );
