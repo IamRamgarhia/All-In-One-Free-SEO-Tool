@@ -306,6 +306,7 @@ async function callPerplexity(
       headers: {
         "content-type": "application/json",
         authorization: `Bearer ${apiKey}`,
+        "X-Pplx-Integration": "all-in-one-free-seo-tool",
       },
       body: JSON.stringify({
         model: "sonar",
