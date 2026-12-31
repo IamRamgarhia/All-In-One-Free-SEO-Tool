@@ -23,6 +23,7 @@
 
 import { withBrowserContext } from "./browser-pool";
 import type { PsiFailure } from "./psi-error";
+import { clsWindow, type LayoutShift } from "./cwv-cls";
 
 export type ResourceSummary = {
   total: number;
@@ -158,7 +159,7 @@ export async function measureCwv(
             lcp: number | null;
             lcpElement: string | null;
             fcp: number | null;
-            cls: number;
+            shifts: LayoutShift[];
             longTasks: { start: number; duration: number }[];
             tbt: number;
             ttfb: number | null;
@@ -171,7 +172,7 @@ export async function measureCwv(
           lcp: null,
           lcpElement: null,
           fcp: null,
-          cls: 0,
+          shifts: [],
           longTasks: [],
           tbt: 0,
           ttfb: null,
@@ -205,13 +206,8 @@ export async function measureCwv(
 
           new PerformanceObserver((list) => {
             for (const entry of list.getEntries()) {
-              const e = entry as PerformanceEntry & {
-                value: number;
-                hadRecentInput?: boolean;
-              };
-              if (!e.hadRecentInput) {
-                w.__cwv.cls += e.value;
-              }
+              const e = entry as PerformanceEntry & LayoutShift;
+              w.__cwv.shifts.push({ startTime: e.startTime, value: e.value, hadRecentInput: e.hadRecentInput });
             }
           }).observe({ type: "layout-shift", buffered: true });
 
@@ -300,13 +296,13 @@ export async function measureCwv(
 
         const finalUrl = page.url();
 
-        const cwv = await page.evaluate(() => {
+        const measurements = await page.evaluate(() => {
           type W = Window & {
             __cwv: {
               lcp: number | null;
               lcpElement: string | null;
               fcp: number | null;
-              cls: number;
+              shifts: LayoutShift[];
               longTasks: { start: number; duration: number }[];
               tbt: number;
               ttfb: number | null;
@@ -327,13 +323,15 @@ export async function measureCwv(
             lcp: w.__cwv.lcp,
             lcpElement: w.__cwv.lcpElement,
             fcp: w.__cwv.fcp,
-            cls: w.__cwv.cls,
+            shifts: w.__cwv.shifts,
             tbt,
             ttfb: w.__cwv.ttfb,
             domContentLoaded: w.__cwv.domContentLoaded,
             load: w.__cwv.load,
           };
         });
+
+        const cwv = { ...measurements, cls: clsWindow(measurements.shifts) };
 
         const verdict = {
           lcp: classifyLcp(cwv.lcp),
@@ -364,7 +362,7 @@ export async function measureCwv(
           lcpMs: round(cwv.lcp),
           lcpElement: cwv.lcpElement,
           fcpMs: round(cwv.fcp),
-          cls: cwv.cls === null ? null : Math.round(cwv.cls * 1000) / 1000,
+          cls: Math.round(cwv.cls * 1000) / 1000,
           ttfbMs: round(cwv.ttfb),
           domContentLoadedMs: round(cwv.domContentLoaded),
           loadMs: round(cwv.load),
