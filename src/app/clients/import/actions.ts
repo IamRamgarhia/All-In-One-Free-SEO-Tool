@@ -11,6 +11,7 @@ import {
 } from "@/lib/google-oauth";
 import { fetchSiteMetadata } from "@/lib/site-metadata";
 import { detectTechStack } from "@/lib/tech-detect";
+import { siteMarket } from "@/lib/site-market";
 import { logActivity } from "@/lib/activity";
 import {
   applyNicheTemplatesForClient,
@@ -184,6 +185,7 @@ async function createSingleClientFromPair(pair: ImportablePair): Promise<void> {
     .values({
       name: meta?.name ?? pair.name,
       url: meta?.url ?? pair.url,
+      ...siteMarket(meta?.url ?? pair.url, meta?.documentLanguage ?? techDetection?.documentLanguage),
       niche,
       techStack,
       logoUrl: meta?.logoUrl ?? null,

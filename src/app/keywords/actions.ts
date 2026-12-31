@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db/client";
-import { keywords } from "@/db/schema";
+import { clients, keywords } from "@/db/schema";
+import { keywordMarket } from "@/lib/site-market";
 import { researchKeywords } from "@/lib/keyword-research";
 import { SUGGESTIONS_REFUSED } from "@/lib/search-suggest";
 import { normaliseCountry } from "@/lib/countries";
@@ -76,9 +77,6 @@ export async function trackKeyword(formData: FormData) {
   await guardAction("edit", formData.get("clientId"));
   const clientId = Number(formData.get("clientId"));
   const query = String(formData.get("query") ?? "").trim();
-  const country = String(formData.get("country") ?? "US")
-    .trim()
-    .toUpperCase();
   const device = (String(formData.get("device") ?? "desktop") as
     | "desktop"
     | "mobile") || "desktop";
@@ -97,10 +95,20 @@ export async function trackKeyword(formData: FormData) {
     return;
   }
 
+  const [client] = await db
+    .select({ country: clients.country, language: clients.language })
+    .from(clients)
+    .where(eq(clients.id, clientId))
+    .limit(1);
+  if (!client) return;
+
   await db.insert(keywords).values({
     clientId,
     query,
-    country,
+    ...keywordMarket(client, {
+      country: String(formData.get("country") ?? ""),
+      language: String(formData.get("language") ?? ""),
+    }),
     device,
   });
 
