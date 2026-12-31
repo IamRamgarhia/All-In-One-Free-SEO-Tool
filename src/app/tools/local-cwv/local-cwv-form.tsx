@@ -46,7 +46,7 @@ export function LocalCwvForm() {
           </label>
           <label
             className="space-y-1 text-xs"
-            title="PSI is Google's PageSpeed Insights API — fast, and it reads real-user data where Google has it. Without your own key it shares one small daily allowance with every install of this app, so it runs out; when it does, this falls back to the local browser automatically. Local runs headless Chrome on this machine: slower, no quota, and it catches console errors PSI cannot see."
+            title="PSI is Google's PageSpeed Insights API — it runs a Lighthouse lab test. Without your own key it shares one small daily allowance with every install of this app, so it runs out; when it does, this falls back to the local browser automatically. Local runs headless Chrome on this machine: slower, no quota, and it catches console errors PSI cannot see."
           >
             <span className="text-muted-foreground">Mode</span>
             <select
@@ -133,17 +133,11 @@ function ResultView({
 
   return (
     <>
-      {/* Which way this was actually measured.
-          PSI reads real-user field data where Google has it; the local
-          browser is one synthetic run on this machine. They are not
-          interchangeable numbers, so a silent fallback would have handed
-          the reader a different measurement under the old label — a
-          quieter version of the bug this whole change is about. */}
       {result.fellBackBecause && (
         <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-900 ring-1 ring-inset ring-amber-500/25 dark:text-amber-200">
           <strong className="font-medium">Measured on this machine.</strong>{" "}
           {result.fellBackBecause} These are synthetic numbers from one run
-          here, not real-user data from Google.
+          here, not a Lighthouse run on Google’s servers.
         </p>
       )}
 
@@ -152,8 +146,7 @@ function ResultView({
           <div>
             <h2 className="text-base font-semibold">Performance score</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Lighthouse-mobile-equivalent (LCP 25% · TBT 30% · CLS 25% · FCP
-              10% · others 10%)
+              {result.source === "psi" ? "Lighthouse lab test via PageSpeed Insights" : "Local estimate (LCP 25% · TBT 30% · CLS 25% · FCP 10% · others 10%)"}
             </p>
           </div>
           <div className={`text-5xl font-bold tabular-nums ${scoreTone}`}>

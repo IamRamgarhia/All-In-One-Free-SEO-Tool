@@ -7,9 +7,6 @@
  *
  *   + Zero browser memory cost — pure HTTP fetch (~80 KB response)
  *   + Faster: ~5-8 sec vs 15-25 sec for the local run
- *   + Uses CrUX field data (real user measurements) when the URL has
- *     enough Chrome UX traffic — that's MORE accurate than your own
- *     synthetic headless run
  *   + No headless-Chrome-fingerprint anti-bot risk
  *
  *   − Quota: 25,000 requests/day per project with a free API key; ~50
@@ -26,7 +23,7 @@
  * for a tool called "no PSI key".
  */
 
-import { getPageSpeedKey } from "./pagespeed";
+import { getPageSpeedKey, lighthouseScore } from "./pagespeed";
 import {
   psiBodyFailure,
   psiHttpFailure,
@@ -54,17 +51,9 @@ type PsiResponse = {
     };
     finalDisplayedUrl?: string;
     requestedUrl?: string;
+    runtimeError?: { code?: string };
   };
-  loadingExperience?: {
-    metrics?: Record<
-      string,
-      {
-        percentile?: number;
-        category?: "FAST" | "AVERAGE" | "SLOW";
-      }
-    >;
-  };
-  error?: { message?: string };
+  error?: { code?: number; message?: string };
 };
 
 // The key reader lives in pagespeed.ts. There were two of them, reading
@@ -156,12 +145,17 @@ export async function measureCwvPsi(
     return failed(psiNetworkFailure(err));
   }
 
-  if (data.error?.message) {
-    return failed(psiBodyFailure(data));
+  const perf = lighthouseScore(
+    data?.lighthouseResult?.categories?.performance?.score,
+  );
+  if (
+    data?.error ||
+    data?.lighthouseResult?.runtimeError ||
+    perf === null
+  ) {
+    return failed(psiBodyFailure(data ?? {}));
   }
-
   const audits = data.lighthouseResult?.audits ?? {};
-  const perf = data.lighthouseResult?.categories?.performance?.score ?? null;
 
   const lcpMs = audits["largest-contentful-paint"]?.numericValue ?? null;
   const fcpMs = audits["first-contentful-paint"]?.numericValue ?? null;
@@ -198,7 +192,7 @@ export async function measureCwvPsi(
     domContentLoadedMs: null,
     loadMs: null,
     tbtMs,
-    performanceScore: perf !== null ? Math.round(perf * 100) : null,
+    performanceScore: perf,
     verdict: {
       lcp: verdictFromValue(lcpMs, 2500, 4000),
       cls: clsVerdict(cls),
@@ -212,5 +206,6 @@ export async function measureCwvPsi(
     networkErrors: [],
     measuredAt,
     fixes,
+    source: "psi",
   };
 }

@@ -74,7 +74,7 @@ export function CwvRunner({
       }
       setMsg({
         tone: "success",
-        text: `Performance ${r.performance}/100 · ${r.overall ?? "scanned"}`,
+        text: `Performance ${r.performance}/100 · ${r.overall ? `Field CWV: ${r.overall.replace("_", " ")}` : "Not enough URL field data"}`,
       });
       setTimeout(() => setMsg(null), 5000);
     });
@@ -233,21 +233,21 @@ function ReportCard({ r, clientId }: { r: CwvRow; clientId: number }) {
           {/* Core Web Vitals — 3 metrics */}
           <div className="grid grid-cols-3 gap-2">
             <CwvMetric
-              label="LCP"
+              label="LCP (lab)"
               value={r.lcpMs}
               unit="ms"
               good={2500}
               ni={4000}
             />
             <CwvMetric
-              label="INP"
+              label="INP (field p75)"
               value={r.inpMs}
               unit="ms"
               good={200}
               ni={500}
             />
             <CwvMetric
-              label="CLS"
+              label="CLS (lab)"
               value={r.cls === null ? null : r.cls / 100}
               unit=""
               good={0.1}
@@ -260,7 +260,7 @@ function ReportCard({ r, clientId }: { r: CwvRow; clientId: number }) {
           <div className="grid grid-cols-3 gap-2 text-[11px]">
             <SmallStat label="TTFB" value={r.ttfbMs} unit="ms" />
             <SmallStat label="FCP" value={r.fcpMs} unit="ms" />
-            <SmallStat label="TBT" value={r.tbtMs} unit="ms" />
+            <SmallStat label="TBT (lab)" value={r.tbtMs} unit="ms" />
           </div>
 
           {/* Top opportunities */}
