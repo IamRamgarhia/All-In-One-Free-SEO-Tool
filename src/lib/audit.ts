@@ -133,6 +133,72 @@ function hasJsonLd(html: string): boolean {
   return /<script[^>]+type=["']application\/ld\+json["']/i.test(html);
 }
 
+type Entity = Record<string, unknown>;
+
+function isEntity(value: unknown): value is Entity {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function hasType(node: Entity, pattern: RegExp): boolean {
+  const type = node["@type"];
+  return (Array.isArray(type) ? type : [type]).some(
+    (t) => typeof t === "string" && pattern.test(t),
+  );
+}
+
+function articleMissingAuthor(url: string, html: string): boolean {
+  if (new URL(url).pathname === "/") return false;
+  const looksLikeArticle = isArticle(url, html, false);
+  if (!looksLikeArticle && !/(?:Article|BlogPosting|HowTo)"/i.test(html)) return false;
+  if (
+    extractMeta(html, "author") ||
+    extractMeta(html, "article:author", "property") ||
+    /\s(?:rel|itemprop|class)=["'][^"']*\b(?:author|byline)\b/i.test(html)
+  ) return false;
+
+  // A Person elsewhere in the graph (e.g. a reviewer) isn't a byline.
+  const authors: Entity[] = [];
+  const namedIds = new Set<string>();
+  let article = false;
+  let otherPage = false;
+  const scripts = /<script\b[^>]*\stype\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script\s*>/gi;
+  for (const match of html.matchAll(scripts)) {
+    const pending: unknown[] = [];
+    try {
+      pending.push(JSON.parse(match[1]));
+    } catch {
+      continue;
+    }
+    while (pending.length) {
+      const node = pending.pop();
+      if (Array.isArray(node)) {
+        for (const child of node) pending.push(child);
+        continue;
+      }
+      if (!isEntity(node)) continue;
+      pending.push(node["@graph"], node.mainEntity);
+      if (typeof node["@id"] === "string" && namedAuthor(node)) namedIds.add(node["@id"]);
+      if (hasType(node, /^(?:https?:\/\/schema\.org\/)?(?:WebApplication|AboutPage|CollectionPage|ProfilePage)$/i)) {
+        otherPage = true;
+      }
+      if (!hasType(node, /^(?:https?:\/\/schema\.org\/)?(?:\w*Article|BlogPosting|HowTo)$/i)) continue;
+      article = true;
+      for (const author of Array.isArray(node.author) ? node.author : [node.author]) {
+        if (isEntity(author)) authors.push(author);
+      }
+    }
+  }
+  if (!article) return !otherPage && looksLikeArticle;
+  return !authors.some((author) =>
+    namedAuthor(author) || (typeof author["@id"] === "string" && namedIds.has(author["@id"])),
+  );
+}
+
+function namedAuthor(node: Entity): boolean {
+  return typeof node.name === "string" && !!node.name.trim() &&
+    hasType(node, /^(?:https?:\/\/schema\.org\/)?(?:Person|Organization)$/i);
+}
+
 /**
  * Is the heading outline sound?
  *
@@ -821,25 +887,14 @@ export function checkPage(page: FetchedPage): {
     });
   }
 
-  // Article pages should have author Person schema
-  // Not "has an <article> tag": themes wrap every card in a list in one,
-  // so shops and home pages were told they had an anonymous article.
-  if (new URL(url).pathname.length > 1 && isArticle(url, html, false)) {
-    const hasAuthor =
-      /"@type"\s*:\s*"Person"/i.test(html) ||
-      /"author"\s*:/i.test(html) ||
-      !!extractMeta(html, "author") ||
-      !!extractMeta(html, "article:author", "property") ||
-      /\s(?:rel|itemprop|class)=["'][^"']*\b(?:author|byline)\b/i.test(html);
-    if (!hasAuthor) {
-      findings.push({
-        type: "article_missing_author",
-        severity: "medium",
-        url,
-        message:
-          "This looks like an article but names no author, on the page or in its structured data. Google's article markup recommends one.",
-      });
-    }
+  if (articleMissingAuthor(url, html)) {
+    findings.push({
+      type: "article_missing_author",
+      severity: "medium",
+      url,
+      message:
+        "This looks like an article but names no author, on the page or in its structured data. Google's article markup recommends one.",
+    });
   }
 
   // Tap target / mobile usability — check viewport zoom restriction
