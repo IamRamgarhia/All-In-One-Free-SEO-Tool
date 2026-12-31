@@ -126,20 +126,7 @@ export async function fetchGscRankSnapshot(opts: {
 }): Promise<GscRankLookup> {
   const days = opts.days ?? 10;
 
-  const filters: { filters: { dimension: "country"; expression: string }[] }[] =
-    [];
-  if (opts.country) {
-    // GSC wants ISO-3166-1 alpha-3 ("usa"), while the rest of this app
-    // stores alpha-2 ("US"). Converting the handful we care about beats
-    // shipping a country table; an unrecognised code simply means no
-    // country filter, which is a wider answer, not a wrong one.
-    const alpha3 = COUNTRY_ALPHA2_TO_ALPHA3[opts.country.toUpperCase()];
-    if (alpha3) {
-      filters.push({
-        filters: [{ dimension: "country", expression: alpha3 }],
-      });
-    }
-  }
+  const filters = countryFilters(opts.country);
 
   const raw = await fetchGscPerformance({
     siteUrl: opts.siteUrl,
@@ -149,7 +136,7 @@ export async function fetchGscRankSnapshot(opts: {
     dimensions: ["date", "query", "device"],
     rowLimit: opts.rowLimit ?? 25000,
     dataState: "final",
-    ...(filters.length ? { dimensionFilterGroups: filters } : {}),
+    ...(filters.length ? { dimensionFilterGroups: [{ filters }] } : {}),
   });
 
   return mapGscRankRows(raw);
@@ -167,6 +154,7 @@ export async function fetchGscRankForQuery(opts: {
   clientIdScope?: number;
   days?: number;
   device?: "desktop" | "mobile";
+  country?: string;
 }): Promise<GscRankRow | null> {
   const raw = await fetchGscPerformance({
     siteUrl: opts.siteUrl,
@@ -179,6 +167,7 @@ export async function fetchGscRankForQuery(opts: {
     dimensionFilterGroups: [
       {
         filters: [
+          ...countryFilters(opts.country),
           { dimension: "query", operator: "equals", expression: opts.query },
         ],
       },
@@ -218,11 +207,14 @@ export function rankConfidence(impressions: number): {
   };
 }
 
-/**
- * The countries this app offers in its locale pickers, mapped to the
- * alpha-3 codes GSC expects. Not exhaustive on purpose — an unmapped
- * code drops the filter rather than sending a code Google rejects.
- */
+function countryFilters(country?: string) {
+  if (country === undefined) return [];
+  const expression = COUNTRY_ALPHA2_TO_ALPHA3[country.trim().toUpperCase()];
+  // A global average is not a substitute for a country-specific position.
+  if (!expression) throw new RangeError("Unsupported Search Console country");
+  return [{ dimension: "country" as const, expression }];
+}
+
 const COUNTRY_ALPHA2_TO_ALPHA3: Record<string, string> = {
   US: "usa",
   GB: "gbr",
@@ -274,6 +266,10 @@ const COUNTRY_ALPHA2_TO_ALPHA3: Record<string, string> = {
   GR: "grc",
   TR: "tur",
   IL: "isr",
+  RU: "rus",
+  UA: "ukr",
+  BY: "blr",
+  KZ: "kaz",
   EG: "egy",
   CL: "chl",
   CO: "col",

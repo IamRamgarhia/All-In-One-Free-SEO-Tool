@@ -107,6 +107,7 @@ export async function resolveRank(opts: {
               siteUrl: opts.gscProperty,
               query: opts.query,
               device: opts.device,
+              country: opts.country,
               clientIdScope: opts.clientIdScope,
             });
 
@@ -152,6 +153,12 @@ export async function resolveRank(opts: {
 }
 
 function gscErrorReason(err: unknown): string {
+  if (
+    err instanceof RangeError &&
+    err.message === "Unsupported Search Console country"
+  ) {
+    return "Search Console doesn't support this country filter. Checked the live SERP instead.";
+  }
   const msg = err instanceof Error ? err.message : String(err);
   if (/401|403|invalid_grant|unauthor/i.test(msg)) {
     return "Search Console rejected our access — reconnect it in Settings → Google. Fell back to checking the live SERP.";

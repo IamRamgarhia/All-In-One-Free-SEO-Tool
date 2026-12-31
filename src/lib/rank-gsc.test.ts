@@ -1,5 +1,21 @@
-import { describe, expect, it } from "vitest";
-import { mapGscRankRows, rankConfidence, rankKey } from "./rank-gsc";
+import { describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import { checkAllRanksAction } from "@/app/keywords/rank-actions";
+import { db } from "@/db/client";
+import { clients, keywords, keywordRankings } from "@/db/schema";
+import { fetchGscPerformance } from "./google-oauth";
+import { fetchGscRankSnapshot, mapGscRankRows, rankConfidence, rankKey } from "./rank-gsc";
+import { prefetchGscSnapshot, resolveRank } from "./rank-resolve";
+
+vi.mock("./action-guard", () => ({ guardAction: async () => {} }));
+vi.mock("./safe-revalidate", () => ({ safeRevalidatePath: vi.fn() }));
+vi.mock("./notifier", () => ({ notify: vi.fn() }));
+vi.mock("./google-oauth", () => ({ fetchGscPerformance: vi.fn() }));
+vi.mock("./serp", () => ({ configuredSerpProviders: async () => [] }));
+vi.mock("./rank-checker", () => ({
+  checkRank: async () => ({ position: 8, device: "desktop", resultsScanned: 10 }),
+  shutdownBrowser: async () => {},
+}));
 
 /**
  * The GSC response is positional: `keys` is an array whose meaning comes
@@ -25,6 +41,73 @@ function row(
 ) {
   return { keys: [date, query, device], clicks, impressions, position };
 }
+
+describe("Search Console rank countries", () => {
+  const opts = {
+    gscProperty: "sc-domain:example.com",
+    domain: "example.com",
+    query: "seo tool",
+    device: "desktop" as const,
+    country: " ru ",
+  };
+
+  it("uses the same country for batch and individual checks, including the exact query", async () => {
+    const fetch = vi.mocked(fetchGscPerformance);
+    fetch.mockReset().mockResolvedValue([
+      { ...row("2026-07-28", opts.query, "DESKTOP", 4), ctr: 0.05 },
+    ]);
+    const snapshot = await prefetchGscSnapshot(opts);
+    expect((await resolveRank({ ...opts, snapshot })).position).toBe(4);
+    expect((await resolveRank(opts)).position).toBe(4);
+
+    const country = { dimension: "country", expression: "rus" };
+    expect(fetch.mock.calls.map(([request]) => request.dimensionFilterGroups)).toEqual([
+      [{ filters: [country] }],
+      [{ filters: [country, { dimension: "query", operator: "equals", expression: opts.query }] }],
+    ]);
+  });
+
+  it("stores distinct positions for the same query across countries in one batch", async () => {
+    const [client] = await db.insert(clients).values({
+      name: "Example", url: "https://example.com", country: "GB", gscProperty: opts.gscProperty,
+    }).returning();
+    await db.insert(keywords).values(["", "US"].map((country) => ({
+      clientId: client.id, query: opts.query, country,
+    })));
+    vi.mocked(fetchGscPerformance).mockImplementation(async ({ dimensionFilterGroups }) => {
+      const country = dimensionFilterGroups?.[0].filters[0].expression;
+      const position = country === "gbr" ? 2 : country === "usa" ? 9 : 20;
+      return [{ ...row("2026-07-28", opts.query, "DESKTOP", position), ctr: 0.05 }];
+    });
+    await checkAllRanksAction(client.id);
+    const positions = await db
+      .select({ country: keywords.country, position: keywordRankings.position })
+      .from(keywordRankings)
+      .innerJoin(keywords, eq(keywords.id, keywordRankings.keywordId))
+      .where(eq(keywords.clientId, client.id))
+      .orderBy(keywords.country);
+    expect(positions).toEqual([{ country: "", position: 2 }, { country: "US", position: 9 }]);
+  });
+
+  it("falls back instead of requesting global positions for an unknown country", async () => {
+    vi.mocked(fetchGscPerformance).mockClear();
+    const unknown = { ...opts, country: "ZZ" };
+    const snapshot = await prefetchGscSnapshot(unknown);
+    expect(snapshot).toBeNull();
+    expect(await resolveRank({ ...unknown, snapshot })).toMatchObject({
+      source: "scrape",
+      position: 8,
+      gscSkipReason: expect.stringContaining("country"),
+    });
+    expect(fetchGscPerformance).not.toHaveBeenCalled();
+  });
+
+  it("keeps a snapshot global when no country is requested", async () => {
+    vi.mocked(fetchGscPerformance).mockResolvedValueOnce([]);
+    await fetchGscRankSnapshot({ siteUrl: opts.gscProperty });
+    expect(vi.mocked(fetchGscPerformance).mock.lastCall?.[0].dimensionFilterGroups).toBeUndefined();
+  });
+});
 
 describe("mapGscRankRows", () => {
   it("reads date, query and device from the right positions", () => {
