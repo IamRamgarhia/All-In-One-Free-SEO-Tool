@@ -99,7 +99,8 @@ RUN npm install -g pnpm@10.34.5
 #
 # The image never built in CI before this branch, so nothing had ever
 # executed it. Found by pushing.
-RUN mkdir -p /data && chown -R pwuser:pwuser /data
+# Seed the cache volume with the runtime user's ownership too.
+RUN mkdir -p /data /app/.next/cache && chown pwuser:pwuser /data /app/.next/cache
 
 # Non-root user (Playwright image already provides 'pwuser')
 USER pwuser
