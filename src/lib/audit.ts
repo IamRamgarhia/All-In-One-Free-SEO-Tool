@@ -1481,7 +1481,7 @@ async function crawlSite(
   // depth. Within a level, pages are fetched `concurrency` at a time.
   let frontier: string[] = [homeUrl];
   visited.add(homeUrl);
-  const servedAs = new Set<string>();
+  const direct = new Map<string, FetchedPage>();
 
   // Sitemap URLs join the second level, alternating with the links on the
   // home page. They used to go in first and fill the visited list, so on
@@ -1490,7 +1490,7 @@ async function crawlSite(
   // data from the site being audited, and a wrong or hostile one must
   // not be able to send the crawler somewhere else — and still subject
   // to robots.txt and maxPages like anything else.
-  const seeds: string[] = [];
+  const seeds = new Set<string>();
   for (const seed of options.seedUrls ?? []) {
     let u: URL;
     try {
@@ -1502,7 +1502,7 @@ async function crawlSite(
     const normalised = u.toString().split("#")[0];
     if (NOT_A_PAGE.test(u.pathname)) continue;
     if (!crawlable(u)) continue;
-    seeds.push(normalised);
+    seeds.add(normalised);
   }
 
   for (let depth = 0; depth <= options.maxDepth; depth++) {
@@ -1531,9 +1531,9 @@ async function crawlSite(
         if (!page.headers.get("content-type")?.includes("html")) continue;
         // A link of theirs that forwards to Discord is not their page.
         if (!sameHost(page.finalUrl, origin)) continue;
-        // Two addresses that land on one page are one page.
-        if (servedAs.has(page.finalUrl)) continue;
-        servedAs.add(page.finalUrl);
+        if (page.status === 200 && page.url === page.finalUrl) {
+          direct.set(page.url, page);
+        }
         results.push(page);
         // Report after each page so a caller can show real progress
         // rather than an indeterminate spinner. Never let a reporting
@@ -1575,8 +1575,8 @@ async function crawlSite(
       }
     }
 
-    if (depth === 0 && seeds.length > 0) {
-      const fromSitemap = seeds.filter((s) => !visited.has(s));
+    if (depth === 0 && seeds.size > 0) {
+      const fromSitemap = Array.from(seeds).filter((s) => !visited.has(s));
       const linked = frontier;
       frontier = [];
       for (let i = 0; i < Math.max(linked.length, fromSitemap.length); i++) {
@@ -1592,7 +1592,14 @@ async function crawlSite(
   }
 
   return {
-    pages: results,
+    // Wait for all workers: a redirect can finish before its direct,
+    // same-origin target. Only drop it if both returned the same document.
+    pages: results.filter((page) => {
+      if (page.url === homeUrl || page.status !== 200 || page.url === page.finalUrl) return true;
+      const target = direct.get(page.finalUrl);
+      return !target || target.html !== page.html ||
+        target.headers.get("x-robots-tag") !== page.headers.get("x-robots-tag");
+    }),
     blockedByRobots,
     appliedDelayMs: delayMs,
     robotsUnreachable: policy.unreachable,
