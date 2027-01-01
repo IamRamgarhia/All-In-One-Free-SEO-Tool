@@ -28,10 +28,9 @@ const COOKIE_NAME = "stb_auth";
 /**
  * Is this install using accounts?
  *
- * `instrumentation.ts` sets SEO_ACCOUNTS_ENABLED at boot, and the Edge
- * sandbox does read process.env — but only the snapshot taken when the
- * sandbox was created. When the first owner registers, the Node runtime
- * flips that variable and the Edge side never sees it.
+ * `instrumentation.ts` sets SEO_ACCOUNTS_ENABLED at boot. While this file
+ * was Edge middleware it saw only a snapshot of process.env, so when the
+ * first owner registered, the variable changed and this side never knew.
  *
  * That was not a theoretical gap. Measured against a running server: the
  * owner registered, the session cookie was issued correctly, and every

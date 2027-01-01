@@ -1,8 +1,8 @@
 /**
  * Accounts, passwords, sessions and roles.
  *
- * Node runtime only. The edge half lives in session-token.ts; see its
- * header for why the work is split.
+ * Node runtime only. The cookie itself is signed and read in
+ * session-token.ts.
  *
  * The design decision worth stating up front: **accounts are opt-in.**
  * An install with zero rows in `users` behaves exactly as it did before
@@ -110,11 +110,10 @@ export function accountsEnabled(): boolean {
 /**
  * Call after creating the first user.
  *
- * The env var is the load-bearing part: middleware reads it to decide
- * whether to demand a session, and it runs in a sandbox that can't ask
- * the database. Without this line the very first owner would register
- * successfully and the whole app would stay wide open until the next
- * restart — the gate would exist but not be closed.
+ * The proxy reads the env var to decide whether to demand a session.
+ * Without this line it would learn that there are accounts only the next
+ * time it asks /api/auth/mode, up to half a minute after the first owner
+ * registered.
  */
 export function markAccountsEnabled(): void {
   accountsEnabledCache = true;
@@ -173,9 +172,8 @@ export async function clearSession(): Promise<void> {
 /**
  * The current user, or null.
  *
- * This is where the edge check gets its teeth: middleware proved the
- * cookie was authentic, this proves the user still exists, is still
- * active, and hasn't changed their password since the token was issued.
+ * Not only an authentic cookie: the user still exists, is still active,
+ * and hasn't changed their password since the token was issued.
  */
 export async function currentUser(): Promise<User | null> {
   if (!accountsEnabled()) return null;

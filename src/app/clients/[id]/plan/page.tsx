@@ -31,7 +31,7 @@ export default async function ClientPlanPage({
 }) {
   const { id } = await params;
   await assertClientParam(id);
-  const clientId = Number.parseInt(id, 10);
+  const clientId = Number(id);
   if (!Number.isInteger(clientId)) notFound();
 
   const [client] = await db

@@ -34,8 +34,8 @@ import { accountsEnabled, currentUser, seesAllClients, visibleClientIds } from "
  */
 export const scopedClientIds = cache(async (): Promise<number[] | null> => {
   const me = await currentUser();
-  // Accounts exist but nobody is signed in: a session that was revoked. Its
-  // cookie still passes the proxy, which checks only the signature.
+  // Accounts exist but nobody is signed in: a session that was revoked. The
+  // proxy refuses those too; this is for a caller it does not cover.
   if (!me) return accountsEnabled() ? [] : null;
   if (seesAllClients(me.role)) return null;
   return visibleClientIds(me);
@@ -99,11 +99,15 @@ export async function assertSignedIn(): Promise<void> {
   if (accountsEnabled() && !(await currentUser())) notFound();
 }
 
-/** Parses the `clientId` route param and asserts access in one step. */
+/**
+ * Parses the `clientId` route param and asserts access in one step.
+ *
+ * Anything but plain digits is refused here. Left to the page, "2abc"
+ * passed unchecked and a page that used parseInt opened client 2.
+ */
 export async function assertClientParam(raw: string | undefined): Promise<void> {
-  const id = Number(raw);
-  if (!Number.isInteger(id)) return; // let the page's own handling deal with it
-  await assertClientAccess(id);
+  if (!raw || !/^\d+$/.test(raw)) notFound();
+  await assertClientAccess(Number(raw));
 }
 
 /**

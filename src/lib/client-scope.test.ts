@@ -19,8 +19,7 @@ const { canAccessClient, clientScope, exportScope } = await import("./client-sco
 const exported = () => exportScope(clients.id, new Request("http://localhost/x.csv"));
 
 it("shows nothing when accounts exist and the session is no longer valid", async () => {
-  // The proxy checks only the cookie's signature, so a deactivated member
-  // still gets here. Having no user used to mean "see every client".
+  // Having no user used to mean "see every client".
   expect(await canAccessClient(7)).toBe(false);
   expect(await clientScope()).toBeDefined();
   expect(await exported()).toBeDefined();

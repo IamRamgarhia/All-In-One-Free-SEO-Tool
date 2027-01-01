@@ -159,6 +159,14 @@ describe("a member", () => {
     expect(await auth.maySeeSettings()).toBe(true);
   });
 
+  it("opens no client by an address that only starts with its number", async () => {
+    const { default: PlanPage } = await import("@/app/clients/[id]/plan/page");
+    const open = (id: string) => PlanPage({ params: Promise.resolve({ id }) });
+    await expect(open(String(mine))).resolves.toBeTruthy();
+    for (const id of [`${theirs}`, `${theirs}abc`, `${theirs}.5`, ` ${theirs}`, "", "abc"])
+      await expect(open(id), id).rejects.toThrow("not found");
+  });
+
   it("cannot compare their audit with another client's", async () => {
     const { default: DiffPage } = await import("@/app/audits/diff/page");
     const audit = (clientId: number) =>
