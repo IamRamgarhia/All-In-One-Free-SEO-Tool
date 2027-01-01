@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { clients, keywords } from "@/db/schema";
+import { keywordMarket } from "@/lib/site-market";
 import { guardAction } from "@/lib/action-guard";
 
 export type ImportResult =
@@ -70,7 +71,7 @@ export async function importKeywords(
   }
 
   const [client] = await db
-    .select({ id: clients.id })
+    .select({ country: clients.country, language: clients.language })
     .from(clients)
     .where(eq(clients.id, targetClientId))
     .limit(1);
@@ -90,6 +91,7 @@ export async function importKeywords(
       ? header.indexOf("query")
       : header.indexOf("keyword");
   const countryIdx = header.indexOf("country");
+  const languageIdx = header.indexOf("language");
   const deviceIdx = header.indexOf("device");
 
   let dataRows: string[][];
@@ -116,6 +118,7 @@ export async function importKeywords(
     clientId: number;
     query: string;
     country: string;
+    language: string;
     device: "desktop" | "mobile";
   }[] = [];
 
@@ -132,13 +135,12 @@ export async function importKeywords(
     }
     existingSet.add(normalized);
 
-    const country =
-      countryIdx !== -1 ? (r[countryIdx] ?? "US").trim().toUpperCase() : "US";
+    const market = keywordMarket(client, { country: r[countryIdx], language: r[languageIdx] });
     const deviceRaw =
       deviceIdx !== -1 ? (r[deviceIdx] ?? "desktop").trim().toLowerCase() : "desktop";
     const device = deviceRaw === "mobile" ? "mobile" : "desktop";
 
-    toInsert.push({ clientId: targetClientId, query, country, device });
+    toInsert.push({ clientId: targetClientId, query, ...market, device });
     added++;
   }
 

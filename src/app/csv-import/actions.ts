@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { clients, keywords, outreachContacts, competitors } from "@/db/schema";
 import { fetchSiteMetadata } from "@/lib/site-metadata";
+import { keywordMarket, siteMarket } from "@/lib/site-market";
 import { guardAction } from "@/lib/action-guard";
 
 /**
@@ -180,6 +181,10 @@ export async function importCsv(input: {
         await db.insert(clients).values({
           name: name ?? meta.name ?? new URL(meta.url).hostname,
           url: meta.url,
+          ...siteMarket(meta.url, meta.documentLanguage, {
+            country: pick(r, "country", "geo"),
+            language: pick(r, "language", "lang"),
+          }),
           logoUrl: meta.logoUrl,
           description: meta.description,
           niche: pick(r, "niche", "industry") as
@@ -204,7 +209,7 @@ export async function importCsv(input: {
       return { ok: false, error: "Pick a client for keyword import." };
     }
     const [client] = await db
-      .select({ id: clients.id })
+      .select({ country: clients.country, language: clients.language })
       .from(clients)
       .where(eq(clients.id, input.clientId))
       .limit(1);
@@ -220,7 +225,10 @@ export async function importCsv(input: {
         await db.insert(keywords).values({
           clientId: input.clientId,
           query,
-          country: pick(r, "country", "geo") ?? "US",
+          ...keywordMarket(client, {
+            country: pick(r, "country", "geo"),
+            language: pick(r, "language", "lang"),
+          }),
           device: (pick(r, "device") ?? "desktop") as "desktop" | "mobile",
         });
         inserted++;

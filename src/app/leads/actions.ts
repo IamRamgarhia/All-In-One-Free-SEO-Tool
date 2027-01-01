@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { clients, graderLeads } from "@/db/schema";
 import { currentUser, canEdit } from "@/lib/auth";
+import { siteMarket } from "@/lib/site-market";
 import { guardAction } from "@/lib/action-guard";
 
 export type LeadStatus = "new" | "contacted" | "won" | "lost" | "spam";
@@ -85,6 +86,7 @@ export async function convertLeadToClient(
     .values({
       name,
       url: lead.url,
+      ...siteMarket(lead.url),
       email: lead.email,
     })
     .returning({ id: clients.id });

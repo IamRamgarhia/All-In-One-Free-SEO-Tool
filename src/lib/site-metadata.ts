@@ -1,11 +1,13 @@
 import type { ClientSocialLinks } from "@/db/schema";
 import { guardedFetch } from "./url-guard";
 import { errorText } from "./network-error";
+import { documentLanguage } from "./site-market";
 import { decodeEntities, metaContent as readMeta, capHtml } from "./html-text";
 
 export type SiteMetadata = {
   /** Final URL after redirects (origin-normalized). */
   url: string;
+  documentLanguage?: string;
   /** Best-guess company / brand name (og:site_name > og:title > <title>). */
   name: string | null;
   description: string | null;
@@ -132,6 +134,7 @@ export async function fetchSiteMetadata(rawUrl: string): Promise<SiteMetadata> {
 
   return {
     url: finalUrl,
+    documentLanguage: documentLanguage(headOnly),
     name,
     description,
     logoUrl,

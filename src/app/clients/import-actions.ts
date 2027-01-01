@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db } from "@/db/client";
 import { clients } from "@/db/schema";
 import { detectTechStack } from "@/lib/tech-detect";
+import { siteMarket } from "@/lib/site-market";
 import { logActivity } from "@/lib/activity";
 import { guardAction } from "@/lib/action-guard";
 
@@ -81,6 +82,8 @@ export async function importClientsCsv(
   const nameIdx = header.indexOf("name");
   const urlIdx = header.indexOf("url");
   const nicheIdx = header.indexOf("niche");
+  const countryIdx = header.indexOf("country");
+  const languageIdx = header.indexOf("language");
 
   let dataRows: string[][];
   let nameCol = nameIdx;
@@ -143,8 +146,10 @@ export async function importClientsCsv(
 
     // Best-effort tech detection (don't block bulk import on slow detections)
     let detectedStack: string[] | null = null;
+    let lang: string | undefined;
     try {
       const detection = await detectTechStack(parsed.data.url);
+      lang = detection.documentLanguage;
       detectedStack = detection.technologies.map((t) => t.name);
     } catch {
       // skip
@@ -155,6 +160,7 @@ export async function importClientsCsv(
       .values({
         name: parsed.data.name,
         url: parsed.data.url,
+        ...siteMarket(parsed.data.url, lang, { country: r[countryIdx], language: r[languageIdx] }),
         niche,
         techStack: detectedStack,
       })

@@ -8,6 +8,7 @@ import { clients, type ClientSocialLinks } from "@/db/schema";
 import { detectTechStack } from "@/lib/tech-detect";
 import { fetchSiteMetadata, type SiteMetadata } from "@/lib/site-metadata";
 import { logActivity } from "@/lib/activity";
+import { siteMarket } from "@/lib/site-market";
 import {
   applyNicheTemplatesForClient,
   applyStackTemplatesForClient,
@@ -86,8 +87,10 @@ export async function createClient(
   }
 
   let detectedStack: string[] | null = null;
+  let lang: string | undefined;
   try {
     const detection = await detectTechStack(parsed.data.url);
+    lang = detection.documentLanguage;
     detectedStack = detection.technologies.map((t) => t.name);
   } catch {
     // Detection is best-effort — site may be unreachable, blocked, etc.
@@ -107,6 +110,10 @@ export async function createClient(
     .values({
       name: parsed.data.name,
       url: parsed.data.url,
+      ...siteMarket(parsed.data.url, lang, {
+        country: String(formData.get("country") ?? ""),
+        language: String(formData.get("language") ?? ""),
+      }),
       niche: parsed.data.niche,
       techStack: detectedStack,
       logoUrl: parsed.data.logoUrl ?? null,
@@ -459,6 +466,7 @@ export async function quickAddClient(rawUrl: string): Promise<QuickAddResult> {
     .values({
       name: meta.name ?? fallbackName,
       url: meta.url,
+      ...siteMarket(meta.url, meta.documentLanguage ?? techDetection?.documentLanguage),
       niche,
       techStack,
       logoUrl: meta.logoUrl ?? null,

@@ -1,5 +1,6 @@
 
 import { guardedFetch } from "./url-guard";
+import { documentLanguage } from "./site-market";
 type DetectionRule = {
   name: string;
   category: "cms" | "framework" | "hosting" | "ecommerce" | "analytics" | "cdn";
@@ -140,6 +141,7 @@ export type DetectionResult = {
   fetchedAt: Date;
   status: number;
   finalUrl: string;
+  documentLanguage?: string;
   technologies: DetectedTech[];
 };
 
@@ -211,6 +213,7 @@ export async function detectTechStack(
     fetchedAt: new Date(),
     status: res.status,
     finalUrl: res.url,
+    documentLanguage: res.ok ? documentLanguage(head) : undefined,
     technologies: Array.from(found.values()),
   };
 }
