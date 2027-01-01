@@ -7,6 +7,7 @@ import { AlertCircle, Loader2, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { safeNextPath } from "@/lib/safe-next-path";
 
 export function LoginForm({ mode }: { mode: "accounts" | "password" }) {
   return (
@@ -19,7 +20,7 @@ export function LoginForm({ mode }: { mode: "accounts" | "password" }) {
 function LoginInner({ mode }: { mode: "accounts" | "password" }) {
   const router = useRouter();
   const search = useSearchParams();
-  const next = search.get("next") ?? "/";
+  const next = safeNextPath(search.get("next"));
   const accounts = mode === "accounts";
 
   const [email, setEmail] = useState("");
