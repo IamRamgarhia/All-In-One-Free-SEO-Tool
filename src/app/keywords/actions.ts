@@ -9,6 +9,7 @@ import { researchKeywords } from "@/lib/keyword-research";
 import { SUGGESTIONS_REFUSED } from "@/lib/search-suggest";
 import { normaliseCountry } from "@/lib/countries";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 export type ResearchActionResult =
   | {
@@ -118,18 +119,9 @@ export async function trackKeyword(formData: FormData) {
 }
 
 export async function untrackKeyword(keywordId: number) {
-  await guardAction("edit");
+  await guardRow("edit", keywords, keywordId);
   if (!Number.isFinite(keywordId) || keywordId <= 0) return;
-  const [row] = await db
-    .select({ clientId: keywords.clientId })
-    .from(keywords)
-    .where(eq(keywords.id, keywordId))
-    .limit(1);
-  // Already removed, perhaps in another tab: the page still has to refresh.
-  if (row) {
-    await guardAction("edit", row.clientId);
-    await db.delete(keywords).where(eq(keywords.id, keywordId));
-  }
+  await db.delete(keywords).where(eq(keywords.id, keywordId));
   revalidatePath("/keywords");
   revalidatePath("/");
 }

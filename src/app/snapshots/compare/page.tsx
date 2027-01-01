@@ -16,6 +16,7 @@ import { db } from "@/db/client";
 import { toolSnapshots } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
 import { snapshotKindLabel } from "@/lib/snapshots";
+import { assertClientAccess } from "@/lib/client-scope";
 
 export default async function CompareSnapshotsPage({
   searchParams,
@@ -39,6 +40,9 @@ export default async function CompareSnapshotsPage({
     .limit(1);
 
   if (!snapA || !snapB) notFound();
+  for (const { clientId } of [snapA, snapB]) {
+    if (clientId !== null) await assertClientAccess(clientId);
+  }
 
   const sameTarget = snapA.kind === snapB.kind && snapA.label === snapB.label;
   const delta =

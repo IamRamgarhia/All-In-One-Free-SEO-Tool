@@ -8,9 +8,10 @@
  *   2. Typing the URL of one directly must not work either.
  *
  * (1) is `clientScope()` — a filter callers apply to their own query.
- * (2) is `assertClientAccess()`, wired in via a `layout.tsx` on each
- * per-client route segment, so it runs before the page renders and
- * cannot be forgotten by whoever writes the next page under it.
+ * (2) is `assertClientAccess()`, called by each page itself. The
+ * `layout.tsx` on each per-client route segment calls it too, but Next
+ * renders the page alongside the layout, so that alone refuses the
+ * address and still sends the content.
  *
  * On a solo install both are no-ops: `currentUser()` returns null, the
  * scope is "everything", and nothing changes. Owners and managers get
@@ -21,7 +22,7 @@
 
 import { cache } from "react";
 import { notFound } from "next/navigation";
-import { and, eq, inArray, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { clients } from "@/db/schema";
 import { accountsEnabled, currentUser, seesAllClients, visibleClientIds } from "./auth";
@@ -59,6 +60,23 @@ export async function clientScope(): Promise<SQL | undefined> {
   return inArray(clients.id, ids);
 }
 
+/** Whether this person's view is the whole workspace, not a list of clients. */
+export async function seesEveryClient(): Promise<boolean> {
+  return (await scopedClientIds()) === null;
+}
+
+/**
+ * `clientScope()` for a query on another table, given its client column.
+ * Rows that belong to no client stay visible to the whole team.
+ */
+export async function rowScope(column: SQLiteColumn): Promise<SQL | undefined> {
+  const ids = await scopedClientIds();
+  if (ids === null) return undefined;
+  if (ids.length > 0) return or(isNull(column), inArray(column, ids));
+  // Nobody's rows for a revoked session, the team's own for a new member.
+  return (await currentUser()) ? isNull(column) : inArray(column, [-1]);
+}
+
 /**
  * Refuse the request if the signed-in user may not see this client.
  *
@@ -71,6 +89,14 @@ export async function assertClientAccess(clientId: number): Promise<void> {
   const ids = await scopedClientIds();
   if (ids === null) return;
   if (!ids.includes(clientId)) notFound();
+}
+
+/**
+ * For a page whose rows belong to the whole team, which has no client to
+ * check: refuses a session that was revoked.
+ */
+export async function assertSignedIn(): Promise<void> {
+  if (accountsEnabled() && !(await currentUser())) notFound();
 }
 
 /** Parses the `clientId` route param and asserts access in one step. */

@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import { clients, keywordRankings, keywords, serpScans } from "@/db/schema";
 import { scanSerp } from "@/lib/serp-scanner";
-import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 export type RunSerpScanResult =
   | { ok: true; id: number; aiOverviewPresent: boolean; topResults: number }
@@ -14,14 +14,13 @@ export type RunSerpScanResult =
 export async function runSerpScan(
   keywordId: number,
 ): Promise<RunSerpScanResult> {
-  await guardAction("edit");
+  await guardRow("edit", keywords, keywordId);
   const [k] = await db
     .select()
     .from(keywords)
     .where(eq(keywords.id, keywordId))
     .limit(1);
   if (!k) return { ok: false, error: "Keyword not found" };
-  await guardAction("edit", k.clientId);
 
   const [client] = await db
     .select()

@@ -7,6 +7,7 @@ import { db } from "@/db/client";
 import { invoices } from "@/db/schema";
 import { redirect } from "next/navigation";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 import { getSetting, setSetting } from "@/lib/settings-store";
 import { nextSequenceNumber } from "@/lib/invoice-utils";
 
@@ -170,7 +171,7 @@ export async function setInvoiceStatus(
   invoiceId: number,
   status: "draft" | "sent" | "paid" | "overdue" | "void",
 ) {
-  await guardAction("edit");
+  await guardRow("edit", invoices, invoiceId);
   if (!Number.isFinite(invoiceId) || invoiceId <= 0) return;
   const updates: { status: typeof status; updatedAt: Date; paidAt?: Date } = {
     status,
@@ -186,7 +187,7 @@ export async function setInvoiceStatus(
 }
 
 export async function deleteInvoice(invoiceId: number) {
-  await guardAction("edit");
+  await guardRow("edit", invoices, invoiceId);
   if (!Number.isFinite(invoiceId) || invoiceId <= 0) return;
   await db.delete(invoices).where(eq(invoices.id, invoiceId));
   revalidatePath("/invoices");

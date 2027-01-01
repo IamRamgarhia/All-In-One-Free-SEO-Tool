@@ -19,6 +19,7 @@ import { prefetchGscSnapshot, resolveRank } from "@/lib/rank-resolve";
 import type { GscRankLookup } from "@/lib/rank-gsc";
 import { notify } from "@/lib/notifier";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 import type { RankSource } from "@/lib/serp/sources";
 
 function screenshotsRoot(): string {
@@ -67,7 +68,7 @@ export async function checkRankAction(
   /** One of many, or nobody is watching: respect the pause after blocks. */
   automatic = false,
 ): Promise<CheckRankResult> {
-  await guardAction("edit");
+  await guardRow("edit", keywords, keywordId);
   if (!Number.isFinite(keywordId) || keywordId <= 0) {
     return { ok: false, error: "Invalid keyword id" };
   }
@@ -95,7 +96,6 @@ export async function checkRankAction(
   if (!row || !row.clientUrl) {
     return { ok: false, error: "Keyword or client not found" };
   }
-  await guardAction("edit", row.clientId);
   if (!automatic) resumeBrowserRankChecks();
 
   // Locale precedence: keyword-specific > client-level > default US/en.
@@ -336,13 +336,8 @@ export async function checkAllRanksAction(
 }
 
 export async function clearRankHistoryAction(keywordIds: number[]) {
-  await guardAction("edit");
+  await guardRow("edit", keywords, keywordIds);
   if (keywordIds.length === 0) return;
-  const owners = await db
-    .selectDistinct({ clientId: keywords.clientId })
-    .from(keywords)
-    .where(inArray(keywords.id, keywordIds));
-  for (const { clientId } of owners) await guardAction("edit", clientId);
   await db
     .delete(keywordRankings)
     .where(inArray(keywordRankings.keywordId, keywordIds));

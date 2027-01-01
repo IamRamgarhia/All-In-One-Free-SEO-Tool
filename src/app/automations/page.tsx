@@ -22,7 +22,8 @@ import { NewAutomationForm } from "./new-form";
 import { WebhookTester } from "./webhook-tester";
 import { deleteAutomation, setAutomationEnabled } from "./actions";
 import { getSetting } from "@/lib/settings-store";
-import { clientScope } from "@/lib/client-scope";
+import { clientScope, rowScope, seesEveryClient } from "@/lib/client-scope";
+import { maySeeSettings } from "@/lib/auth";
 
 const triggerLabels: Record<string, { label: string; tone: string }> = {
   audit_completed: {
@@ -75,10 +76,15 @@ export default async function AutomationsPage() {
     })
     .from(automations)
     .leftJoin(clients, eq(automations.clientId, clients.id))
+    .where(await rowScope(automations.clientId))
     .orderBy(desc(automations.createdAt));
 
-  const savedWebhook =
-    (await getSetting<string>("webhook.url").catch(() => null)) ?? "";
+  // Whoever holds this address can post to the channel, so it is for those
+  // who can open Settings, where it is kept.
+  const savedWebhook = (await maySeeSettings())
+    ? ((await getSetting<string>("webhook.url").catch(() => null)) ?? "")
+    : "";
+  const seesAll = await seesEveryClient();
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -201,7 +207,11 @@ export default async function AutomationsPage() {
                           : ""}
                       </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    {/* One that runs on every client is not a member's to change. */}
+                    <div
+                      hidden={r.clientId === null && !seesAll}
+                      className="flex shrink-0 items-center gap-1.5"
+                    >
                       <form action={toggleAction}>
                         <button
                           type="submit"

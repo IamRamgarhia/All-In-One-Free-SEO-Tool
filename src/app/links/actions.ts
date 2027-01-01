@@ -8,6 +8,7 @@ import { shortLinks } from "@/db/schema";
 import { findUniqueSlug } from "@/lib/short-links";
 import { logActivity } from "@/lib/activity";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 const createSchema = z.object({
   clientId: z.coerce
@@ -141,7 +142,7 @@ export async function createShortLink(
 }
 
 export async function deleteShortLink(id: number): Promise<void> {
-  await guardAction("edit");
+  await guardRow("edit", shortLinks, id);
   if (!Number.isFinite(id) || id <= 0) return;
   await db.delete(shortLinks).where(eq(shortLinks.id, id));
   revalidatePath("/links");

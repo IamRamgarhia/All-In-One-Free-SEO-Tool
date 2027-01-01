@@ -6,6 +6,7 @@ import { z } from "zod";
 import { db } from "@/db/client";
 import { competitors } from "@/db/schema";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 const competitorInput = z.object({
   clientId: z.coerce.number().int().positive(),
@@ -55,7 +56,7 @@ export async function addCompetitor(
 }
 
 export async function deleteCompetitor(competitorId: number) {
-  await guardAction("edit");
+  await guardRow("edit", competitors, competitorId);
   await db.delete(competitors).where(eq(competitors.id, competitorId));
   revalidatePath("/competitors");
 }

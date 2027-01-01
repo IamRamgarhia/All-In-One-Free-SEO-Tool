@@ -11,8 +11,10 @@ import { getSetting } from "@/lib/settings-store";
 import { getAiUsageSummary } from "@/lib/ai-usage-summary";
 import { CapForm } from "./cap-form";
 import { UsageCharts } from "./usage-charts";
+import { maySeeSettings } from "@/lib/auth";
 
 export default async function AiUsagePage() {
+  if (!(await maySeeSettings())) return null;
   const since = new Date();
   since.setUTCDate(since.getUTCDate() - 30);
 

@@ -27,8 +27,8 @@
  *   - no request at all — the background scheduler calls some of these
  *     functions directly (rank checks, page monitoring);
  *   - a request that is not a server-action POST — a server component
- *     calling the same function while rendering a page the layout has
- *     already authorised. This mirrors Next's own test for "is this a
+ *     calling the same function while rendering a page, which has to have
+ *     checked access itself. This mirrors Next's own test for "is this a
  *     server action" (`getServerActionRequestMetadata`): the Next-Action
  *     header, or a POST with a form content type. A request without
  *     those cannot invoke an action at all, so it cannot skip the guard.
@@ -45,7 +45,14 @@ export class ActionForbiddenError extends Error {
   }
 }
 
-function isServerActionRequest(h: Headers): boolean {
+/** Also true while a page is rendered again as the answer to an action. */
+export async function isActionRequest(): Promise<boolean> {
+  let h: Headers;
+  try {
+    h = await headers();
+  } catch {
+    return false; // background job — no request scope
+  }
   if (h.get("next-action")) return true;
   const ct = h.get("content-type") ?? "";
   return (
@@ -65,13 +72,7 @@ export async function guardAction(
   need: ActionNeed = "edit",
   clientIdRaw?: unknown,
 ): Promise<void> {
-  let h: Headers;
-  try {
-    h = await headers();
-  } catch {
-    return; // background job — no request scope
-  }
-  if (!isServerActionRequest(h)) return;
+  if (!(await isActionRequest())) return;
 
   const { accountsEnabled, currentUser, canEdit, canManageSettings, canSeeClient } =
     await import("./auth");

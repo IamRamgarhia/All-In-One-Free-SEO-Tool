@@ -4,7 +4,7 @@
  * scheduler later).
  */
 
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, type SQL } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
   uptimeTargets,
@@ -93,8 +93,11 @@ export async function recentPings(targetId: number, limit = 50) {
     .limit(limit);
 }
 
-export async function targetSummary() {
-  const targets = await db.select().from(uptimeTargets);
+export async function targetSummary(
+  /** Limits the rows to what the user may see: `rowScope()`. */
+  scope?: SQL,
+) {
+  const targets = await db.select().from(uptimeTargets).where(scope);
   const since = new Date();
   since.setUTCDate(since.getUTCDate() - 7);
   const out: {

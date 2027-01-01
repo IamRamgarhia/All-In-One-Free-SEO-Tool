@@ -6,6 +6,7 @@ import { db } from "@/db/client";
 import { reportArchives, reportSchedules } from "@/db/schema";
 import { canSeeClient, currentUser, visibleClientIds } from "@/lib/auth";
 import {
+  batchInScope,
   getBatchProgress,
   startReportBatch,
   type BatchProgress,
@@ -13,6 +14,7 @@ import {
 import { sendReportEmail } from "@/lib/report-mailer";
 import type { ReportTemplate } from "@/lib/report-generator";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 export async function startBatch(input: {
   clientIds: number[];
@@ -43,7 +45,9 @@ export async function startBatch(input: {
 
 export async function pollBatch(batchId: number): Promise<BatchProgress | null> {
   await guardAction("edit");
-  return getBatchProgress(batchId);
+  const scope = await visibleClientIds(await currentUser());
+  // Null also stops the page asking again.
+  return (await batchInScope(batchId, scope)) ? getBatchProgress(batchId) : null;
 }
 
 async function guard(
@@ -69,7 +73,7 @@ async function guard(
 export async function approveReport(
   reportId: number,
 ): Promise<{ ok: boolean; error?: string }> {
-  await guardAction("edit");
+  await guardRow("edit", reportArchives, reportId);
   const g = await guard(reportId);
   if (!g.ok) return g;
   if (g.report.status === "failed") {
@@ -90,7 +94,7 @@ export async function approveReport(
 export async function rejectReport(
   reportId: number,
 ): Promise<{ ok: boolean; error?: string }> {
-  await guardAction("edit");
+  await guardRow("edit", reportArchives, reportId);
   const g = await guard(reportId);
   if (!g.ok) return g;
   await db
@@ -112,7 +116,7 @@ export async function rejectReport(
 export async function sendReport(
   reportId: number,
 ): Promise<{ ok: boolean; error?: string }> {
-  await guardAction("edit");
+  await guardRow("edit", reportArchives, reportId);
   const g = await guard(reportId);
   if (!g.ok) return g;
 

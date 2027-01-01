@@ -179,12 +179,12 @@ export async function clearSession(): Promise<void> {
  */
 export async function currentUser(): Promise<User | null> {
   if (!accountsEnabled()) return null;
+  return sessionUser((await cookies()).get(SESSION_COOKIE)?.value);
+}
 
-  const jar = await cookies();
-  const claims = await verifySession(
-    jar.get(SESSION_COOKIE)?.value,
-    ensureSessionSecret(),
-  );
+/** Whose session this cookie is, or null when it no longer counts. */
+export async function sessionUser(token: string | undefined): Promise<User | null> {
+  const claims = await verifySession(token, ensureSessionSecret());
   if (!claims) return null;
 
   const user = db.select().from(users).where(eq(users.id, claims.userId)).get();
@@ -252,6 +252,19 @@ export function canManageSettings(role: Role): boolean {
   return role === "owner";
 }
 
+/**
+ * May this request see a settings page?
+ *
+ * Every page under /settings asks before it reads anything. The layout asks
+ * too, but Next renders a page alongside its layout, so a refusal there
+ * alone still sent the page, integration tokens included.
+ */
+export async function maySeeSettings(): Promise<boolean> {
+  if (!accountsEnabled()) return true;
+  const me = await currentUser();
+  return me !== null && canManageSettings(me.role);
+}
+
 /** Can they change anything at all, or are they here to look? */
 export function canEdit(role: Role): boolean {
   return role !== "viewer";
@@ -267,7 +280,9 @@ export function canEdit(role: Role): boolean {
 export async function visibleClientIds(
   user: User | null,
 ): Promise<number[] | null> {
-  if (!user) return null; // solo mode — everything is visible
+  // No user means solo mode, where everything is visible, or a session that
+  // was revoked, which sees nothing.
+  if (!user) return accountsEnabled() ? [] : null;
   if (seesAllClients(user.role)) return null;
   const rows = db
     .select({ clientId: clientMembers.clientId })
@@ -281,7 +296,7 @@ export async function canSeeClient(
   user: User | null,
   clientId: number,
 ): Promise<boolean> {
-  if (!user) return true;
+  if (!user) return !accountsEnabled();
   if (seesAllClients(user.role)) return true;
   const row = db
     .select({ clientId: clientMembers.clientId })
