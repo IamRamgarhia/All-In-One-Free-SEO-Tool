@@ -181,10 +181,11 @@ export async function loadGbpForClient(
         reviews = [];
       }
     }
+    const shown = await choosable(clientId, locations);
     return {
       ok: true,
-      accounts,
-      locations: await choosable(clientId, locations),
+      accounts: shown.length === locations.length ? accounts : [],
+      locations: shown,
       reviews,
       selectedLocation: locName,
     };

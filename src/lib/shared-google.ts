@@ -11,8 +11,11 @@ import { eq, inArray } from "drizzle-orm";
 import { db } from "@/db/client";
 import { clients } from "@/db/schema";
 import { isActionRequest } from "./action-guard";
+import { accountsEnabled } from "./auth";
+import { clientIdFromRequest } from "./client-context";
 import { scopedClientIds } from "./client-scope";
 import { listGbpAccounts, listGbpLocations, type GbpLocation } from "./gbp-api";
+import { listGscProperties, type GscProperty } from "./google-oauth";
 
 export type GoogleLink = "gscProperty" | "ga4PropertyId" | "gbpLocationName";
 
@@ -37,13 +40,32 @@ export async function mayUseLink(link: GoogleLink, value: string): Promise<boole
   return !(await isActionRequest()) || (await ownLinks(link))(value);
 }
 
+/** The Search Console properties to offer; `hidden` when some are left out. */
+export async function usableProperties(): Promise<{ properties: GscProperty[]; hidden: boolean }> {
+  const all = await listGscProperties().catch(() => []);
+  const own = await ownLinks("gscProperty");
+  const properties = all.filter((p) => own(p.siteUrl));
+  return { properties, hidden: properties.length < all.length };
+}
+
 /**
- * The client a value is saved on, when it is exactly one. A tool run from
- * the general tools page belongs to nobody, and the whole team sees those.
+ * Saves a run under a client that has the property, whatever page it was
+ * started from. With accounts, a run on a property that no client has is
+ * not saved: the whole team would see it.
  */
-export async function clientOfLink(link: GoogleLink, value: string): Promise<number | undefined> {
-  const rows = db.select({ id: clients.id }).from(clients).where(eq(clients[link], value)).all();
-  return rows.length === 1 ? rows[0].id : undefined;
+export async function saveUnderOwner(
+  siteUrl: string,
+  save: (clientId: number | undefined) => Promise<unknown>,
+): Promise<void> {
+  const owners = db
+    .select({ id: clients.id })
+    .from(clients)
+    .where(eq(clients.gscProperty, siteUrl))
+    .all()
+    .map((c) => c.id);
+  if (owners.length === 0 && accountsEnabled()) return;
+  const current = await clientIdFromRequest();
+  await save(owners.find((id) => id === current) ?? owners[0]);
 }
 
 /** Every listing the client's Google account reaches: its own, or the shared one. */

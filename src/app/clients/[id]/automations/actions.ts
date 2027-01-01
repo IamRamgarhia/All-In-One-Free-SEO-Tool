@@ -44,7 +44,6 @@ type ParsedSchedule = {
   config: Record<string, unknown>;
 };
 
-/** Read + validate the schedule form; shared by create and edit. */
 /** Somebody who may set it did: saving the rest of the form keeps it. */
 async function alreadyOnSchedule(formData: FormData, clientId: number, listing: string) {
   const [saved] = await db
@@ -59,6 +58,7 @@ async function alreadyOnSchedule(formData: FormData, clientId: number, listing: 
   return (saved?.config as Record<string, unknown> | null)?.gbp_location_name === listing;
 }
 
+/** Read + validate the schedule form; shared by create and edit. */
 async function parseScheduleForm(
   formData: FormData,
 ): Promise<{ ok: true; values: ParsedSchedule } | { ok: false; error: string }> {

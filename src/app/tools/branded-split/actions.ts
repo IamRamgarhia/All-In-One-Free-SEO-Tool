@@ -3,7 +3,7 @@
 import { fetchGscPerformance } from "@/lib/google-oauth";
 import { saveToolRun } from "@/lib/tool-runs";
 import { guardAction } from "@/lib/action-guard";
-import { clientOfLink, mayUseLink, NOT_YOURS } from "@/lib/shared-google";
+import { mayUseLink, NOT_YOURS, saveUnderOwner } from "@/lib/shared-google";
 
 export type BrandedRow = {
   query: string;
@@ -138,13 +138,15 @@ export async function runSplit(
         prevNonBrandedClicks: prevNonBranded,
       },
     };
-    await saveToolRun({
-      toolId: "branded-split",
-      clientId: await clientOfLink("gscProperty", site),
-      label: `${site} · branded ${brandedClicks} / non-branded ${nonBrandedClicks}`,
-      input: { site, brandTerms },
-      result,
-    }).catch(() => undefined);
+    await saveUnderOwner(site, (clientId) =>
+      saveToolRun({
+        toolId: "branded-split",
+        clientId,
+        label: `${site} · branded ${brandedClicks} / non-branded ${nonBrandedClicks}`,
+        input: { site, brandTerms },
+        result,
+      }),
+    ).catch(() => undefined);
     return result;
   } catch (err) {
     return { ok: false, error: (err as Error).message ?? "GSC fetch failed" };

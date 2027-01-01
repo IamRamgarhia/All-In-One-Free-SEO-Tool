@@ -9,14 +9,14 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { clientMembers, clients, toolFindings, toolRuns, users } from "@/db/schema";
 
-const request = vi.hoisted(() => ({ open: true, cookies: new Map<string, string>() }));
+const request = vi.hoisted(() => ({ open: true, referer: "", cookies: new Map<string, string>() }));
 vi.mock("next/headers", () => {
   const inside = <T>(value: T) => {
     if (!request.open) throw new Error("outside a request scope");
     return value;
   };
   return {
-    headers: async () => inside(new Headers({ "next-action": "x" })),
+    headers: async () => inside(new Headers({ "next-action": "x", referer: request.referer })),
     cookies: async () =>
       inside({
         get: (name: string) => ({ value: request.cookies.get(name) }),
@@ -28,7 +28,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 const loc = (name: string) => `accounts/1/locations/${name}`;
 /** What each Google account reaches: the shared one, and client 3's own. */
-const reach = vi.hoisted(() => ({ ownClient: 0 }));
+const reach = vi.hoisted(() => ({ ownClient: 0, website: null as string | null }));
 const of = (scope?: number) =>
   scope === reach.ownClient ? ["own", "ownSecond"] : ["theirs", "mine", "unlinked"];
 const asked = vi.hoisted(() => [] as string[]);
@@ -52,12 +52,19 @@ vi.mock("./gbp-api", async (original) => ({
   ...(await original<object>()),
   listGbpAccounts: async () => [{ name: "accounts/1", accountName: "a" }],
   listGbpLocations: async (o: { clientIdScope?: number }) =>
-    of(o.clientIdScope).map((n) => ({ name: loc(n), title: n })),
+    of(o.clientIdScope).map((n) => ({
+      name: loc(n),
+      title: n,
+      websiteUri: n === "unlinked" ? reach.website : null,
+    })),
   listGbpReviews: async (o: { locationName: string }) => {
     asked.push(o.locationName);
     return [];
   },
-  fetchGbpLocationSummary: async () => null,
+  fetchGbpLocationSummary: async (o: { locationName: string }) => {
+    asked.push(o.locationName);
+    return null;
+  },
 }));
 
 vi.mock("./traffic-drop", async (original) => ({
@@ -74,6 +81,7 @@ vi.stubGlobal("fetch", async (url: string) => {
 });
 
 const auth = await import("./auth");
+const { getSetting, setSetting } = await import("./settings-store");
 const people: Record<string, typeof users.$inferSelect> = {};
 const ids: Record<string, number> = {};
 const saved = (id: number) => db.select().from(clients).where(eq(clients.id, id)).get()!;
@@ -129,6 +137,7 @@ const sent: [string, (name: string) => Promise<{ ok: boolean } | null>][] = [
   ["read reviews", async (n) => (await import("@/app/tools/gbp-reply/actions")).fetchReviewsWithDrafts(loc(n), "b")],
   ["send a reply", async (n) => (await import("@/app/tools/gbp-reply/actions")).submitReply(null, form({ reviewName: `${loc(n)}/reviews/9`, comment: "Thank you!" }))],
   ["client reply", async (n) => (await import("@/app/gbp/actions")).postGbpReply({ clientId: ids.mine, reviewName: `${loc(n)}/reviews/9`, comment: "Thank you!" })],
+  ["check a listing", async (n) => (await import("@/app/gbp/actions")).pingGbpLocation({ clientId: ids.mine, locationName: loc(n) })],
   ["client reviews", async (n) => (await import("@/app/gbp/actions")).loadGbpForClient(ids.mine, loc(n))],
 ];
 
@@ -194,6 +203,37 @@ it("still runs in the background, and files a run under the property's client", 
   expect(db.select().from(toolRuns).all().map((r) => r.clientId)).toEqual([ids.theirs, ids.mine]);
 });
 
+it("does not leave a run where people without that property would see it", async () => {
+  const { runCannibalScan } = await import("@/app/tools/cannibalization/actions");
+  const savedFor = async (site: string) => {
+    db.delete(toolRuns).run();
+    await runCannibalScan(null, form({ site }));
+    return db.select().from(toolRuns).all().map((r) => r.clientId);
+  };
+  await auth.issueSession(people.owner);
+  request.referer = `http://localhost/tools?clientId=${ids.mine}`;
+  expect(await savedFor("theirs")).toEqual([ids.theirs]);
+  expect(await savedFor("unlinked")).toEqual([]);
+  request.referer = "";
+  // Two clients on one property: one of them, never everybody.
+  db.update(clients).set({ gscProperty: "theirs" }).where(eq(clients.id, ids.own)).run();
+  expect([ids.theirs, ids.own]).toContain((await savedFor("theirs"))[0]);
+  db.update(clients).set({ gscProperty: null }).where(eq(clients.id, ids.own)).run();
+});
+
+it("tells a member with nothing linked what to ask for", async () => {
+  db.update(clients).set({ gscProperty: null, gbpLocationName: null }).where(eq(clients.id, ids.mine)).run();
+  for (const page of [
+    await import("@/app/tools/cannibalization/page"),
+    await import("@/app/tools/branded-split/page"),
+    await import("@/app/tools/gsc-coverage/page"),
+    await import("@/app/tools/traffic-drop/page"),
+    await import("@/app/tools/gbp-reply/page"),
+  ])
+    expect(inspect(await page.default(), { depth: 30 })).toContain("NothingLinked");
+  db.update(clients).set({ gscProperty: "mine", gbpLocationName: loc("mine") }).where(eq(clients.id, ids.mine)).run();
+});
+
 it("keeps a schedule's listing that somebody else set, and accepts no other", async () => {
   const { createSchedule, updateSchedule } = await import("@/app/clients/[id]/automations/actions");
   const fields = (name: string, more = {}) =>
@@ -224,14 +264,22 @@ it("does not let a member reach another property by linking it to their client",
   expect(await link(ids.mine, "mine", null)).toEqual({ ok: true });
 
   const offered = await google.fetchGoogleProperties();
-  expect(offered).toMatchObject({ gsc: [{ siteUrl: "mine" }] });
+  expect(offered).toMatchObject({ gsc: [{ siteUrl: "mine" }], ga4: [] });
+  const { loadGbpForClient } = await import("@/app/gbp/actions");
+  expect(await loadGbpForClient(ids.mine)).toMatchObject({
+    accounts: [],
+    locations: [{ title: "mine" }],
+  });
 
   // The client's own Google account holds only listings that it reaches.
   const { listLocationChoices } = await import("@/app/gbp/c/[clientId]/reviews/actions");
   expect(await listLocationChoices(ids.mine)).toMatchObject({ locations: [{ title: "mine" }], hidden: 2 });
   expect(await listLocationChoices(ids.own)).toMatchObject({ locations: [{ title: "own" }, { title: "ownSecond" }], hidden: 0 });
   expect(await chooseLocation(ids.own, loc("theirs"))).toMatchObject({ ok: false });
+  const issue = (clientId: number) => ({ id: `gbp_listing_${clientId}` });
+  await setSetting("install_health.last", { at: "x", issues: [issue(ids.own), issue(ids.mine)] });
   expect(await chooseLocation(ids.own, loc("own"))).toMatchObject({ ok: true });
+  expect(await getSetting("install_health.last")).toMatchObject({ issues: [issue(ids.mine)] });
 
   await auth.issueSession(people.owner);
   expect(await link(ids.mine, "unlinked", null)).toEqual({ ok: true });
@@ -245,6 +293,22 @@ it("lets only those who see every client import sites from Google", async () => 
   expect(await importSelectedProperties({ keys: ["gsc:theirs"] })).toMatchObject({ imported: 0 });
   await auth.issueSession(people.owner);
   expect(await listImportableProperties()).toMatchObject({ ok: true, gscCount: 3 });
+});
+
+it("does not guess a listing by website when there are accounts", async () => {
+  // A member can change the website.
+  request.open = false;
+  const { tickGbpMonitor } = await import("./gbp-monitor");
+  reach.website = "https://guess.example";
+  const id = db
+    .insert(clients)
+    .values({ name: "guess", url: "https://guess.example", gbpUrl: "https://maps.example" })
+    .returning()
+    .get().id;
+  const outcome = (await tickGbpMonitor()).find((o) => o.clientId === id);
+  db.delete(clients).where(eq(clients.id, id)).run();
+  reach.website = null;
+  expect(outcome).toMatchObject({ ok: false, needsListing: true });
 });
 
 it("files reviews under the client whose listing they are on", async () => {

@@ -35,7 +35,7 @@ export type ReplyLocation = {
  * (franchise owners, etc).
  */
 export async function listReplyLocations(): Promise<
-  | { ok: true; locations: ReplyLocation[]; aiFailure?: AiFailure | null }
+  | { ok: true; locations: ReplyLocation[]; hidden: boolean; aiFailure?: AiFailure | null }
   | { ok: false; error: string }
 > {
   await guardAction("read");
@@ -43,14 +43,18 @@ export async function listReplyLocations(): Promise<
     const accounts = await listGbpAccounts();
     const own = await ownLinks("gbpLocationName");
     const out: ReplyLocation[] = [];
+    let hidden = false;
     for (const a of accounts) {
       const locs = await listGbpLocations({ accountName: a.name });
       for (const l of locs) {
-        if (!own(l.name)) continue;
+        if (!own(l.name)) {
+          hidden = true;
+          continue;
+        }
         out.push({ name: l.name, title: l.title || a.accountName });
       }
     }
-    return { ok: true, locations: out, aiFailure: lastAiFailure() };
+    return { ok: true, locations: out, hidden, aiFailure: lastAiFailure() };
   } catch (err) {
     return { ok: false, error: (err as Error).message };
   }

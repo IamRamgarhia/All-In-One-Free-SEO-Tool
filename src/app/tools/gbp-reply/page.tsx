@@ -4,6 +4,7 @@ import { MessageCircle } from "lucide-react";
 import { PageHeader } from "@/components/shell/page-header";
 import { listReplyLocations } from "./actions";
 import { ReplyClient } from "./client";
+import { NothingLinked } from "@/components/nothing-linked";
 
 export default async function GbpReplyPage() {
   const r = await listReplyLocations();
@@ -15,7 +16,9 @@ export default async function GbpReplyPage() {
         icon={MessageCircle}
         accent="emerald"
       />
-      {r.ok ? (
+      {r.ok && r.locations.length === 0 && r.hidden ? (
+        <NothingLinked what="Business Profile listing" />
+      ) : r.ok ? (
         <ReplyClient locations={r.locations} />
       ) : (
         <div className="glass-apple rounded-2xl p-5 text-sm text-rose-300">
