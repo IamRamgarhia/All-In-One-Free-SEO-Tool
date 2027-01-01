@@ -114,7 +114,7 @@ function Results({ result }: { result: NonNullable<IntersectState & { ok: true }
       <p className="text-[11px] text-muted-foreground">
         Read {stats.pagesRead} of {stats.candidatePages} candidate pages
         {stats.pagesUnreachable > 0 && (
-          <> · {stats.pagesUnreachable} could not be fetched</>
+          <> · {stats.pagesUnreachable} could not be read</>
         )}{" "}
         · checked against {result.yourDomain} and {competitors.length}{" "}
         competitor{competitors.length === 1 ? "" : "s"}.{" "}
@@ -133,7 +133,11 @@ function Results({ result }: { result: NonNullable<IntersectState & { ok: true }
         title="Link to a competitor, not to you"
         subtitle="Sorted by how many of your competitors each one links to. Start at the top."
         rows={gaps}
-        empty="Nothing came back as a gap. Either the searches found no pages linking to these competitors, or every page that did also links to you."
+        empty={
+          stats.pagesUnreachable || errors.length
+            ? "The comparison was incomplete. No gaps could be confirmed."
+            : "No gaps found on the pages checked."
+        }
         tone="emerald"
       />
 

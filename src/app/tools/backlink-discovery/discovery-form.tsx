@@ -93,8 +93,9 @@ export function DiscoveryForm() {
             </header>
             {state.result.links.length === 0 ? (
               <p className="px-5 py-6 text-sm text-muted-foreground">
-                No candidates found. Try a more popular domain or skip
-                crawl-to-confirm to widen the net.
+                {state.result.errors.length > 0
+                  ? "Discovery was incomplete. Try again later."
+                  : "No candidates found."}
               </p>
             ) : (
               <ul className="divide-y divide-white/[0.05]">

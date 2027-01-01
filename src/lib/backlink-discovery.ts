@@ -41,6 +41,7 @@
  */
 
 import { searchWeb } from "./link-prospector";
+import { detectCaptcha } from "./captcha-detect";
 import { capHtml } from "./html-text";
 import { guardedFetch } from "./url-guard";
 
@@ -76,6 +77,7 @@ export type DiscoveryResult = {
   candidates: number;
   verified: number;
   mentions: number;
+  pagesUnreachable: number;
   links: DiscoveredBacklink[];
   errors: string[];
 };
@@ -95,6 +97,7 @@ export async function discoverBacklinks(opts: {
       candidates: 0,
       verified: 0,
       mentions: 0,
+      pagesUnreachable: 0,
       links: [],
       errors: ["Invalid domain"],
     };
@@ -118,12 +121,14 @@ export async function discoverBacklinks(opts: {
       candidates: candidateList.length,
       verified: 0,
       mentions: candidateList.length,
+      pagesUnreachable: 0,
       links: candidateList.slice(0, limit),
       errors,
     };
   }
 
   const checked: DiscoveredBacklink[] = [];
+  let pagesUnreachable = 0;
   for (let i = 0; i < candidateList.length; i += 6) {
     const batch = candidateList.slice(i, i + 6);
     const results = await Promise.allSettled(
@@ -131,8 +136,15 @@ export async function discoverBacklinks(opts: {
     );
     for (const r of results) {
       if (r.status === "fulfilled" && r.value) checked.push(r.value);
+      else pagesUnreachable++;
     }
     if (checked.filter((l) => l.status === "verified").length >= limit) break;
+  }
+
+  if (pagesUnreachable) {
+    errors.push(
+      `Incomplete results: could not read ${pagesUnreachable} candidate ${pagesUnreachable === 1 ? "page" : "pages"}.`,
+    );
   }
 
   // Verified links first — a confirmed <a href> is worth more than a page
@@ -147,6 +159,7 @@ export async function discoverBacklinks(opts: {
     candidates: candidateList.length,
     verified: checked.filter((l) => l.status === "verified").length,
     mentions: checked.filter((l) => l.status === "mention").length,
+    pagesUnreachable,
     links: checked.slice(0, limit),
     errors,
   };
@@ -210,9 +223,9 @@ async function verifyLink(
   candidate: DiscoveredBacklink,
   target: string,
   signal?: AbortSignal,
-): Promise<DiscoveredBacklink> {
+): Promise<DiscoveredBacklink | null> {
   const page = await fetchPageHtml(candidate.url, signal);
-  if (!page) return candidate;
+  if (!page) return null;
 
   const hit = findLinkTo(page, target);
   return {
@@ -249,7 +262,8 @@ export async function fetchPageHtml(
       });
       if (!res.ok) return null;
       if (!/text\/html/i.test(res.headers.get("content-type") ?? "")) return null;
-      return capHtml(await res.text());
+      const html = capHtml(await res.text());
+      return !html.trim() || detectCaptcha(html).blocked ? null : html;
     } finally {
       clearTimeout(timeout);
       signal?.removeEventListener("abort", onAbort);
