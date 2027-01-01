@@ -198,6 +198,8 @@ function articleMissingAuthor(url: string, html: string): boolean {
       if (!hasType(node, /^(?:https?:\/\/schema\.org\/)?(?:\w*Article|BlogPosting|HowTo)$/i)) continue;
       article = true;
       for (const author of Array.isArray(node.author) ? node.author : [node.author]) {
+        // `"author": "Jane Doe"` is how many themes write it.
+        if (typeof author === "string" && author.trim()) return false;
         if (isEntity(author)) authors.push(author);
       }
     }
@@ -208,9 +210,10 @@ function articleMissingAuthor(url: string, html: string): boolean {
   );
 }
 
+/** Any type: schema.org has dozens of organisation subtypes, and some
+ * sites leave the type out. The name is what makes it a byline. */
 function namedAuthor(node: Entity): boolean {
-  return typeof node.name === "string" && !!node.name.trim() &&
-    hasType(node, /^(?:https?:\/\/schema\.org\/)?(?:Person|Organization)$/i);
+  return typeof node.name === "string" && !!node.name.trim();
 }
 
 /**
@@ -1546,7 +1549,7 @@ async function crawlSite(
   // depth. Within a level, pages are fetched `concurrency` at a time.
   let frontier: string[] = [homeUrl];
   visited.add(homeUrl);
-  const direct = new Map<string, FetchedPage>();
+  const servedAs = new Set<string>();
 
   // Sitemap URLs join the second level, alternating with the links on the
   // home page. They used to go in first and fill the visited list, so on
@@ -1596,9 +1599,11 @@ async function crawlSite(
         if (!page.headers.get("content-type")?.includes("html")) continue;
         // A link of theirs that forwards to Discord is not their page.
         if (!sameHost(page.finalUrl, origin)) continue;
-        if (page.status === 200 && page.url === page.finalUrl) {
-          direct.set(page.url, page);
-        }
+        // Two addresses that land on one page are one page. Not "if the
+        // HTML matches": a page with a token or a timestamp in it is
+        // different on every visit, and each alias would count again.
+        if (servedAs.has(page.finalUrl)) continue;
+        servedAs.add(page.finalUrl);
         results.push(page);
         // Report after each page so a caller can show real progress
         // rather than an indeterminate spinner. Never let a reporting
@@ -1657,14 +1662,7 @@ async function crawlSite(
   }
 
   return {
-    // Wait for all workers: a redirect can finish before its direct,
-    // same-origin target. Only drop it if both returned the same document.
-    pages: results.filter((page) => {
-      if (page.url === homeUrl || page.status !== 200 || page.url === page.finalUrl) return true;
-      const target = direct.get(page.finalUrl);
-      return !target || target.html !== page.html ||
-        target.headers.get("x-robots-tag") !== page.headers.get("x-robots-tag");
-    }),
+    pages: results,
     blockedByRobots,
     appliedDelayMs: delayMs,
     robotsUnreachable: policy.unreachable,

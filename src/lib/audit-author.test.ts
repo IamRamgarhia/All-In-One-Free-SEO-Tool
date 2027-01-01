@@ -27,6 +27,19 @@ it("requires a named author linked to the article", () => {
   expect(missing([{ "@type": "Article", author: { "@type": "Organization", name: " " } }])).toBe(true);
 });
 
+it.each([
+  "Jane Doe",
+  ["Jane Doe", "Sam Roe"],
+  { name: "Jane Doe" },
+  { "@type": "NewsMediaOrganization", name: "Daily" },
+])("accepts the other ways sites write an author: %j", (author) => {
+  expect(missing([{ "@type": "BlogPosting", author }])).toBe(false);
+});
+
+it.each(["", " ", null, [], { "@type": "Person" }])("still reports an empty author: %j", (author) => {
+  expect(missing([{ "@type": "BlogPosting", author }])).toBe(true);
+});
+
 it.each(["WebApplication", "ProfilePage", "AboutPage", "CollectionPage"])(
   "lets %s override the blog path but not an explicit article", (type) => {
     const page = { "@type": type };
