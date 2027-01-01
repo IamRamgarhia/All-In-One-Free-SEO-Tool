@@ -3,6 +3,7 @@
 import { fetchGscPerformance } from "@/lib/google-oauth";
 import { saveToolRun } from "@/lib/tool-runs";
 import { guardAction } from "@/lib/action-guard";
+import { clientOfLink, mayUseLink, NOT_YOURS } from "@/lib/shared-google";
 
 export type BrandedRow = {
   query: string;
@@ -53,6 +54,7 @@ export async function runSplit(
   const site = String(formData.get("site") ?? "").trim();
   const brandRaw = String(formData.get("brandTerms") ?? "").trim();
   if (!site) return { ok: false, error: "Pick a GSC property." };
+  if (!(await mayUseLink("gscProperty", site))) return { ok: false, error: NOT_YOURS };
   if (!brandRaw)
     return { ok: false, error: "Add at least one brand term (comma-separated)." };
 
@@ -138,6 +140,7 @@ export async function runSplit(
     };
     await saveToolRun({
       toolId: "branded-split",
+      clientId: await clientOfLink("gscProperty", site),
       label: `${site} · branded ${brandedClicks} / non-branded ${nonBrandedClicks}`,
       input: { site, brandTerms },
       result,

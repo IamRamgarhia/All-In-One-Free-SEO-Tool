@@ -193,6 +193,8 @@ export type SettingKey =
    * implying it is live. See lib/install-health.ts.
    */
   | "install_health.last"
+  /** Ids of clients whose reviews the last check could not place. */
+  | "gbp_monitor.needs_listing"
   | "mcp.access_token"
   /**
    * A second bearer token for the same endpoint, allowed to call only the

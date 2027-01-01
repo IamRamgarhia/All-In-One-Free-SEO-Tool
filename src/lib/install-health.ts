@@ -45,7 +45,7 @@
  * implying it is live.
  */
 
-import { and, count, desc, eq, gte, isNotNull, lt, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
   agentActions,
@@ -144,6 +144,7 @@ export async function runHealthChecks(): Promise<HealthIssue[]> {
   const results = await Promise.all([
     safe(checkWordPressBridges),
     safe(checkSearchConsole),
+    safe(checkListings),
     safe(checkStaleFixQueue),
     safe(checkNothingCompleted),
     safe(checkRankData),
@@ -261,6 +262,41 @@ async function checkSearchConsole(): Promise<HealthIssue[]> {
     fixLabel: "See Search Console status",
     clientId: i.clientId,
     clientName: i.clientName,
+  }));
+}
+
+export const listingIssueId = (clientId: number) => `gbp_listing_${clientId}`;
+
+/** Takes one off the stored list, once it has been put right. */
+export async function forgetIssue(id: string): Promise<void> {
+  const { getSetting, setSetting } = await import("./settings-store");
+  const stored = await getSetting<{ at: string; issues: HealthIssue[] }>("install_health.last");
+  if (!stored?.issues?.some((i) => i.id === id)) return;
+  await setSetting("install_health.last", {
+    ...stored,
+    issues: stored.issues.filter((i) => i.id !== id),
+  });
+}
+
+/** Clients whose reviews are not checked, because nobody said which listing is theirs. */
+async function checkListings(): Promise<HealthIssue[]> {
+  const { getSetting } = await import("./settings-store");
+  const ids = (await getSetting<number[]>("gbp_monitor.needs_listing")) ?? [];
+  if (ids.length === 0) return [];
+  const rows = await db
+    .select({ id: clients.id, name: clients.name })
+    .from(clients)
+    // One may have been chosen since that check.
+    .where(and(inArray(clients.id, ids), isNull(clients.gbpLocationName)));
+  return rows.map((c) => ({
+    id: listingIssueId(c.id),
+    severity: "stalled" as const,
+    title: `${c.name}: Google reviews are not being checked`,
+    evidence: "Nobody has chosen which Business Profile listing belongs to this client.",
+    fixHref: `/gbp/c/${c.id}/reviews`,
+    fixLabel: "Choose the listing",
+    clientId: c.id,
+    clientName: c.name,
   }));
 }
 

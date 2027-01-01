@@ -20,6 +20,7 @@ import {
 import { recordToolRun } from "@/lib/tool-findings";
 import { trafficDropFindings } from "@/lib/tool-finding-builders";
 import { guardAction } from "@/lib/action-guard";
+import { clientOfLink, mayUseLink, NOT_YOURS } from "@/lib/shared-google";
 
 const inputSchema = z.object({
   siteUrl: z.string().trim().min(3),
@@ -43,10 +44,14 @@ export async function runDiagnostic(
       error: parsed.error.issues[0]?.message ?? "Invalid input",
     };
   }
+  if (!(await mayUseLink("gscProperty", parsed.data.siteUrl))) {
+    return { ok: false, error: NOT_YOURS };
+  }
   const r = await diagnoseTrafficDrop({ siteUrl: parsed.data.siteUrl });
   if (!r.ok && r.error) return { ok: false, error: r.error };
   await recordToolRun({
     toolId: "traffic-drop",
+    clientId: await clientOfLink("gscProperty", parsed.data.siteUrl),
     label: parsed.data.siteUrl,
     input: { siteUrl: parsed.data.siteUrl },
     result: { ok: true, result: r },

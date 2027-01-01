@@ -6,6 +6,7 @@ import { db } from "@/db/client";
 import { clients, dailySchedules, type NewDailySchedule } from "@/db/schema";
 import { isGbpLocationName } from "@/lib/gbp-api";
 import { guardAction } from "@/lib/action-guard";
+import { mayUseListing, NOT_YOURS } from "@/lib/shared-google";
 
 export type CreateScheduleState =
   | { ok: true; id: number }
@@ -44,6 +45,20 @@ type ParsedSchedule = {
 };
 
 /** Read + validate the schedule form; shared by create and edit. */
+/** Somebody who may set it did: saving the rest of the form keeps it. */
+async function alreadyOnSchedule(formData: FormData, clientId: number, listing: string) {
+  const [saved] = await db
+    .select({ config: dailySchedules.configJson })
+    .from(dailySchedules)
+    .where(
+      and(
+        eq(dailySchedules.id, Number(formData.get("scheduleId")) || 0),
+        eq(dailySchedules.clientId, clientId),
+      ),
+    );
+  return (saved?.config as Record<string, unknown> | null)?.gbp_location_name === listing;
+}
+
 async function parseScheduleForm(
   formData: FormData,
 ): Promise<{ ok: true; values: ParsedSchedule } | { ok: false; error: string }> {
@@ -127,6 +142,14 @@ async function parseScheduleForm(
       error:
         "The GBP location must look like accounts/…/locations/… — or leave it empty to use the client's listing.",
     };
+  }
+  if (
+    kind === "gbp_post" &&
+    gbpLocationName &&
+    !(await alreadyOnSchedule(formData, clientId, gbpLocationName)) &&
+    !(await mayUseListing(clientId, gbpLocationName))
+  ) {
+    return { ok: false, error: NOT_YOURS };
   }
   if (kind === "gbp_post") {
     const [client] = await db

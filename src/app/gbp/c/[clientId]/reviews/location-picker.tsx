@@ -69,7 +69,9 @@ export function LocationPicker({
         <ul className="mt-3 space-y-1.5">
           {choices.locations.length === 0 && (
             <li className="text-xs text-muted-foreground">
-              The connected Google account manages no listings.
+              {choices.hidden > 0
+                ? "No listing is linked to this client yet. Ask someone who sees every client to choose it."
+                : "The connected Google account manages no listings."}
             </li>
           )}
           {choices.locations.map((loc) => (

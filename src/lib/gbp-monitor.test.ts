@@ -170,6 +170,12 @@ describe("the line on the automations screen", () => {
   });
 
   it("says nothing rather than 0 of 0", () => {
+    expect(
+      summariseGbp([
+        { clientId: 1, ok: true, reviews: 4, findings: 0 },
+        { clientId: 2, ok: false, needsListing: true },
+      ]),
+    ).toMatch(/^1 profile checked, nothing outstanding\. 1 client has no listing chosen/);
     expect(summariseGbp([])).toBeNull();
     expect(summariseGbp(null)).toBeNull();
   });

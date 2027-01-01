@@ -6,12 +6,14 @@ import { PageHeader } from "@/components/shell/page-header";
 import { listGscProperties } from "@/lib/google-oauth";
 import { TrafficDropForm } from "./traffic-drop-form";
 import { assertSignedIn } from "@/lib/client-scope";
+import { ownLinks } from "@/lib/shared-google";
 
 export default async function TrafficDropPage() {
   await assertSignedIn();
   let properties: { siteUrl: string }[] = [];
   try {
-    properties = await listGscProperties();
+    const own = await ownLinks("gscProperty");
+    properties = (await listGscProperties()).filter((p) => own(p.siteUrl));
   } catch {
     properties = [];
   }

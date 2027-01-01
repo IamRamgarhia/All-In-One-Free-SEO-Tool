@@ -357,6 +357,11 @@ export async function replyToGbpReview(opts: {
   comment: string;
   clientIdScope?: number;
 }): Promise<{ ok: boolean; error?: string }> {
+  // It becomes the address. Anything else in it, dots and slashes above all,
+  // could lead to a review of another listing than the one that was checked.
+  if (!/^accounts\/[\w-]+\/locations\/[\w-]+\/reviews\/[\w=-]+$/.test(opts.reviewName)) {
+    return { ok: false, error: "That is not a review name." };
+  }
   const token = await getAccessToken(opts.clientIdScope);
   const res = await fetch(
     `https://mybusiness.googleapis.com/v4/${opts.reviewName}/reply`,
