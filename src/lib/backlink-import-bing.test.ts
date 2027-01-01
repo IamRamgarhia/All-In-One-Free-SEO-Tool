@@ -13,23 +13,29 @@ let bing: {
   pages: string[];
   /** The links of one page of results, for one of the client's pages. */
   links: (target: string, page: number) => string[];
-  totalPages: number;
+  /** How many pages of results Bing says there are, if it does. */
+  totalPages?: number;
+  countPages: number;
 };
 let asked: string[] = [];
+let signals: unknown[] = [];
 
 beforeEach(async () => {
   await setSetting("bing.api_key", "key");
   db.delete(clients).run();
   id = db.insert(clients).values({ name: "mine", url: SITE }).returning().get().id;
   asked = [];
+  signals = [];
   bing = {
     sites: [{ Url: SITE, IsVerified: true }],
     pages: [SITE],
     links: () => ["http://example.com/page1.html"],
     totalPages: 1,
+    countPages: 1,
   };
-  vi.stubGlobal("fetch", async (input: string) => {
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
     const url = new URL(input);
+    signals.push(init?.signal);
     const method = url.pathname.split("/").pop();
     asked.push(`${method} ${url.searchParams.get("page") ?? ""}`.trim());
     if (method === "GetUserSites") return Response.json({ d: bing.sites });
@@ -37,8 +43,11 @@ beforeEach(async () => {
       return Response.json({
         d: {
           __type: "LinkCounts:#Microsoft.Bing.Webmaster.Api",
-          Links: bing.pages.map((Url) => ({ Count: 14, Url })),
-          TotalPages: 1,
+          Links: bing.pages
+            .slice(Number(url.searchParams.get("page")) * 50)
+            .slice(0, 50)
+            .map((Url, i) => ({ Count: i, Url })),
+          TotalPages: bing.countPages,
         },
       });
     try {
@@ -92,10 +101,16 @@ it("leaves a disavowed link as it is", async () => {
   expect(row(bad)?.status).toBe("disavow");
 });
 
-it("brings a lost link back with a clean record", async () => {
-  const lost = known("http://example.com/page1.html", { status: "lost", missStreak: 2 });
+it("does not take Bing's word over what our own check saw", async () => {
+  // Bing's list can be old; lost-link-check.ts opened the page and looked.
+  const old = new Date(0);
+  const address = "http://example.com/page1.html";
+  const lost = known(address, { status: "lost", missStreak: 2, lastSeen: old });
   expect(await importBingBacklinks(id)).toMatchObject({ added: 0, updated: 1 });
-  expect(row(lost)).toMatchObject({ status: "active", missStreak: 0 });
+  expect(row(lost)).toMatchObject({ status: "lost", missStreak: 2, lastSeen: old });
+  db.update(backlinks).set({ status: "active", missStreak: 1 }).run();
+  await importBingBacklinks(id);
+  expect(row(lost)).toMatchObject({ status: "active", missStreak: 1, lastSeen: old });
 });
 
 it("knows a link it already has by another spelling of the address", async () => {
@@ -142,12 +157,69 @@ it("says so when Bing refuses, instead of reporting no links", async () => {
   });
 });
 
+it("starts with the pages that have the most links, whatever list they are on", async () => {
+  bing.pages = Array.from({ length: 100 }, (_, i) => `${SITE}${i}`);
+  bing.countPages = 2;
+  const targets: string[] = [];
+  bing.links = (target) => (targets.push(target), []);
+  await importBingBacklinks(id);
+  expect(asked.filter((a) => a.startsWith("GetLinkCounts"))).toHaveLength(2);
+  expect(targets).toHaveLength(50);
+  expect(targets).toContain(`${SITE}49`);
+  expect(targets).toContain(`${SITE}99`);
+  expect(targets).not.toContain(`${SITE}0`);
+});
+
+it.each([6, undefined])("says there may be more when it stops at five lists of %s", async (total) => {
+  bing.totalPages = total;
+  bing.links = (_target, page) => [`https://l${page}.example/`];
+  expect(await importBingBacklinks(id)).toMatchObject({
+    added: 5,
+    note: expect.stringContaining("there may be more links"),
+  });
+});
+
+it("counts a page it could read only partly as read", async () => {
+  bing.totalPages = 2;
+  bing.links = (_target, page) => {
+    if (page === 1) throw new Error();
+    return ["https://l.example/"];
+  };
+  const note = expect.stringContaining("1 page could not be read in full");
+  expect(await importBingBacklinks(id)).toMatchObject({ ok: true, added: 1, scannedPages: 1, note });
+  // Only the client's own links came before the refusal: not "rejected every request".
+  bing.links = (_target, page) => {
+    if (page === 1) throw new Error();
+    return [`${SITE}own`];
+  };
+  expect(await importBingBacklinks(id)).toMatchObject({ ok: true, added: 0, scannedPages: 1, note });
+});
+
+it("gives up on a request that gets no answer", async () => {
+  await importBingBacklinks(id);
+  expect(signals.length).toBeGreaterThan(2);
+  for (const signal of signals) expect(signal).toBeInstanceOf(AbortSignal);
+});
+
 it("does not promise that another run goes further than this one", async () => {
   bing.pages = Array.from({ length: 60 }, (_, i) => `${SITE}${i}`);
+  bing.countPages = 2;
   const { note, scannedPages } = await importBingBacklinks(id);
   expect(scannedPages).toBe(50);
   expect(note).toContain("there may be more links");
   expect(note).not.toContain("Run it again");
+});
+
+it("uses the client's own address when Bing has several verified", async () => {
+  bing.sites = [
+    { Url: "http://mine.example/", IsVerified: true },
+    { Url: SITE, IsVerified: true },
+  ];
+  const { resolveBingSite } = await import("./backlink-import-bing");
+  expect(await resolveBingSite("https://mine.example/shop")).toEqual({ siteUrl: SITE });
+  // Verified matters more: Bing shares nothing about the others.
+  bing.sites[1].IsVerified = false;
+  expect(await resolveBingSite(SITE)).toEqual({ siteUrl: "http://mine.example/" });
 });
 
 it("uses the verified one when Bing lists the site twice", async () => {

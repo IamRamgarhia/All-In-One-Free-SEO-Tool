@@ -50,6 +50,34 @@ it.each([403, 429, 503])("does not hold a page that answers %i against the link"
   expect(db.select().from(tasks).all()).toEqual([]);
 });
 
+it("checks a link it missed once before the rest", async () => {
+  // In random order alone, a second look could take months to come.
+  Object.assign(reply, { status: 200, html: '<a href="https://mine.example/">us</a>' });
+  const { clientId, targetUrl } = link()!;
+  for (let i = 0; i < 400; i++)
+    db.insert(backlinks)
+      .values({
+        clientId,
+        targetUrl,
+        sourceUrl: `https://fine.example/${i}`,
+        sourceDomain: "x",
+        lastSeen: new Date(0),
+        missStreak: i < 10 ? 1 : 0,
+      })
+      .run();
+  expect((await runLostLinkCheck()).checked).toBe(100);
+  expect(db.select().from(backlinks).all().filter((l) => l.missStreak > 0)).toEqual([]);
+});
+
+it("does not ask twice for the same lost link", async () => {
+  Object.assign(reply, { status: 404, html: "" });
+  await runLostLinkCheck();
+  db.update(backlinks).set({ status: "active", lastSeen: new Date(0) }).run();
+  await setSetting("lost_link_runner.last_run", 0);
+  await runLostLinkCheck();
+  expect(db.select().from(tasks).all()).toHaveLength(1);
+});
+
 it("gets to the other links when many pages are blocked for good", async () => {
   // A run takes 100. Oldest first, the blocked ones would fill every run.
   Object.assign(reply, { status: 200, html: '<a href="https://mine.example/">us</a>' });
@@ -60,13 +88,15 @@ it("gets to the other links when many pages are blocked for good", async () => {
       .values({ clientId, targetUrl, sourceUrl, sourceDomain: "x", lastSeen: new Date(lastSeen) })
       .run();
   for (let i = 0; i < 120; i++) add(`${blocked}${i}`, 0);
+  db.update(backlinks).set({ missStreak: 1 }).run();
+  for (let i = 0; i < 120; i++) add(`${blocked}new${i}`, 0);
   for (let i = 0; i < 60; i++) add(`https://fine.example/${i}`, 1000);
   // One of them is the link every test starts with.
   expect((await runLostLinkCheck()).checked).toBeGreaterThan(1);
 });
 
-it("still calls a link lost when its page is gone or no longer has it", async () => {
-  Object.assign(reply, { status: 404, html: "" });
+it.each([404, 410, 200])("still calls a link lost when its page answers %i without it", async (status) => {
+  Object.assign(reply, { status, html: "nothing here" });
   expect(await runLostLinkCheck()).toEqual({ checked: 1, lost: 1 });
   expect(link()).toMatchObject({ status: "lost" });
 });

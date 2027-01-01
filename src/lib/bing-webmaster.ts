@@ -238,6 +238,14 @@ function pick(obj: Record<string, unknown>, ...names: string[]): unknown {
   return undefined;
 }
 
+/** One page of results. `totalPages` is null when Bing does not say. */
+export type BingPage<T> = { rows: T[]; totalPages: number | null };
+
+function totalPagesOf(d: unknown): number | null {
+  const total = d && typeof d === "object" && pick(d as Record<string, unknown>, "TotalPages");
+  return typeof total === "number" ? total : null;
+}
+
 /** `d` is an array, `{ Links: [...] }`, or `{ Details: [...] }` for GetUrlLinks. */
 function unwrap(d: unknown): unknown[] {
   if (Array.isArray(d)) return d;
@@ -260,14 +268,14 @@ function unwrap(d: unknown): unknown[] {
 export async function getBingLinkCounts(opts: {
   siteUrl: string;
   page?: number;
-}): Promise<BingLinkCount[]> {
+}): Promise<BingPage<BingLinkCount>> {
   type R = { d: unknown };
   const data = await bingFetch<R>("GetLinkCounts", {
     siteUrl: opts.siteUrl,
     page: opts.page ?? 0,
   });
 
-  return unwrap(data.d)
+  const rows = unwrap(data.d)
     .map((row) => {
       const r = row as Record<string, unknown>;
       const url = pick(r, "Url", "url", "TargetUrl");
@@ -278,6 +286,7 @@ export async function getBingLinkCounts(opts: {
       };
     })
     .filter((r) => r.url.length > 0);
+  return { rows, totalPages: totalPagesOf(data.d) };
 }
 
 export type BingInboundLink = {
@@ -297,7 +306,7 @@ export async function getBingInboundLinks(opts: {
   /** A page on the user's site to get inbound links for. */
   targetUrl: string;
   page?: number;
-}): Promise<{ links: BingInboundLink[]; totalPages: number | null }> {
+}): Promise<BingPage<BingInboundLink>> {
   type R = { d: unknown };
   const data = await bingFetch<R>("GetUrlLinks", {
     siteUrl: opts.siteUrl,
@@ -305,7 +314,7 @@ export async function getBingInboundLinks(opts: {
     page: opts.page ?? 0,
   });
 
-  const links = unwrap(data.d)
+  const rows = unwrap(data.d)
     .map((row) => {
       const r = row as Record<string, unknown>;
       const sourceUrl = pick(r, "Url", "url", "SourceUrl");
@@ -319,8 +328,7 @@ export async function getBingInboundLinks(opts: {
       };
     })
     .filter((r) => r.sourceUrl.length > 0);
-  const total = data.d && pick(data.d as Record<string, unknown>, "TotalPages");
-  return { links, totalPages: typeof total === "number" ? total : null };
+  return { rows, totalPages: totalPagesOf(data.d) };
 }
 
 /** Exposed so the parsing can be fixture-tested without a network call. */
