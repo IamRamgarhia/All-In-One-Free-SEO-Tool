@@ -109,7 +109,7 @@ export async function listToolRuns(opts: {
   toolId?: string;
   clientId?: number | null;
   limit?: number;
-  /** Limits the rows to what the user may see: `rowScope()`. */
+  /** Limits the rows to what the user may see: `toolRunScope()`. */
   scope?: SQL;
 }): Promise<ToolRun[]> {
   const conditions = [opts.scope];
@@ -136,17 +136,17 @@ export async function getToolRun(id: number): Promise<ToolRun | null> {
   return row ?? null;
 }
 
-export async function deleteToolRun(id: number): Promise<void> {
-  await db.delete(toolRuns).where(eq(toolRuns.id, id));
+export async function deleteToolRun(id: number, scope?: SQL): Promise<void> {
+  await db.delete(toolRuns).where(and(scope, eq(toolRuns.id, id)));
 }
 
-export async function togglePin(id: number): Promise<void> {
+export async function toggleRunPin(id: number, scope?: SQL): Promise<void> {
   const r = await getToolRun(id);
   if (!r) return;
   await db
     .update(toolRuns)
     .set({ pinned: !r.pinned })
-    .where(eq(toolRuns.id, id));
+    .where(and(scope, eq(toolRuns.id, id)));
 }
 
 /** Bulk-clear all unpinned runs for a tool. */

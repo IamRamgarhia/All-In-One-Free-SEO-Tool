@@ -14,9 +14,11 @@ import { LogLinkForm } from "@/app/backlinks/log-link-form";
 import { setBacklinkStatus, deleteBacklink } from "@/app/backlinks/actions";
 import { ClientInfoCard } from "@/components/client-info-card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { clientScope } from "@/lib/client-scope";
+import { clientScope, seesEveryClient } from "@/lib/client-scope";
 import { BingBacklinkImport } from "@/app/backlinks/bing-import";
 import { getBingApiKey } from "@/lib/bing-webmaster";
+import { AccessNotice } from "@/components/access-notice";
+import { EVERY_CLIENT_ONLY } from "@/lib/workspace-key";
 
 const statusTone: Record<string, string> = {
   active: "bg-emerald-500/15 text-emerald-300 ring-emerald-500/30",
@@ -123,10 +125,16 @@ export default async function PerClientBacklinksPage({
         }}
       />
 
-      <BingBacklinkImport
-        clientId={client.id}
-        hasKey={(await getBingApiKey()) !== null}
-      />
+      {(await seesEveryClient()) ? (
+        <BingBacklinkImport
+          clientId={client.id}
+          hasKey={(await getBingApiKey()) !== null}
+        />
+      ) : (
+        <AccessNotice title="Import from Bing Webmaster Tools">
+          {EVERY_CLIENT_ONLY}
+        </AccessNotice>
+      )}
 
       <LogLinkForm clientId={client.id} defaultTargetUrl={client.url} />
 

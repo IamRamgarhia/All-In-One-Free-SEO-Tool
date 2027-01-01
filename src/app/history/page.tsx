@@ -7,7 +7,8 @@ import { db } from "@/db/client";
 import { clients, toolRuns } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
 import { TOOL_LABELS } from "@/lib/tool-runs";
-import { clientScope, rowScope } from "@/lib/client-scope";
+import { clientScope } from "@/lib/client-scope";
+import { toolRunScope } from "@/lib/workspace-key";
 import { HistoryClient } from "./client";
 
 type SearchParams = {
@@ -30,7 +31,7 @@ export default async function HistoryPage({
     .where(await clientScope())
     .orderBy(clients.name);
 
-  const ownRuns = await rowScope(toolRuns.clientId);
+  const ownRuns = await toolRunScope();
   const runs = await db
     .select()
     .from(toolRuns)

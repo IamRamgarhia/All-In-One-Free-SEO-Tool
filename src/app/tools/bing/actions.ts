@@ -13,9 +13,11 @@ import {
 } from "@/lib/bing-webmaster";
 import { saveToolRun } from "@/lib/tool-runs";
 import { guardAction } from "@/lib/action-guard";
+import { seesEveryClient } from "@/lib/client-scope";
+import { EVERY_CLIENT_ONLY } from "@/lib/workspace-key";
 
 export async function saveBingKey(formData: FormData): Promise<void> {
-  await guardAction("edit", formData.get("clientId"));
+  await guardAction("settings");
   const key = String(formData.get("key") ?? "").trim();
   if (!key) return;
   await setSetting("bing.api_key", key);
@@ -23,7 +25,7 @@ export async function saveBingKey(formData: FormData): Promise<void> {
 }
 
 export async function clearBingKey(): Promise<void> {
-  await guardAction("edit");
+  await guardAction("settings");
   await deleteSetting("bing.api_key");
   revalidatePath("/tools/bing");
 }
@@ -62,6 +64,7 @@ export async function fetchBingInsights(
   formData: FormData,
 ): Promise<BingInsightsState> {
   await guardAction("read", formData.get("clientId"));
+  if (!(await seesEveryClient())) return { ok: false, error: EVERY_CLIENT_ONLY };
   const parsed = insightsSchema.safeParse({
     siteUrl: formData.get("siteUrl"),
   });
@@ -127,6 +130,7 @@ export async function submitBingUrls(
   formData: FormData,
 ): Promise<BingSubmitState> {
   await guardAction("edit", formData.get("clientId"));
+  if (!(await seesEveryClient())) return { ok: false, error: EVERY_CLIENT_ONLY };
   const parsed = submitSchema.safeParse({
     siteUrl: formData.get("siteUrl"),
     urls: formData.get("urls"),
@@ -153,6 +157,7 @@ export async function fetchBingSites(): Promise<
   { ok: true; sites: Array<{ url: string; verified: boolean }> } | { ok: false; error: string }
 > {
   await guardAction("read");
+  if (!(await seesEveryClient())) return { ok: false, error: EVERY_CLIENT_ONLY };
   try {
     const sites = await listBingSites();
     return {

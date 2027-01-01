@@ -24,7 +24,7 @@ const NOT_A_CLIENTS_ROW = new Set([
   "createProposal", "buildProposal",
   "deleteOneItem", "removeFeed", "toggleFeed",
   // Entries of a built-in list, or ids on the client's own connected site.
-  "generateGuestPost", "suggestGuestPostTitles", "pushImageAltFix", "fetchYandexReport",
+  "generateGuestPost", "suggestGuestPostTitles", "pushImageAltFix",
 ]);
 
 function walk(dir: string): string[] {
@@ -85,8 +85,9 @@ describe("server action guard coverage", () => {
         ]
           .map((m) => m[1])
           .filter((id) => !/^clientIds?$/.test(id) && !body.includes(`guardAction("edit", formData.get("${id}"))`));
-        // Or the query itself asks for the row AND the client.
-        const inQuery = /\.clientId, clientId\)|ownItem\(itemId, clientId\)|canSeeClient\(/.test(body);
+        // Or the query itself asks for the row AND the client, or only someone
+        // who sees every client gets this far.
+        const inQuery = /\.clientId, clientId\)|ownItem\(itemId, clientId\)|canSeeClient\(|if \(!\(await seesEveryClient\(\)\)\) return/.test(body);
         if (ids.length > 0 && !/guardRow\(/.test(body) && !inQuery) {
           unchecked.push(`${file} → ${name} (${[...new Set(ids)].join(", ")})`);
         }
