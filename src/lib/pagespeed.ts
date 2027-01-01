@@ -1,5 +1,5 @@
 import { getSetting } from "./settings-store";
-import { psiHttpFailure, psiNetworkFailure } from "./psi-error";
+import { psiBodyFailure, psiHttpFailure, psiNetworkFailure } from "./psi-error";
 
 /**
  * PageSpeed Insights API — free, 25,000 requests/day. The user can paste a
@@ -112,7 +112,9 @@ export async function scanCwv(opts: {
   }
 
   type PsiResponse = {
+    error?: { code?: number; message?: string };
     lighthouseResult?: {
+      runtimeError?: { code?: string };
       categories?: Record<string, { score: number | null }>;
       audits?: Record<
         string,
@@ -133,6 +135,7 @@ export async function scanCwv(opts: {
       >;
     };
     loadingExperience?: {
+      origin_fallback?: boolean;
       metrics?: Record<
         string,
         { percentile?: number; category?: string }
@@ -140,14 +143,21 @@ export async function scanCwv(opts: {
     };
   };
 
-  const data = (await res.json()) as PsiResponse;
-  const cats = data.lighthouseResult?.categories ?? {};
-  const audits = data.lighthouseResult?.audits ?? {};
-
-  out.performance = scoreToInt(cats["performance"]?.score);
-  out.accessibility = scoreToInt(cats["accessibility"]?.score);
-  out.bestPractices = scoreToInt(cats["best-practices"]?.score);
-  out.seo = scoreToInt(cats["seo"]?.score);
+  const data: PsiResponse | null = await res.json().catch(() => null);
+  if (data?.error || data?.lighthouseResult?.runtimeError) {
+    out.error = psiBodyFailure(data).message;
+    return out;
+  }
+  const cats = data?.lighthouseResult?.categories ?? {};
+  const audits = data?.lighthouseResult?.audits ?? {};
+  out.performance = lighthouseScore(cats.performance?.score);
+  if (out.performance === null) {
+    out.error = "PageSpeed returned no performance measurement.";
+    return out;
+  }
+  out.accessibility = lighthouseScore(cats.accessibility?.score);
+  out.bestPractices = lighthouseScore(cats["best-practices"]?.score);
+  out.seo = lighthouseScore(cats.seo?.score);
 
   // Resource-summary audit: per-type byte weight + total
   const rsItems = (audits["resource-summary"]?.details?.items ?? []) as {
@@ -182,7 +192,6 @@ export async function scanCwv(opts: {
   }
 
   out.lcpMs = round(audits["largest-contentful-paint"]?.numericValue);
-  out.inpMs = round(audits["interaction-to-next-paint"]?.numericValue);
   const clsRaw = audits["cumulative-layout-shift"]?.numericValue;
   out.cls = typeof clsRaw === "number" ? Math.round(clsRaw * 100) : null;
   out.ttfbMs = round(audits["server-response-time"]?.numericValue);
@@ -225,43 +234,46 @@ export async function scanCwv(opts: {
     .sort((a, b) => (b.savingsMs ?? 0) - (a.savingsMs ?? 0))
     .slice(0, 8);
 
-  // Overall verdict — Google's CWV thresholds
-  out.overall = verdict(out);
+  /* Only URL-level CrUX percentiles count toward the verdict. TBT is a lab metric. */
+  const metrics = data?.loadingExperience?.origin_fallback
+    ? undefined
+    : data?.loadingExperience?.metrics;
+  const p75 = (key: string) => round(metrics?.[key]?.percentile);
+  out.inpMs =
+    p75("INTERACTION_TO_NEXT_PAINT") ??
+    p75("INTERACTION_TO_NEXT_PAINT_MS");
+  out.overall = verdict(
+    p75("LARGEST_CONTENTFUL_PAINT_MS"),
+    out.inpMs,
+    p75("CUMULATIVE_LAYOUT_SHIFT_SCORE"),
+  );
   out.ok = true;
   return out;
 }
 
-function scoreToInt(s: number | null | undefined): number | null {
-  if (typeof s !== "number") return null;
+export function lighthouseScore(
+  s: number | null | undefined,
+): number | null {
+  if (typeof s !== "number" || !Number.isFinite(s) || s < 0 || s > 1)
+    return null;
   return Math.round(s * 100);
 }
+
 function round(v: number | undefined): number | null {
-  return typeof v === "number" ? Math.round(v) : null;
+  return typeof v === "number" && Number.isFinite(v) && v >= 0
+    ? Math.round(v)
+    : null;
 }
 
 function verdict(
-  r: Omit<CwvScanResult, "overall" | "ok" | "error">,
-): "pass" | "needs_improvement" | "fail" {
-  // Google CWV thresholds: LCP ≤2500 good, ≤4000 needs improvement
-  // INP ≤200 good, ≤500 NI; CLS ≤0.1 good, ≤0.25 NI
-  let goods = 0;
-  let bads = 0;
-  const lcp = r.lcpMs;
-  if (lcp !== null) {
-    if (lcp <= 2500) goods++;
-    else if (lcp > 4000) bads++;
-  }
-  const inp = r.inpMs;
-  if (inp !== null) {
-    if (inp <= 200) goods++;
-    else if (inp > 500) bads++;
-  }
-  const cls = r.cls;
-  if (cls !== null) {
-    if (cls <= 10) goods++;
-    else if (cls > 25) bads++;
-  }
-  if (bads > 0) return "fail";
-  if (goods >= 2) return "pass";
-  return "needs_improvement";
+  lcp: number | null,
+  inp: number | null,
+  cls: number | null,
+): CwvScanResult["overall"] {
+  if (lcp === null || inp === null || cls === null) return null;
+  /* PSI reports CrUX CLS in hundredths. */
+  if (lcp > 4000 || inp > 500 || cls > 25) return "fail";
+  return lcp <= 2500 && inp <= 200 && cls <= 10
+    ? "pass"
+    : "needs_improvement";
 }

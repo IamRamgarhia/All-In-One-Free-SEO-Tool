@@ -73,10 +73,7 @@ export async function runLocalCwv(
       return { ok: false, error: result.error, failure: result.failure };
     await recordToolRun({
       toolId: "local-cwv",
-      // The label records how it was ACTUALLY measured, not what was
-      // asked for. A run that fell back to the local browser is not the
-      // same measurement as a PSI run — PSI reads real-user field data
-      // where it exists — and the history would have claimed otherwise.
+      // Record the actual lab runner, including local fallbacks.
       label: `${url} · ${device} · ${result.source ?? mode}`,
       input: parsed.data,
       result: { ok: true, result },

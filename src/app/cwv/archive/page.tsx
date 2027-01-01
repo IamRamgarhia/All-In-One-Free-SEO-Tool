@@ -33,7 +33,6 @@ export default async function CwvArchivePage({
       lcpMs: cwvReports.lcpMs,
       inpMs: cwvReports.inpMs,
       cls: cwvReports.cls,
-      overall: cwvReports.overall,
       scannedAt: cwvReports.scannedAt,
       clientName: clients.name,
       clientId: cwvReports.clientId,
@@ -96,11 +95,13 @@ export default async function CwvArchivePage({
             >
               <span
                 className={`inline-flex h-7 w-12 items-center justify-center rounded-md text-xs font-bold ring-1 ring-inset ${
-                  r.overall === "pass"
-                    ? "bg-emerald-500/15 text-emerald-300 ring-emerald-500/30"
-                    : r.overall === "needs_improvement"
-                      ? "bg-amber-500/15 text-amber-300 ring-amber-500/30"
-                      : "bg-rose-500/15 text-rose-300 ring-rose-500/30"
+                  r.performance === null
+                    ? "bg-muted text-muted-foreground ring-border"
+                    : r.performance >= 90
+                      ? "bg-emerald-500/15 text-emerald-300 ring-emerald-500/30"
+                      : r.performance >= 50
+                        ? "bg-amber-500/15 text-amber-300 ring-amber-500/30"
+                        : "bg-rose-500/15 text-rose-300 ring-rose-500/30"
                 }`}
               >
                 {r.performance ?? "?"}
@@ -112,7 +113,7 @@ export default async function CwvArchivePage({
                 <p className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
                   <span>{r.strategy}</span>
                   <span>
-                    LCP {r.lcpMs ?? "?"}ms · INP {r.inpMs ?? "?"}ms · CLS{" "}
+                    INP (field p75) {r.inpMs === null ? "—" : `${r.inpMs}ms`} · Lab: LCP {r.lcpMs ?? "?"}ms · CLS{" "}
                     {r.cls !== null ? (r.cls / 100).toFixed(3) : "?"}
                   </span>
                   <span>{new Date(r.scannedAt).toLocaleString()}</span>
