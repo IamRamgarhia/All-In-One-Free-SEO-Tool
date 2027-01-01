@@ -12,12 +12,13 @@
  * LLM call needed. Runs as part of onboarding's plan generation.
  */
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, notExists } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
   audits,
   auditIssues,
-  clients,
+  taskChats,
+  taskChatEvents,
   tasks,
   type Task,
 } from "@/db/schema";
@@ -148,6 +149,9 @@ export type QuickWinTask = Omit<
   "id" | "createdAt" | "updatedAt" | "assignedUserId" | "completedByUserId"
 >;
 
+const rationale =
+  "Quick win from the latest audit — high impact, low effort. Fix these first to unlock the bigger work.";
+
 /**
  * Build (but do not insert) the list of quick-win tasks for a client
  * based on the latest completed audit.
@@ -158,23 +162,27 @@ export async function buildQuickWinTasks(opts: {
   /** Cap the number of quick-wins to keep the "Fix today" list short. */
   limit?: number;
 }): Promise<QuickWinTask[]> {
+  return latestQuickWins(opts) ?? [];
+}
+
+function latestQuickWins(opts: { clientId: number; startDate?: Date; limit?: number }) {
   const limit = opts.limit ?? 10;
   const start = opts.startDate ?? new Date();
 
-  const [latest] = await db
+  const latest = db
     .select({ id: audits.id })
     .from(audits)
     .where(
       and(eq(audits.clientId, opts.clientId), eq(audits.status, "completed"), eq(audits.kind, "crawler")),
     )
-    .orderBy(desc(audits.completedAt))
-    .limit(1);
-  if (!latest) return [];
+    .orderBy(desc(audits.completedAt), desc(audits.id))
+    .get();
+  if (!latest) return null;
 
   // Infrastructure rows out — this produced "Write a meta description for
   // /cdn-cgi/l/email-protection" as a "Fix today" quick win.
   const issues = withoutInfrastructure(
-    await db
+    db
       .select({
         type: auditIssues.type,
         severity: auditIssues.severity,
@@ -187,7 +195,8 @@ export async function buildQuickWinTasks(opts: {
           eq(auditIssues.auditId, latest.id),
           eq(auditIssues.status, "new"),
         ),
-      ),
+      )
+      .all(),
   );
 
   const scored = rankQuickWins(issues);
@@ -195,21 +204,19 @@ export async function buildQuickWinTasks(opts: {
   // Dedupe: only one task per (type, url) pair so we don't spam if the
   // same issue lands on a hundred URLs.
   const seen = new Set<string>();
-  const planRef = `quick-wins-${start.toISOString().slice(0, 10)}`;
   const out: QuickWinTask[] = [];
   for (const i of scored) {
     if (out.length >= limit) break;
     const cfg = QUICK_WIN_TYPES[i.type];
     if (!cfg) continue;
-    const dedupeKey = `${i.type}::${i.url}`;
+    const dedupeKey = `quick:${i.type}:${i.url}`;
     if (seen.has(dedupeKey)) continue;
     seen.add(dedupeKey);
     out.push({
       clientId: opts.clientId,
       title: cfg.title(i.message, i.url),
       description: i.url,
-      whyItMatters:
-        "Quick win from the latest audit — high impact, low effort. Fix these first to unlock the bigger work.",
+      whyItMatters: rationale,
       priority: "high",
       status: "todo",
       dueDate: new Date(start.getTime() + 86_400_000),
@@ -217,44 +224,87 @@ export async function buildQuickWinTasks(opts: {
       estimatedMinutes: cfg.minutes,
       actualMinutes: null,
       toolPath: "/keywords",
-    source: "quick_win",
-      sourceRef: planRef,
+      source: "quick_win",
+      sourceRef: dedupeKey,
     });
   }
 
   return out;
 }
 
-/**
- * Insert the quick-win tasks for a client, replacing any prior open
- * quick-wins so re-running the detector doesn't pile duplicates.
- */
+// Older runs stored only the date. Recover the finding from the original
+// label and URL, ignoring the changing error message on broken links.
+function originalType({ description, title }: Task) {
+  if (!description) return;
+  return Object.keys(QUICK_WIN_TYPES).find((type) => {
+    const label = QUICK_WIN_TYPES[type].title("", description);
+    return title === label || (type === "broken_link" && title.startsWith(label + " ("));
+  });
+}
+
+// SQLite timestamps have second precision, so check editable fields too.
+function untouched(task: Task, type: string) {
+  return (
+    task.status === "todo" && task.updatedAt.getTime() === task.createdAt.getTime() &&
+    task.priority === "high" && task.whyItMatters === rationale &&
+    task.estimatedMinutes === QUICK_WIN_TYPES[type].minutes &&
+    task.actualMinutes === null && task.recurringInterval === null &&
+    task.assignedUserId === null && task.completedByUserId === null &&
+    task.toolPath === "/keywords" &&
+    task.dueDate?.getTime() === task.createdAt.getTime() + 86_400_000
+  );
+}
+
 export async function applyQuickWins(opts: {
   clientId: number;
   limit?: number;
 }): Promise<{ created: number }> {
-  const newTasks = await buildQuickWinTasks(opts);
-  if (newTasks.length === 0) return { created: 0 };
+  const created = db.transaction((tx) => {
+    const startDate = new Date();
+    const candidates = latestQuickWins({ ...opts, startDate });
+    if (!candidates) return 0;
 
-  // Wipe prior open quick-wins so re-running is idempotent
-  const { sql } = await import("drizzle-orm");
-  await db
-    .delete(tasks)
-    .where(
-      sql`${tasks.clientId} = ${opts.clientId} AND ${tasks.source} = 'quick_win' AND ${tasks.status} = 'todo'`,
-    );
+    const pending = new Map(candidates.map((t) => [t.sourceRef, t]));
+    const open = tx.select().from(tasks).where(and(
+      eq(tasks.clientId, opts.clientId),
+      eq(tasks.source, "quick_win"),
+      inArray(tasks.status, ["todo", "in_progress"]),
+    )).all();
+    const stale: number[] = [];
+    for (const task of open) {
+      const type = originalType(task);
+      const inferred = type && `quick:${type}:${task.description}`;
+      const ref = task.sourceRef?.startsWith("quick:") ? task.sourceRef : inferred;
+      if (!ref || pending.delete(ref)) continue;
+      if (type && ref === inferred && untouched(task, type)) stale.push(task.id);
+    }
 
-  await db.insert(tasks).values(newTasks);
+    if (stale.length) {
+      // Both tables cascade on deletion, including standalone attachments.
+      tx.delete(tasks).where(and(
+        inArray(tasks.id, stale),
+        notExists(tx.select().from(taskChats).where(eq(taskChats.taskId, tasks.id))),
+        notExists(tx.select().from(taskChatEvents).where(eq(taskChatEvents.taskId, tasks.id))),
+      )).run();
+    }
+    if (pending.size) {
+      tx.insert(tasks).values(Array.from(pending.values(), (task) => ({
+        ...task, createdAt: startDate, updatedAt: startDate,
+      }))).run();
+    }
+    return pending.size;
+  }, { behavior: "immediate" });
+  if (!created) return { created };
 
   await logActivity({
     kind: "task.created",
-    message: `Added ${newTasks.length} quick-win tasks from the latest audit.`,
+    message: `Added ${created} quick-win tasks from the latest audit.`,
     level: "success",
     clientId: opts.clientId,
     entityType: "quick_wins",
   });
 
-  return { created: newTasks.length };
+  return { created };
 }
 
 /**
@@ -276,6 +326,3 @@ export async function countOpenQuickWins(clientId: number): Promise<number> {
   void sql;
   return rows.length;
 }
-
-// Avoid linter warning on unused import
-void clients;
