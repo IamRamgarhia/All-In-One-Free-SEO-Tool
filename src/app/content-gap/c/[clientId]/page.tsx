@@ -8,6 +8,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { db } from "@/db/client";
+import { assertClientParam } from "@/lib/client-scope";
 import { clients } from "@/db/schema";
 import { SetupPrompt } from "@/components/setup-prompt";
 import { PageHeader } from "@/components/shell/page-header";
@@ -21,6 +22,7 @@ export default async function PerClientContentGapPage({
   params: Promise<{ clientId: string }>;
 }) {
   const { clientId: cidStr } = await params;
+  await assertClientParam(cidStr);
   const clientId = Number(cidStr);
   if (!Number.isFinite(clientId)) notFound();
 

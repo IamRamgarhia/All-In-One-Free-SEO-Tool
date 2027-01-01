@@ -1,7 +1,7 @@
 import { db } from "@/db/client";
 import { clients } from "@/db/schema";
 import { comparePeriodHalves } from "./period-compare";
-import { isNotNull } from "drizzle-orm";
+import { isNotNull, and, type SQL } from "drizzle-orm";
 import {
   getGa4OrganicTraffic,
   getGscQuickWins,
@@ -40,11 +40,14 @@ export type PortfolioMover = {
   deltaPct: number | null;
 };
 
-export async function getPortfolioTraffic(): Promise<PortfolioTraffic> {
+export async function getPortfolioTraffic(
+  /** Limits the clients to what the user may see: `rowScope()`. */
+  scope?: SQL,
+): Promise<PortfolioTraffic> {
   const linked = await db
     .select()
     .from(clients)
-    .where(isNotNull(clients.ga4PropertyId));
+    .where(and(isNotNull(clients.ga4PropertyId), scope));
 
   if (linked.length === 0) {
     return {
@@ -149,11 +152,12 @@ export type PortfolioQuickWin = GscKeyword & {
 
 export async function getPortfolioQuickWins(opts?: {
   limit?: number;
+  scope?: SQL;
 }): Promise<PortfolioQuickWin[]> {
   const linked = await db
     .select()
     .from(clients)
-    .where(isNotNull(clients.gscProperty));
+    .where(and(isNotNull(clients.gscProperty), opts?.scope));
 
   if (linked.length === 0) return [];
 

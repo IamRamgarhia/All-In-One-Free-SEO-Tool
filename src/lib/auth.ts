@@ -1,8 +1,8 @@
 /**
  * Accounts, passwords, sessions and roles.
  *
- * Node runtime only. The edge half lives in session-token.ts; see its
- * header for why the work is split.
+ * Node runtime only. The cookie itself is signed and read in
+ * session-token.ts.
  *
  * The design decision worth stating up front: **accounts are opt-in.**
  * An install with zero rows in `users` behaves exactly as it did before
@@ -110,11 +110,10 @@ export function accountsEnabled(): boolean {
 /**
  * Call after creating the first user.
  *
- * The env var is the load-bearing part: middleware reads it to decide
- * whether to demand a session, and it runs in a sandbox that can't ask
- * the database. Without this line the very first owner would register
- * successfully and the whole app would stay wide open until the next
- * restart — the gate would exist but not be closed.
+ * The proxy reads the env var to decide whether to demand a session.
+ * Without this line it would learn that there are accounts only the next
+ * time it asks /api/auth/mode, up to half a minute after the first owner
+ * registered.
  */
 export function markAccountsEnabled(): void {
   accountsEnabledCache = true;
@@ -173,18 +172,17 @@ export async function clearSession(): Promise<void> {
 /**
  * The current user, or null.
  *
- * This is where the edge check gets its teeth: middleware proved the
- * cookie was authentic, this proves the user still exists, is still
- * active, and hasn't changed their password since the token was issued.
+ * Not only an authentic cookie: the user still exists, is still active,
+ * and hasn't changed their password since the token was issued.
  */
 export async function currentUser(): Promise<User | null> {
   if (!accountsEnabled()) return null;
+  return sessionUser((await cookies()).get(SESSION_COOKIE)?.value);
+}
 
-  const jar = await cookies();
-  const claims = await verifySession(
-    jar.get(SESSION_COOKIE)?.value,
-    ensureSessionSecret(),
-  );
+/** Whose session this cookie is, or null when it no longer counts. */
+export async function sessionUser(token: string | undefined): Promise<User | null> {
+  const claims = await verifySession(token, ensureSessionSecret());
   if (!claims) return null;
 
   const user = db.select().from(users).where(eq(users.id, claims.userId)).get();
@@ -252,6 +250,19 @@ export function canManageSettings(role: Role): boolean {
   return role === "owner";
 }
 
+/**
+ * May this request see a settings page?
+ *
+ * Every page under /settings asks before it reads anything. The layout asks
+ * too, but Next renders a page alongside its layout, so a refusal there
+ * alone still sent the page, integration tokens included.
+ */
+export async function maySeeSettings(): Promise<boolean> {
+  if (!accountsEnabled()) return true;
+  const me = await currentUser();
+  return me !== null && canManageSettings(me.role);
+}
+
 /** Can they change anything at all, or are they here to look? */
 export function canEdit(role: Role): boolean {
   return role !== "viewer";
@@ -267,7 +278,9 @@ export function canEdit(role: Role): boolean {
 export async function visibleClientIds(
   user: User | null,
 ): Promise<number[] | null> {
-  if (!user) return null; // solo mode — everything is visible
+  // No user means solo mode, where everything is visible, or a session that
+  // was revoked, which sees nothing.
+  if (!user) return accountsEnabled() ? [] : null;
   if (seesAllClients(user.role)) return null;
   const rows = db
     .select({ clientId: clientMembers.clientId })
@@ -281,7 +294,7 @@ export async function canSeeClient(
   user: User | null,
   clientId: number,
 ): Promise<boolean> {
-  if (!user) return true;
+  if (!user) return !accountsEnabled();
   if (seesAllClients(user.role)) return true;
   const row = db
     .select({ clientId: clientMembers.clientId })

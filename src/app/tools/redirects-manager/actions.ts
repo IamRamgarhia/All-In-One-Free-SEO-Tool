@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import { redirectRules, notFoundLog } from "@/db/schema";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 export async function addRule(formData: FormData) {
   await guardAction("edit", formData.get("clientId"));
@@ -31,7 +32,7 @@ export async function addRule(formData: FormData) {
 }
 
 export async function deleteRule(id: number) {
-  await guardAction("edit");
+  await guardRow("edit", redirectRules, id);
   await db.delete(redirectRules).where(eq(redirectRules.id, id));
   revalidatePath("/tools/redirects-manager");
 }
@@ -61,6 +62,7 @@ export async function record404(formData: FormData) {
 
 export async function resolve404(formData: FormData) {
   await guardAction("edit", formData.get("clientId"));
+  await guardRow("edit", notFoundLog, formData.get("id"));
   const id = Number(formData.get("id"));
   const targetUrl = String(formData.get("targetUrl") ?? "").trim();
   if (!Number.isFinite(id) || !targetUrl) return { ok: false as const };
@@ -85,7 +87,7 @@ export async function resolve404(formData: FormData) {
 }
 
 export async function deleteNotFound(id: number) {
-  await guardAction("edit");
+  await guardRow("edit", notFoundLog, id);
   await db.delete(notFoundLog).where(eq(notFoundLog.id, id));
   revalidatePath("/tools/redirects-manager");
 }

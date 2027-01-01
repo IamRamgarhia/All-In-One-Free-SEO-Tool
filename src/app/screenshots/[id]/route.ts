@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { readFile } from "node:fs/promises";
 import { db } from "@/db/client";
-import { serpScreenshots } from "@/db/schema";
+import { keywords, serpScreenshots } from "@/db/schema";
+import { canAccessClient } from "@/lib/client-scope";
 
 export const dynamic = "force-dynamic";
 
@@ -17,11 +18,14 @@ export async function GET(
   }
 
   const [row] = await db
-    .select({ filePath: serpScreenshots.filePath })
+    .select({ filePath: serpScreenshots.filePath, clientId: keywords.clientId })
     .from(serpScreenshots)
+    .innerJoin(keywords, eq(keywords.id, serpScreenshots.keywordId))
     .where(eq(serpScreenshots.id, sid))
     .limit(1);
-  if (!row) return new NextResponse("Not found", { status: 404 });
+  if (!row || !(await canAccessClient(row.clientId))) {
+    return new NextResponse("Not found", { status: 404 });
+  }
 
   let buffer: Buffer;
   try {

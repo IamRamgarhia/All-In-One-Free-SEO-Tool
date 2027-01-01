@@ -16,6 +16,8 @@ import { db } from "@/db/client";
 import { serpFeatureSnapshots, type NewSerpFeatureSnapshot } from "@/db/schema";
 import { scanSerp } from "./serp-scanner";
 import { logActivity } from "./activity";
+import { keywords } from "@/db/schema";
+import { sql, type SQL } from "drizzle-orm";
 
 function normalizeDomain(input: string | null | undefined): string {
   if (!input) return "";
@@ -137,7 +139,12 @@ export async function captureSerpSnapshot(opts: {
     }
 
     if (shifts.length > 0) {
+      const [keyword] = await db
+        .select({ clientId: keywords.clientId })
+        .from(keywords)
+        .where(eq(keywords.id, opts.keywordId ?? 0));
       await logActivity({
+        clientId: keyword?.clientId,
         kind: "rank.changed",
         message: `SERP shift on "${opts.query}": ${shifts.join("; ")}`,
         level: shifts.some((s) => s.includes("lost") || s.includes("dropped"))
@@ -153,11 +160,27 @@ export async function captureSerpSnapshot(opts: {
 }
 
 /**
+ * Alerts used to be written without their client, which shows them to the
+ * whole team. Gives each of those the client of its keyword.
+ */
+export async function assignAlertsToClients(): Promise<void> {
+  await db.run(sql`
+    UPDATE activity_log SET client_id = (
+      SELECT k.client_id FROM serp_feature_snapshots s
+      JOIN keywords k ON k.id = s.keyword_id
+      WHERE s.id = activity_log.entity_id
+    )
+    WHERE entity_type = 'serp_features' AND client_id IS NULL`);
+}
+
+/**
  * Find queries where the user ranks in positions 2-5 and a competitor owns
  * a featured snippet. These are the "low-hanging" snippet-takeover targets.
  */
 export async function findFeaturedSnippetOpportunities(opts: {
   ourDomain: string;
+  /** Limits the rows to what the user may see: `rowScope()`. */
+  scope?: SQL;
 }): Promise<
   {
     query: string;
@@ -174,6 +197,7 @@ export async function findFeaturedSnippetOpportunities(opts: {
   const all = await db
     .select()
     .from(serpFeatureSnapshots)
+    .where(opts.scope)
     .orderBy(serpFeatureSnapshots.capturedAt);
   const latest = new Map<string, (typeof all)[number]>();
   for (const s of all) {
@@ -211,7 +235,7 @@ export async function findFeaturedSnippetOpportunities(opts: {
 /**
  * Aggregate AIO + PAA presence across all snapshots for a dashboard view.
  */
-export async function summarizeSerpFeatures(): Promise<{
+export async function summarizeSerpFeatures(scope?: SQL): Promise<{
   total: number;
   withAio: number;
   withFeatured: number;
@@ -234,6 +258,7 @@ export async function summarizeSerpFeatures(): Promise<{
   const all = await db
     .select()
     .from(serpFeatureSnapshots)
+    .where(scope)
     .orderBy(serpFeatureSnapshots.capturedAt);
   const latest = new Map<string, (typeof all)[number]>();
   for (const s of all) {
@@ -278,10 +303,10 @@ export async function summarizeSerpFeatures(): Promise<{
   };
 }
 
-export async function listAllPaaQuestions(): Promise<
+export async function listAllPaaQuestions(scope?: SQL): Promise<
   { question: string; firstSeenIn: string; count: number }[]
 > {
-  const all = await db.select().from(serpFeatureSnapshots);
+  const all = await db.select().from(serpFeatureSnapshots).where(scope);
   const counts = new Map<string, { firstSeenIn: string; count: number }>();
   for (const s of all) {
     for (const q of s.paaQuestions ?? []) {

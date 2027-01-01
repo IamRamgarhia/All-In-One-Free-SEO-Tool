@@ -2,12 +2,12 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { History } from "lucide-react";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, and } from "drizzle-orm";
 import { db } from "@/db/client";
 import { clients, toolRuns } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
 import { TOOL_LABELS } from "@/lib/tool-runs";
-import { clientScope } from "@/lib/client-scope";
+import { clientScope, rowScope } from "@/lib/client-scope";
 import { HistoryClient } from "./client";
 
 type SearchParams = {
@@ -30,19 +30,25 @@ export default async function HistoryPage({
     .where(await clientScope())
     .orderBy(clients.name);
 
-  let q = db.select().from(toolRuns).$dynamic();
-  if (filterTool) q = q.where(eq(toolRuns.toolId, filterTool));
-  if (filterClient !== null)
-    q = q.where(eq(toolRuns.clientId, filterClient));
-
-  const runs = await q
+  const ownRuns = await rowScope(toolRuns.clientId);
+  const runs = await db
+    .select()
+    .from(toolRuns)
+    .where(
+      and(
+        ownRuns,
+        filterTool ? eq(toolRuns.toolId, filterTool) : undefined,
+        filterClient === null ? undefined : eq(toolRuns.clientId, filterClient),
+      ),
+    )
     .orderBy(desc(toolRuns.pinned), desc(toolRuns.createdAt))
     .limit(200);
 
   // Tool counts for the filter chips
   const allRunsForCounts = await db
     .select({ toolId: toolRuns.toolId })
-    .from(toolRuns);
+    .from(toolRuns)
+    .where(ownRuns);
   const toolCounts = new Map<string, number>();
   for (const r of allRunsForCounts) {
     toolCounts.set(r.toolId, (toolCounts.get(r.toolId) ?? 0) + 1);

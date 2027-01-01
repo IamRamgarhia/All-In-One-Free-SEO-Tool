@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { and, asc, eq } from "drizzle-orm";
 import { ArrowLeft, CalendarRange, Download } from "lucide-react";
 import { db } from "@/db/client";
+import { assertClientParam } from "@/lib/client-scope";
 import { clients, tasks } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
 import { groupPlanByWeek } from "@/lib/plan-view";
@@ -29,7 +30,8 @@ export default async function ClientPlanPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const clientId = Number.parseInt(id, 10);
+  await assertClientParam(id);
+  const clientId = Number(id);
   if (!Number.isInteger(clientId)) notFound();
 
   const [client] = await db

@@ -7,7 +7,7 @@ import { clients, outreachTemplates } from "@/db/schema";
 import { asc, desc } from "drizzle-orm";
 import { PageHeader } from "@/components/shell/page-header";
 import { TEMPLATE_VARIABLES } from "@/lib/outreach";
-import { clientScope } from "@/lib/client-scope";
+import { clientScope, rowScope } from "@/lib/client-scope";
 import {
   deleteOutreachTemplate,
   seedDefaultTemplatesIfEmpty,
@@ -21,6 +21,7 @@ export default async function OutreachTemplatesPage() {
     db
       .select()
       .from(outreachTemplates)
+      .where(await rowScope(outreachTemplates.clientId))
       .orderBy(desc(outreachTemplates.updatedAt)),
     db
       .select({ id: clients.id, name: clients.name })

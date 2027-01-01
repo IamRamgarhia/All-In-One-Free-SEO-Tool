@@ -3,10 +3,10 @@ export const dynamic = "force-dynamic";
 import { asc } from "drizzle-orm";
 import { Bookmark } from "lucide-react";
 import { db } from "@/db/client";
-import { clients } from "@/db/schema";
+import { annotations as annotationsTable, clients } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
 import { listAllAnnotations } from "@/lib/annotations-store";
-import { clientScope } from "@/lib/client-scope";
+import { clientScope, rowScope } from "@/lib/client-scope";
 import { AnnotationsClient } from "./client";
 
 export default async function AnnotationsPage() {
@@ -16,7 +16,10 @@ export default async function AnnotationsPage() {
     .where(await clientScope())
     .orderBy(asc(clients.name));
 
-  const annotations = await listAllAnnotations({ limit: 300 });
+  const annotations = await listAllAnnotations({
+    limit: 300,
+    scope: await rowScope(annotationsTable.clientId),
+  });
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">

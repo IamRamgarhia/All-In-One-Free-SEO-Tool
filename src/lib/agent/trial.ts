@@ -32,7 +32,7 @@
  *     up by the loop-closing step like any other.
  */
 
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
 import { db } from "@/db/client";
 import { agentActions } from "@/db/schema";
 import { TRIAL_SIZE, type TrialResult } from "./trial-shared";
@@ -65,14 +65,15 @@ export type TrialCandidate = {
 export async function trialCandidates(
   limit: number = TRIAL_SIZE,
   clientId?: number,
+  /** Limits the rows to what the user may see: `rowScope()`. */
+  scope?: SQL,
 ): Promise<TrialCandidate[]> {
-  const where = clientId
-    ? and(
-        eq(agentActions.status, "queued"),
-        eq(agentActions.risk, "safe"),
-        eq(agentActions.clientId, clientId),
-      )
-    : and(eq(agentActions.status, "queued"), eq(agentActions.risk, "safe"));
+  const where = and(
+    eq(agentActions.status, "queued"),
+    eq(agentActions.risk, "safe"),
+    clientId ? eq(agentActions.clientId, clientId) : undefined,
+    scope,
+  );
 
   return db
     .select({
@@ -105,8 +106,13 @@ export async function runTrial(opts: {
   approve: (actionId: number) => Promise<{ ok: boolean; error?: string }>;
   limit?: number;
   clientId?: number;
+  scope?: SQL;
 }): Promise<TrialResult> {
-  const candidates = await trialCandidates(opts.limit ?? TRIAL_SIZE, opts.clientId);
+  const candidates = await trialCandidates(
+    opts.limit ?? TRIAL_SIZE,
+    opts.clientId,
+    opts.scope,
+  );
 
   if (candidates.length === 0) {
     return {
@@ -185,7 +191,7 @@ export function describeTrial(
  * Used to word the offer. "14 changes have been waiting 68 days" is a
  * reason to press a button; "review pending actions" is not.
  */
-export async function trialOffer(): Promise<{
+export async function trialOffer(scope?: SQL): Promise<{
   waiting: number;
   oldestDays: number | null;
 } | null> {
@@ -196,6 +202,7 @@ export async function trialOffer(): Promise<{
       and(
         inArray(agentActions.status, ["queued"]),
         eq(agentActions.risk, "safe"),
+        scope,
       ),
     );
 

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Calendar, Inbox } from "lucide-react";
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/db/client";
+import { assertClientParam } from "@/lib/client-scope";
 import { clients, publishQueue } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
 import { QueueList } from "./queue-list";
@@ -15,6 +16,7 @@ export default async function ClientQueuePage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  await assertClientParam(id);
   const clientId = Number(id);
   if (!Number.isFinite(clientId)) notFound();
 
