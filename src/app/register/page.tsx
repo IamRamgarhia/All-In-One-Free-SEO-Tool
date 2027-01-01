@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { accountsEnabled } from "@/lib/auth";
+import { passedWorkspacePassword } from "@/lib/workspace-password";
 import { AccountForm } from "./account-form";
 
 /**
@@ -9,8 +10,9 @@ import { AccountForm } from "./account-form";
  */
 export const dynamic = "force-dynamic";
 
-export default function RegisterPage() {
+export default async function RegisterPage() {
   if (accountsEnabled()) redirect("/login");
+  if (!(await passedWorkspacePassword())) redirect("/login?next=/register");
 
   return (
     <AccountForm

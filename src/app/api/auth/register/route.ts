@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { accountsEnabled, issueSession, registerUser } from "@/lib/auth";
 import { acceptInvite } from "@/lib/invites";
+import { passedWorkspacePassword } from "@/lib/workspace-password";
 import { db } from "@/db/client";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -10,7 +11,8 @@ export const dynamic = "force-dynamic";
 /**
  * Creates an account, in exactly two situations:
  *
- *   - no accounts exist yet → whoever registers becomes the owner
+ *   - no accounts exist yet → whoever registers becomes the owner; when
+ *     APP_PASSWORD is set, only after signing in with it
  *   - a valid invite token is presented → they get the invited role
  *
  * Anything else is refused. Without that rule this endpoint would be an
@@ -48,6 +50,16 @@ export async function POST(req: Request) {
           "This instance already has accounts. Ask the owner for an invite link.",
       },
       { status: 403 },
+    );
+  }
+
+  if (!(await passedWorkspacePassword())) {
+    return NextResponse.json(
+      {
+        error:
+          "Sign in with the workspace password first, then create the owner account.",
+      },
+      { status: 401 },
     );
   }
 
