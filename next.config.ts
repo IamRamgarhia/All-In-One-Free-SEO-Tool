@@ -65,7 +65,11 @@ const nextConfig: NextConfig = {
   // Playwright reads this by a path the tracer cannot see. Without it no
   // browser starts in the Docker image: no rank checks, no rendering.
   outputFileTracingIncludes: {
-    "/*": ["./node_modules/.pnpm/playwright-core@*/node_modules/playwright-core/browsers.json"],
+    "/*": [
+      "./node_modules/.pnpm/playwright-core@*/node_modules/playwright-core/browsers.json",
+      // Read by path in lib/pdf-text.ts.
+      "./src/lib/fonts/*",
+    ],
   },
   outputFileTracingExcludes: {
     /**

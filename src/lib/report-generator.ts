@@ -630,9 +630,9 @@ export async function generateReportPdf(
   // Zero-config: when files are absent (the default), the report uses
   // PDFKit's built-in Helvetica family and looks identical to before.
   const { registerInterFonts } = await import("./report-fonts");
+  makeTextPrintable(doc);
   const hasInter = registerInterFonts(doc);
   if (hasInter) doc.font("Body");
-  makeTextPrintable(doc);
 
   // ═════════════════════════════════════════════════════════════════
   // Cover page (NEW — Reports v2): full-bleed brand gradient, big-
@@ -1902,7 +1902,14 @@ function drawCoverPage(
   }
 
   // Bottom-left: client name + URL
-  const bottomY = H - padY - 90;
+  // The name can take several lines. They grow upwards, clear of the period
+  // on the right, so the lines below stay on the page.
+  const nameWidth = W - padX * 2 - 130;
+  doc.font("Helvetica-Bold").fontSize(24);
+  const extraLines =
+    doc.heightOfString(opts.clientName, { width: nameWidth, lineGap: 2 }) -
+    doc.heightOfString("A", { lineGap: 2 });
+  const bottomY = H - padY - 90 - extraLines;
   doc
     .font("Helvetica")
     .fillColor("#ffffff")
@@ -1915,7 +1922,7 @@ function drawCoverPage(
     .font("Helvetica-Bold")
     .fillColor("#ffffff")
     .fontSize(24)
-    .text(opts.clientName, padX, doc.y, { lineGap: 2 });
+    .text(opts.clientName, padX, doc.y, { width: nameWidth, lineGap: 2 });
   doc
     .moveDown(0.2)
     .font("Helvetica")
@@ -1952,15 +1959,17 @@ function drawCoverPage(
 
   // Prepared by line
   if (opts.brandName) {
-    doc
-      .font("Helvetica")
-      .fillColor("#ffffff")
-      .fillOpacity(0.55)
-      .fontSize(9)
-      .text(`Prepared by ${opts.brandName}`, padX, H - padY - 10, {
-        characterSpacing: 1,
-      })
-      .fillOpacity(1);
+    drawInBottomMargin(doc, () => {
+      doc
+        .font("Helvetica")
+        .fillColor("#ffffff")
+        .fillOpacity(0.55)
+        .fontSize(9)
+        .text(`Prepared by ${opts.brandName}`, padX, H - padY - 10, {
+          characterSpacing: 1,
+        })
+        .fillOpacity(1);
+    });
   }
 
   doc.restore();

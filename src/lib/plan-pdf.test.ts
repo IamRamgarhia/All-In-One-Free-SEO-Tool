@@ -17,7 +17,8 @@
 
 import zlib from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { generatePlanPdf, unencodableCharacters } from "./plan-pdf";
+import { unencodableCharacters } from "./pdf-text";
+import { generatePlanPdf } from "./plan-pdf";
 import type { PlanTaskRow } from "./plan-view";
 
 const TASKS: PlanTaskRow[] = [
