@@ -83,6 +83,7 @@ export const PROVIDER_DISPATCH: Record<ActiveProvider, ProviderSpec> = {
     id: "perplexity",
     kind: "openai-compat",
     endpoint: "https://api.perplexity.ai/chat/completions",
+    extraHeaders: { "X-Pplx-Integration": "all-in-one-free-seo-tool" },
   },
   ollama: {
     id: "ollama",

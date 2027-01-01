@@ -278,6 +278,7 @@ export async function POST(req: Request) {
         endpoint: "https://api.perplexity.ai/chat/completions",
         apiKey: key,
         model: "sonar",
+        extraHeaders: { "X-Pplx-Integration": "all-in-one-free-seo-tool" },
       });
     } else if (provider === "mistral") {
       result = await probeOpenAICompat({
