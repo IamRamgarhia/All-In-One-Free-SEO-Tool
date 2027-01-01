@@ -42,7 +42,7 @@ const rules: Rule[] = [
   // Match the sweep before generic provider errors: 429 can be a keyword count.
   {
     match:
-      /could not check any of \d+ keywords?\b|the search page was unreadable|Google answered with its "enable JavaScript" page instead of results|(?:Google|DuckDuckGo) returned a page with no results we could read/i,
+      /could not check any of \d+ keywords?\b|automatic browser checks are paused|the search page was unreadable|Google answered with its "enable JavaScript" page instead of results|(?:Google|DuckDuckGo) returned a page with no results we could read/i,
     translate: () => ({
       expected: true,
       title: "Couldn't check keyword rankings",

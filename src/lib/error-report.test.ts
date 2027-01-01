@@ -36,6 +36,7 @@ describe("unreadable keyword rankings", () => {
   it.each([
     "could not check any of 13 keywords — the search page was unreadable (blocked, or the network refused)",
     "could not check any of 429 keywords",
+    "Google and DuckDuckGo refused the last few checks, so automatic browser checks are paused until 2027-01-02T10:00:00.000Z.",
     'Google answered with its "enable JavaScript" page instead of results, so there was nothing to read.',
     'DuckDuckGo returned a page with no results we could read and no "no results" notice',
   ])("distinguishes a missing reading from a ranking drop: %s", (raw) => {
