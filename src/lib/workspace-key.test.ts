@@ -87,9 +87,14 @@ beforeAll(async () => {
   // The address a member may type into their own client.
   mine = db.insert(clients).values({ name: "mine", url: SITE }).returning().get().id;
 });
-afterAll(() => vi.unstubAllGlobals());
+afterAll(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 beforeEach(async () => {
+  // A developer may have one set, and the app falls back to it.
+  vi.stubEnv("YOUTUBE_API_KEY", undefined);
   await setSetting("bing.api_key", "bing-key");
   await setSetting("youtube.api_key", "youtube-key");
   await saveYandexToken(TOKEN);
@@ -211,6 +216,15 @@ describe("with accounts", () => {
   it("lets the owner change the keys", async () => {
     await signIn("owner");
     await mayChangeTheKeys();
+  });
+
+  it("offers no button to remove a YouTube key that comes from the environment", async () => {
+    await signIn("owner");
+    await youtube.clearYouTubeKey();
+    vi.stubEnv("YOUTUBE_API_KEY", "env-key");
+    const { youtube: page } = await pages();
+    expect(page).not.toContain("Save key");
+    expect(page).not.toContain("Disconnect");
   });
 
   it.each(["manager", "member", "viewer"] as const)(

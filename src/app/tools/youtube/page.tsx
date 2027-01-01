@@ -4,6 +4,7 @@ import { ExternalLink, Video } from "lucide-react";
 import { PageHeader } from "@/components/shell/page-header";
 import { AccessNotice } from "@/components/access-notice";
 import { maySeeSettings } from "@/lib/auth";
+import { getSetting } from "@/lib/settings-store";
 import { getYouTubeApiKey } from "@/lib/youtube-research";
 import { YouTubeResearch } from "./youtube-research";
 import { saveYouTubeKey, clearYouTubeKey } from "./actions";
@@ -69,7 +70,8 @@ export default async function YouTubeResearchPage() {
       ) : (
         <>
           <YouTubeResearch />
-          {mayChangeKey && (
+          {/* A key from YOUTUBE_API_KEY cannot be removed here. */}
+          {mayChangeKey && (await getSetting("youtube.api_key")) !== null && (
             <form action={clearYouTubeKey}>
               <button
                 type="submit"
