@@ -15,6 +15,7 @@
  * number is useful as its own series, not as a stand-in for Google.
  */
 
+import { normaliseCountry } from "../countries";
 import { positionOf } from "./match";
 import { plainText } from "./text";
 import type { SerpLookup, SerpProvider, SerpRow, SerpSearch } from "./types";
@@ -91,13 +92,13 @@ const LANGUAGES = new Set(
 
 /** The market in Brave's own codes: worldwide for a country it has no list for. */
 export function braveMarket(country?: string, language?: string) {
-  const cc = country?.toUpperCase();
+  const cc = country && normaliseCountry(country);
   const lang = language?.toLowerCase() ?? "";
   const base = lang.split("-")[0];
   const own: Record<string, string> = {
     no: "nb",
     pt: cc === "BR" ? "pt-br" : "pt-pt",
-    zh: cc === "TW" || cc === "HK" ? "zh-hant" : "zh-hans",
+    zh: /hant|tw|hk|mo/.test(lang) || /TW|HK|MO/.test(cc ?? "") ? "zh-hant" : "zh-hans",
   };
   return {
     country: cc && (COUNTRIES.has(cc) ? cc : "ALL"),

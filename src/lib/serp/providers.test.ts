@@ -233,6 +233,8 @@ describe("brave provider", () => {
     expect(braveMarket("TW", "zh")).toEqual({ country: "TW", search_lang: "zh-hant" });
     expect(braveMarket("NO", "no")).toEqual({ country: "NO", search_lang: "nb" });
     expect(braveMarket("DE", "de-DE")).toEqual({ country: "DE", search_lang: "de" });
+    expect(braveMarket("UK", "en")).toEqual({ country: "GB", search_lang: "en" });
+    expect(braveMarket("US", "zh-TW")).toEqual({ country: "US", search_lang: "zh-hant" });
     expect(braveMarket("KE", "sw")).toEqual({ country: "ALL", search_lang: undefined });
   });
 
