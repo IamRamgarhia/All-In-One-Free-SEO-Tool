@@ -87,6 +87,8 @@ services:
       SEARXNG_URL: ${SEARXNG_URL:-http://searxng:8080}
     volumes:
       - seo-data:/data
+      # Disposable Next.js cache; keep it out of application backups.
+      - seo-next-cache:/app/.next/cache:rw
 
   # Rank checking that works on a fresh install.
   #
@@ -138,4 +140,5 @@ services:
 
 volumes:
   seo-data:
+  seo-next-cache:
   # ollama-data:
