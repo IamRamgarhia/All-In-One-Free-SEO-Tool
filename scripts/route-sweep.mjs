@@ -39,8 +39,8 @@ const APP_DIR = "src/app";
  * mandatory. Every route came back 401 and the sweep had nothing to say
  * about the deployment most people will actually run.
  *
- * The token is the one the login endpoint sets; it is a hash of the
- * password, not the password.
+ * The token is the one the login endpoint sets. It is signed with the
+ * install's secret, so copy it from a signed-in browser.
  */
 const AUTH_HEADERS = process.env.SWEEP_COOKIE
   ? { cookie: process.env.SWEEP_COOKIE }

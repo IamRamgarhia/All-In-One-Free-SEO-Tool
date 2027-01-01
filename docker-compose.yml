@@ -32,7 +32,7 @@ services:
       # Settings → Team and register instead. Accounts supersede this
       # password — once they exist, APP_PASSWORD no longer gets anyone in.
       APP_PASSWORD: ${APP_PASSWORD:-}
-      # Optional. Signs session cookies once accounts are in use. Leave
+      # Optional. Signs sign-in cookies, with or without accounts. Leave
       # unset and one is generated into /data/.seo-session-secret on
       # first boot; set it explicitly if you run more than one replica,
       # since each would otherwise generate its own and reject the
