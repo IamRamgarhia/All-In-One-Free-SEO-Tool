@@ -22,6 +22,7 @@ import { getSetting, setSetting } from "./settings-store";
 import type { StoredDailyReport } from "./daily-report";
 import { logActivity } from "./activity";
 import { coverageNote, takeTurn } from "./rotation";
+import { browserRetryAt } from "./rank-backoff";
 
 const DAILY_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const WEEK_MS = 7 * DAILY_INTERVAL_MS;
@@ -547,13 +548,17 @@ async function rankSweep(): Promise<string> {
     stale.length > turn.length
       ? ` (${stale.length - turn.length} more due — they take their turn on later days)`
       : "";
+  const retryAt = failed ? browserRetryAt() : null;
+  const pause = retryAt
+    ? ` Browser rank checks paused; next probe after ${new Date(retryAt).toISOString()}.`
+    : "";
   if (done === 0) {
     throw new Error(
-      `could not check any of ${turn.length} keywords — the search page was unreadable (blocked, or the network refused)${backlog}`,
+      `could not check any of ${turn.length} keywords — the search page was unreadable (blocked, or the network refused)${pause}${backlog}`,
     );
   }
   return failed > 0
-    ? `checked ${done} keywords, ${failed} could not be read${backlog}`
+    ? `checked ${done} keywords, ${failed} could not be read${pause}${backlog}`
     : `checked ${done} keywords${backlog}`;
 }
 

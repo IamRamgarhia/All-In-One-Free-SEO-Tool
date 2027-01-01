@@ -3,6 +3,8 @@ import { withBrowserContext } from "./browser-pool";
 import { captchaUserMessage, detectCaptcha, emptyResultsReason } from "./captcha-detect";
 import { normaliseCountry } from "./countries";
 import { urlMatchesDomain } from "./serp/match";
+import { withRankBackoff } from "./rank-backoff";
+import { getSetting } from "./settings-store";
 
 export type RankCheckResult = {
   query: string;
@@ -589,66 +591,53 @@ export async function checkRank(
   const domain = normalizeDomain(rawDomain);
   const device = options.device ?? "desktop";
 
-  // Lean-mode short-circuit. When the user has disabled rank checking
-  // in Settings → Browser pool, we return a clear error instead of
-  // launching Chrome. Saves the user from a 30s wait + the browser
-  // RAM hit.
-  const { getSetting } = await import("./settings-store");
-  if (await getSetting<boolean>("browser.disable_rank_check")) {
-    return {
-      query,
-      domain: rawDomain,
-      engine: "google",
-      position: null,
-      url: null,
-      checkedAt: new Date(),
-      device,
-      resultsScanned: 0,
-      error:
-        "Rank checking is disabled in Settings → Browser pool (lean mode).",
-    };
-  }
-
-  if (!domain) {
-    return {
-      query,
-      domain: rawDomain,
-      engine: "google",
-      position: null,
-      url: null,
-      checkedAt: new Date(),
-      device,
-      resultsScanned: 0,
-      error: "Empty domain",
-    };
-  }
-
-  const locale = {
-    country: options.country,
-    language: options.language,
-    city: options.city,
-  };
-  const google = await checkOnGoogle(
+  const unavailable = (error: string): RankCheckResult => ({
     query,
-    domain,
-    options.screenshot ?? false,
-    locale,
+    domain: rawDomain,
+    engine: "google",
+    position: null,
+    url: null,
+    checkedAt: new Date(),
     device,
-  );
-  if (google.error || google.resultsScanned === 0) {
-    const ddg = await checkOnDuckDuckGo(query, domain, device);
-    // Prefer DDG result if Google was blocked, else return Google's null result
-    if (!ddg.error) return ddg;
-    // Both failed: name both. The fallback's reason alone hides that
-    // Google was the first thing to go wrong.
-    if (google.error) {
-      return {
-        ...ddg,
-        error: `Google: ${google.error} DuckDuckGo fallback: ${ddg.error}`,
-      };
-    }
+    resultsScanned: 0,
+    error,
+  });
+  if (await getSetting<boolean>("browser.disable_rank_check")) {
+    return unavailable("Rank checking is disabled in Settings → Browser pool (lean mode).");
   }
-  return google;
+  if (!domain) return unavailable("Empty domain");
+
+  const result = await withRankBackoff(async () => {
+    const locale = {
+      country: options.country,
+      language: options.language,
+      city: options.city,
+    };
+    const google = await checkOnGoogle(
+      query,
+      domain,
+      options.screenshot ?? false,
+      locale,
+      device,
+    );
+    if (google.error || google.resultsScanned === 0) {
+      const ddg = await checkOnDuckDuckGo(query, domain, device);
+      // Prefer DDG result if Google was blocked, else return Google's null result
+      if (!ddg.error) return ddg;
+      // Both failed: name both. The fallback's reason alone hides that
+      // Google was the first thing to go wrong.
+      if (google.error) {
+        return {
+          ...ddg,
+          error: `Google: ${google.error} DuckDuckGo fallback: ${ddg.error}`,
+        };
+      }
+    }
+    return google;
+  });
+  return typeof result === "number"
+    ? unavailable(`Browser rank checks paused after repeated unreadable results. Next probe after ${new Date(result).toISOString()}.`)
+    : result;
 }
 
 /** Close the cached browser. Call this when the process is shutting down. */
