@@ -47,12 +47,19 @@ export type CheckRankResult =
     }
   | { ok: false; error: string };
 
+function rankCountry(row: {
+  kwCountry: string | null;
+  clientCountry: string | null;
+}) {
+  return (row.kwCountry || row.clientCountry || "US").trim().toUpperCase();
+}
+
 export async function checkRankAction(
   keywordId: number,
   device: "desktop" | "mobile" = "desktop",
   /**
-   * A GSC snapshot the caller already fetched for this client. Passing it
-   * turns a batch run from N API calls into one; omitting it makes this
+   * A GSC snapshot the caller already fetched for this client and country. Passing it
+   * turns a batch run from N API calls into one per country; omitting it makes this
    * fetch per-query, which is correct for a single manual re-check.
    */
   snapshot?: GscRankLookup | null,
@@ -88,7 +95,7 @@ export async function checkRankAction(
 
   // Locale precedence: keyword-specific > client-level > default US/en.
   const locale = {
-    country: row.kwCountry || row.clientCountry || "US",
+    country: rankCountry(row),
     city: row.kwCity ?? row.clientCity ?? undefined,
     language: row.kwLanguage || row.clientLanguage || "en",
   };
@@ -259,16 +266,8 @@ export type BatchRankSummary = {
  * Scoped because the button sits on a client's page. It used to check
  * every client's keywords from there.
  *
- * This is where GSC-first actually changes the product. The old loop ran
- * one headless Chrome navigation per keyword, sequentially, "to avoid
- * hammering Google" — fifty keywords meant fifty browser page loads and
- * several minutes, on hardware CLAUDE.md specifies as a $5 VPS. Google's
- * own numbers for the entire property arrive in ONE request.
- *
- * So: fetch a snapshot per client up front, answer from it wherever we
- * can, and fall back to the browser only for keywords Search Console has
- * nothing to say about — typically the ones the site doesn't rank for at
- * all, which is a much shorter list.
+ * Share one Search Console snapshot per country. The same query can have
+ * different positions in different countries.
  */
 export async function checkAllRanksAction(
   clientId: number,
@@ -277,11 +276,10 @@ export async function checkAllRanksAction(
   const all = await db
     .select({
       id: keywords.id,
-      query: keywords.query,
-      clientId: keywords.clientId,
       clientUrl: clients.url,
       gscProperty: clients.gscProperty,
-      country: keywords.country,
+      kwCountry: keywords.country,
+      clientCountry: clients.country,
     })
     .from(keywords)
     .leftJoin(clients, eq(keywords.clientId, clients.id))
@@ -296,26 +294,25 @@ export async function checkAllRanksAction(
   };
   if (valid.length === 0) return summary;
 
-  // One GSC request per client, not per keyword.
-  const snapshots = new Map<number, Awaited<ReturnType<typeof prefetchGscSnapshot>>>();
-  for (const clientId of new Set(valid.map((k) => k.clientId))) {
-    const row = valid.find((k) => k.clientId === clientId);
-    snapshots.set(
-      clientId,
-      await prefetchGscSnapshot({
-        gscProperty: row?.gscProperty,
-        clientIdScope: clientId,
-        country: row?.country ?? undefined,
-      }),
-    );
-  }
+  const snapshots = new Map<string, GscRankLookup | null>();
 
   // Still sequential, because the fallback path launches a browser and
   // parallel Chrome navigations are what turns a 1GB VPS into a swap
   // storm. Keywords answered by the snapshot cost nothing, so in the
   // common case this loop is now fast anyway.
   for (const k of valid) {
-    const r = await checkRankAction(k.id, "desktop", snapshots.get(k.clientId));
+    const country = rankCountry(k);
+    if (!snapshots.has(country)) {
+      snapshots.set(
+        country,
+        await prefetchGscSnapshot({
+          gscProperty: k.gscProperty,
+          clientIdScope: clientId,
+          country,
+        }),
+      );
+    }
+    const r = await checkRankAction(k.id, "desktop", snapshots.get(country));
     if (!r.ok) {
       summary.failed++;
       summary.error ??= r.error;
