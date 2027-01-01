@@ -49,11 +49,13 @@ export default async function CwvIndexPage() {
             ? "Click to run the first scan"
             : `${total} report${total === 1 ? "" : "s"} · last ${latest?.scannedAt.toLocaleDateString() ?? "—"}`,
         badges:
-          latest?.overall === "pass"
-            ? [{ label: "CWV pass", tone: "emerald" as const }]
-            : latest?.overall === "fail"
-              ? [{ label: "CWV fail", tone: "amber" as const }]
-              : undefined,
+          latest?.field?.scope !== "url"
+            ? undefined
+            : latest?.overall === "pass"
+              ? [{ label: "CWV pass", tone: "emerald" as const }]
+              : latest?.overall === "fail"
+                ? [{ label: "CWV fail", tone: "amber" as const }]
+                : undefined,
       };
     }),
   );

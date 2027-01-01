@@ -1,5 +1,6 @@
 import { getSetting } from "./settings-store";
 import { psiBodyFailure, psiHttpFailure, psiNetworkFailure } from "./psi-error";
+import type { CruxField } from "./crux-field";
 
 /**
  * PageSpeed Insights API — free, 25,000 requests/day. The user can paste a
@@ -17,6 +18,7 @@ export type CwvScanResult = {
   seo: number | null;
   lcpMs: number | null;
   inpMs: number | null;
+  field: CruxField | null;
   cls: number | null;
   ttfbMs: number | null;
   fcpMs: number | null;
@@ -58,6 +60,7 @@ const empty = (url: string, strategy: "mobile" | "desktop"): CwvScanResult => ({
   seo: null,
   lcpMs: null,
   inpMs: null,
+  field: null,
   cls: null,
   ttfbMs: null,
   fcpMs: null,
@@ -111,6 +114,12 @@ export async function scanCwv(opts: {
     return out;
   }
 
+  type Experience = {
+    origin_fallback?: boolean;
+    originFallback?: boolean;
+    metrics?: Record<string, { percentile?: number }>;
+  };
+
   type PsiResponse = {
     error?: { code?: number; message?: string };
     lighthouseResult?: {
@@ -134,13 +143,8 @@ export async function scanCwv(opts: {
         }
       >;
     };
-    loadingExperience?: {
-      origin_fallback?: boolean;
-      metrics?: Record<
-        string,
-        { percentile?: number; category?: string }
-      >;
-    };
+    loadingExperience?: Experience;
+    originLoadingExperience?: Experience;
   };
 
   const data: PsiResponse | null = await res.json().catch(() => null);
@@ -234,19 +238,19 @@ export async function scanCwv(opts: {
     .sort((a, b) => (b.savingsMs ?? 0) - (a.savingsMs ?? 0))
     .slice(0, 8);
 
-  /* Only URL-level CrUX percentiles count toward the verdict. TBT is a lab metric. */
-  const metrics = data?.loadingExperience?.origin_fallback
-    ? undefined
-    : data?.loadingExperience?.metrics;
-  const p75 = (key: string) => round(metrics?.[key]?.percentile);
-  out.inpMs =
-    p75("INTERACTION_TO_NEXT_PAINT") ??
-    p75("INTERACTION_TO_NEXT_PAINT_MS");
-  out.overall = verdict(
-    p75("LARGEST_CONTENTFUL_PAINT_MS"),
-    out.inpMs,
-    p75("CUMULATIVE_LAYOUT_SHIFT_SCORE"),
-  );
+  // Prefer even partial URL data. Never fill gaps from another population.
+  const page = data?.loadingExperience;
+  const fallback = page?.origin_fallback || page?.originFallback;
+  out.field =
+    (!fallback && readField(page?.metrics, "url")) ||
+    readField(data?.originLoadingExperience?.metrics, "origin") ||
+    (fallback && readField(page?.metrics, "origin")) ||
+    { scope: "none" };
+  if (out.field.scope === "url") {
+    const { lcpMs, inpMs, cls } = out.field;
+    out.inpMs = inpMs;
+    out.overall = verdict(lcpMs, inpMs, cls);
+  }
   out.ok = true;
   return out;
 }
@@ -263,6 +267,21 @@ function round(v: number | undefined): number | null {
   return typeof v === "number" && Number.isFinite(v) && v >= 0
     ? Math.round(v)
     : null;
+}
+
+function readField(
+  metrics: Record<string, { percentile?: number }> | undefined,
+  scope: "url" | "origin",
+): CruxField | null {
+  if (!metrics) return null;
+  const p75 = (key: string) => round(metrics[key]?.percentile);
+  const lcpMs = p75("LARGEST_CONTENTFUL_PAINT_MS");
+  const inpMs =
+    p75("INTERACTION_TO_NEXT_PAINT") ?? p75("INTERACTION_TO_NEXT_PAINT_MS");
+  const cls = p75("CUMULATIVE_LAYOUT_SHIFT_SCORE");
+  return lcpMs === null && inpMs === null && cls === null
+    ? null
+    : { scope, lcpMs, inpMs, cls };
 }
 
 function verdict(

@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { runCwvScan, deleteCwvReport } from "@/app/cwv/actions";
 import { LocalTime } from "@/components/ui/local-time";
+import { fieldSummary, type CruxField } from "@/lib/crux-field";
 
 export type CwvRow = {
   id: number;
@@ -26,6 +27,7 @@ export type CwvRow = {
   seo: number | null;
   lcpMs: number | null;
   inpMs: number | null;
+  field: CruxField | null;
   cls: number | null;
   ttfbMs: number | null;
   fcpMs: number | null;
@@ -74,7 +76,7 @@ export function CwvRunner({
       }
       setMsg({
         tone: "success",
-        text: `Performance ${r.performance}/100 · ${r.overall ? `Field CWV: ${r.overall.replace("_", " ")}` : "Not enough URL field data"}`,
+        text: `Performance ${r.performance}/100 · ${fieldSummary(r.field, r.overall)}`,
       });
       setTimeout(() => setMsg(null), 5000);
     });
@@ -230,21 +232,14 @@ function ReportCard({ r, clientId }: { r: CwvRow; clientId: number }) {
             <ScoreBubble label="SEO" score={r.seo} />
           </div>
 
-          {/* Core Web Vitals — 3 metrics */}
-          <div className="grid grid-cols-3 gap-2">
+          <p className="text-sm">{fieldSummary(r.field, r.overall, r.inpMs)}</p>
+          <div className="grid grid-cols-2 gap-2">
             <CwvMetric
               label="LCP (lab)"
               value={r.lcpMs}
               unit="ms"
               good={2500}
               ni={4000}
-            />
-            <CwvMetric
-              label="INP (field p75)"
-              value={r.inpMs}
-              unit="ms"
-              good={200}
-              ni={500}
             />
             <CwvMetric
               label="CLS (lab)"
