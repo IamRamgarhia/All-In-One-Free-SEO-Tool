@@ -355,6 +355,7 @@ function runners(): Runner[] {
 
 const startedKey = (id: string) => `scheduler.${id}.started_at` as const;
 const finishedKey = (id: string) => `scheduler.${id}.finished_at` as const;
+const failedKey = (id: string) => `scheduler.${id}.failed_at` as const;
 const errorKey = (id: string) => `scheduler.${id}.last_error` as const;
 const noteKey = (id: string) => `scheduler.${id}.last_note` as const;
 const degradedKey = (id: string) => `scheduler.${id}.degraded` as const;
@@ -370,25 +371,40 @@ export function retryDelayMs(failures: number, everyMs: number): number {
   return Math.min(everyMs, 5 * MINUTE * 2 ** Math.min(failures - 1, 20));
 }
 
+/**
+ * Started, and since then neither finished nor failed. Without the failure
+ * a job that threw looked like one still running, and was tried again only
+ * when that went stale, hours later, instead of after its backoff.
+ */
+function isRunning(
+  r: Runner,
+  at: { started: number | null; finished: number | null; failed: number | null },
+  now: number,
+): boolean {
+  return (
+    typeof at.started === "number" &&
+    at.started > Math.max(at.finished ?? 0, at.failed ?? 0) &&
+    now - at.started < (r.staleMs ?? STALE_RUN_MS)
+  );
+}
+
 /** Process-local guard so one runner can't overlap itself. */
 const inFlight = new Set<string>();
 
 async function runOne(r: Runner, now: number): Promise<void> {
   if (inFlight.has(r.id)) return;
 
-  const [startedAt, finishedAt, failuresRaw] = await Promise.all([
+  const [startedAt, finishedAt, failedAt, failuresRaw] = await Promise.all([
     getSetting<number>(startedKey(r.id)).catch(() => null),
     getSetting<number>(finishedKey(r.id)).catch(() => null),
+    getSetting<number>(failedKey(r.id)).catch(() => null),
     getSetting<number>(failuresKey(r.id)).catch(() => null),
   ]);
   const failures = typeof failuresRaw === "number" ? failuresRaw : 0;
 
   // Another process (or an earlier tick) is mid-run and hasn't gone
   // stale yet — leave it alone.
-  const running =
-    typeof startedAt === "number" &&
-    (typeof finishedAt !== "number" || finishedAt < startedAt);
-  if (running && now - startedAt < (r.staleMs ?? STALE_RUN_MS)) return;
+  if (isRunning(r, { started: startedAt, finished: finishedAt, failed: failedAt }, now)) return;
 
   // Not due yet. Measured from the last SUCCESSFUL finish, so a run
   // that crashed retries on the next tick instead of being treated as
@@ -396,11 +412,11 @@ async function runOne(r: Runner, now: number): Promise<void> {
   // whole day of automation.
   if (typeof finishedAt === "number" && now - finishedAt < r.everyMs) return;
 
-  // Backing off after a failure, measured from the failed attempt.
+  // Backing off after a failure, measured from the moment it failed.
   if (
     failures > 0 &&
-    typeof startedAt === "number" &&
-    now - startedAt < retryDelayMs(failures, r.everyMs)
+    typeof failedAt === "number" &&
+    now - failedAt < retryDelayMs(failures, r.everyMs)
   ) {
     return;
   }
@@ -433,6 +449,7 @@ async function runOne(r: Runner, now: number): Promise<void> {
       () => undefined,
     );
     await setSetting(failuresKey(r.id), failures + 1).catch(() => undefined);
+    await setSetting(failedKey(r.id), Date.now()).catch(() => undefined);
     // Leave finished_at alone so it is retried — after a backoff.
   } finally {
     inFlight.delete(r.id);
@@ -521,17 +538,19 @@ export async function schedulerStatus(): Promise<SchedulerStatus[]> {
   const now = Date.now();
   return Promise.all(
     runners().map(async (r) => {
-      const [startedAt, finishedAt, lastError, lastNote, degraded] = await Promise.all([
+      const [startedAt, finishedAt, failedAt, lastError, lastNote, degraded] = await Promise.all([
         getSetting<number>(startedKey(r.id)).catch(() => null),
         getSetting<number>(finishedKey(r.id)).catch(() => null),
+        getSetting<number>(failedKey(r.id)).catch(() => null),
         getSetting<string>(errorKey(r.id)).catch(() => null),
         getSetting<string>(noteKey(r.id)).catch(() => null),
         getSetting<boolean>(degradedKey(r.id)).catch(() => null),
       ]);
-      const running =
-        typeof startedAt === "number" &&
-        (typeof finishedAt !== "number" || finishedAt < startedAt) &&
-        now - startedAt < (r.staleMs ?? STALE_RUN_MS);
+      const running = isRunning(
+        r,
+        { started: startedAt, finished: finishedAt, failed: failedAt },
+        now,
+      );
       return {
         id: r.id,
         label: r.label,
