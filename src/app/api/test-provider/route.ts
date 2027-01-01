@@ -12,7 +12,9 @@
  */
 
 import { getApiKey, getOllamaUrl } from "@/lib/api-keys";
-import { MODEL_PRESETS, defaultModelFor } from "@/lib/ai-model-presets";
+import { MODEL_PRESETS } from "@/lib/ai-model-presets";
+import { callAnthropic } from "@/lib/providers/anthropic";
+import { selectedModelFor } from "@/lib/selected-model";
 import type { ActiveProvider } from "@/lib/api-keys";
 import { checkRateLimit, clientKey } from "@/lib/rate-limit";
 
@@ -38,7 +40,7 @@ type ProbeResult =
   | { ok: true; reply: string }
   | { ok: false; status?: number; error: string };
 
-async function probeGemini(apiKey: string): Promise<ProbeResult> {
+async function probeGemini(apiKey: string, chosen: string): Promise<ProbeResult> {
   // Current free-tier model names, newest first. We try in order and
   // return on the first 200. gemini-pro is intentionally NOT here — it
   // was removed from the v1beta endpoint and only causes confusion.
@@ -48,7 +50,7 @@ async function probeGemini(apiKey: string): Promise<ProbeResult> {
   // "Test connection" button burned two guaranteed 404s before finding
   // a live model, and reported failure outright if the live ones were
   // momentarily rate-limited.
-  const candidates = MODEL_PRESETS.gemini.map((p) => p.id);
+  const candidates = new Set([chosen, ...MODEL_PRESETS.gemini.map((p) => p.id)]);
   const attempts: string[] = [];
   let authError: { status: number; body: string } | null = null;
 
@@ -144,32 +146,23 @@ async function probeOpenAICompat(opts: {
   }
 }
 
-async function probeAnthropic(apiKey: string): Promise<ProbeResult> {
-  try {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: defaultModelFor("anthropic"),
-        max_tokens: 30,
-        messages: [{ role: "user", content: "Say: Connected." }],
-      }),
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!res.ok) {
-      const body = (await res.text()).slice(0, 300);
-      return { ok: false, status: res.status, error: body };
-    }
-    const data = (await res.json()) as { content?: { text?: string }[] };
-    const reply = data.content?.map((c) => c.text ?? "").join("").trim() ?? "";
-    return { ok: true, reply: reply || "(empty reply but key works)" };
-  } catch (err) {
-    return { ok: false, error: (err as Error).message };
-  }
+async function probeAnthropic(apiKey: string, model: string): Promise<ProbeResult> {
+  let failure: ProbeResult = { ok: true, reply: "(empty reply but key works)" };
+  // The same request the features send, so a model that refuses it fails here.
+  const reply = await callAnthropic({
+    apiKey,
+    model,
+    system: "",
+    messages: [{ role: "user", content: "Say: Connected." }],
+    maxTokens: 30,
+    temperature: 0,
+    timeoutMs: 15_000,
+    caller: "test-provider",
+    onFailure: (status, error) => {
+      failure = { ok: false, status: status || undefined, error };
+    },
+  });
+  return reply ? { ok: true, reply } : failure;
 }
 
 async function probeOllama(url: string): Promise<ProbeResult> {
@@ -245,70 +238,71 @@ export async function POST(req: Request) {
     }
   } else {
     const key = await getApiKey(provider);
+    const model = await selectedModelFor(provider);
     if (!key) {
       result = {
         ok: false,
         error: `No key saved for ${provider}. Paste a key in the field above + click Save, then click Test.`,
       };
     } else if (provider === "gemini") {
-      result = await probeGemini(key);
+      result = await probeGemini(key, model);
     } else if (provider === "anthropic") {
-      result = await probeAnthropic(key);
+      result = await probeAnthropic(key, model);
     } else if (provider === "groq") {
       result = await probeOpenAICompat({
         endpoint: "https://api.groq.com/openai/v1/chat/completions",
         apiKey: key,
-        model: "llama-3.3-70b-versatile",
+        model,
       });
     } else if (provider === "openai") {
       result = await probeOpenAICompat({
         endpoint: "https://api.openai.com/v1/chat/completions",
         apiKey: key,
-        model: "gpt-4o-mini",
+        model,
       });
     } else if (provider === "openrouter") {
       result = await probeOpenAICompat({
         endpoint: "https://openrouter.ai/api/v1/chat/completions",
         apiKey: key,
-        model: "meta-llama/llama-3.3-70b-instruct:free",
+        model,
         extraHeaders: { "x-title": "SEO Tool" },
       });
     } else if (provider === "perplexity") {
       result = await probeOpenAICompat({
         endpoint: "https://api.perplexity.ai/chat/completions",
         apiKey: key,
-        model: "sonar",
+        model,
         extraHeaders: { "X-Pplx-Integration": "all-in-one-free-seo-tool" },
       });
     } else if (provider === "mistral") {
       result = await probeOpenAICompat({
         endpoint: "https://api.mistral.ai/v1/chat/completions",
         apiKey: key,
-        model: "mistral-large-latest",
+        model,
       });
     } else if (provider === "deepseek") {
       result = await probeOpenAICompat({
         endpoint: "https://api.deepseek.com/v1/chat/completions",
         apiKey: key,
-        model: "deepseek-chat",
+        model,
       });
     } else if (provider === "cerebras") {
       result = await probeOpenAICompat({
         endpoint: "https://api.cerebras.ai/v1/chat/completions",
         apiKey: key,
-        model: "llama-3.3-70b",
+        model,
       });
     } else if (provider === "together") {
       result = await probeOpenAICompat({
         endpoint: "https://api.together.xyz/v1/chat/completions",
         apiKey: key,
-        model: "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+        model,
       });
     } else if (provider === "github") {
       result = await probeOpenAICompat({
         endpoint: "https://models.inference.ai.azure.com/chat/completions",
         apiKey: key,
-        model: "gpt-4o",
+        model,
       });
     } else {
       result = { ok: false, error: `Unknown provider: ${provider}` };

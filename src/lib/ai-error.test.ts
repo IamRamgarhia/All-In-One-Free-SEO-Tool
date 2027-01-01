@@ -39,6 +39,18 @@ describe("classifyProviderError", () => {
     expect(f.reason).toBe("unknown_model");
   });
 
+  it("does not call a refused setting a retired model", () => {
+    // Anthropic's answer to a temperature it no longer takes. "Pick a
+    // different model" hid the real cause.
+    const f = classifyProviderError(
+      400,
+      '{"type":"error","error":{"type":"invalid_request_error","message":"`temperature` is deprecated for this model."}}',
+      { provider: "anthropic", model: "claude-sonnet-5" },
+    );
+    expect(f.reason).toBe("bad_request");
+    expect(f.message).toContain("temperature");
+  });
+
   it("separates rate-limited from out-of-quota", () => {
     // Both are 429 and the advice differs: one means wait, the other
     // means add billing or switch provider.

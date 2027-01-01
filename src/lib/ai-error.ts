@@ -144,7 +144,11 @@ export function classifyProviderError(
   // A retired or mistyped model id. Providers are inconsistent about
   // the status (404 from OpenAI/Google, 400 from some gateways), so
   // match on the body text too.
+  // A refused setting ("`temperature` is deprecated for this model") names
+  // the model too, but the model itself is fine.
+  const refusedSetting = /\b(temperature|top_p|top_k|max_tokens)\b/.test(b);
   const looksLikeModelProblem =
+    !refusedSetting &&
     /model|not found|does not exist|decommissioned|deprecated|unsupported/.test(
       b,
     );

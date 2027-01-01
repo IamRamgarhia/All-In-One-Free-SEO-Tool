@@ -2,9 +2,7 @@
 
 import { desc, eq, ne, count, inArray } from "drizzle-orm";
 import { db } from "@/db/client";
-import { callGemini as sharedCallGemini } from "@/lib/providers/gemini";
-import { callAnthropic as sharedCallAnthropic } from "@/lib/providers/anthropic";
-import { callOpenAICompat as sharedCallOpenAICompat } from "@/lib/providers/openai-compat";
+import { selectedModelFor } from "@/lib/selected-model";
 import {
   audits,
   auditIssues,
@@ -195,56 +193,20 @@ async function loadContext(): Promise<string> {
 
 const MAX_CONTEXT_CHARS = 8_000;
 
-// All four OpenAI-compat providers + Anthropic share one helper each.
-// SYSTEM_PROMPT + context is built once and passed as the `system` field.
-
 function buildSystem(context: string): string {
   return `${SYSTEM_PROMPT}\n\n<context>\n${context.slice(0, MAX_CONTEXT_CHARS)}\n</context>`;
 }
 
-async function callAnthropic(
-  apiKey: string,
-  context: string,
-  history: ChatMessage[],
-): Promise<string | null> {
-  return sharedCallAnthropic({
-    apiKey,
-    system: buildSystem(context),
-    messages: history,
-    maxTokens: 800,
-    temperature: 0.3,
-    timeoutMs: 30_000,
-    caller: "assistant",
-  });
-}
-
-async function callOpenAI(
-  apiKey: string,
-  context: string,
-  history: ChatMessage[],
-): Promise<string | null> {
-  return sharedCallOpenAICompat({
-    endpoint: "https://api.openai.com/v1/chat/completions",
-    apiKey,
-    model: "gpt-4o-mini",
-    system: buildSystem(context),
-    messages: history,
-    maxTokens: 800,
-    temperature: 0.3,
-    timeoutMs: 30_000,
-    caller: "assistant",
-  });
-}
-
 async function callOllama(
   baseUrl: string,
+  chosen: string,
   context: string,
   history: ChatMessage[],
 ): Promise<string | null> {
   const c = new AbortController();
   const t = setTimeout(() => c.abort(), 60_000);
   try {
-    const models = ["llama3.2", "llama3.1", "mistral", "phi3"];
+    const models = new Set([chosen, "llama3.2", "llama3.1", "mistral", "phi3"]);
     for (const model of models) {
       try {
         const res = await fetch(`${baseUrl}/api/chat`, {
@@ -257,7 +219,7 @@ async function callOllama(
             messages: [
               {
                 role: "system",
-                content: `${SYSTEM_PROMPT}\n\n<context>\n${context.slice(0, MAX_CONTEXT_CHARS)}\n</context>`,
+                content: buildSystem(context),
               },
               ...history.map((m) => ({
                 role: m.role,
@@ -285,6 +247,23 @@ async function callOllama(
   }
 }
 
+/**
+ * The conversation as one text, without its oldest messages when it is too
+ * long: callAIResult cuts a long prompt at the end, where the question is.
+ */
+function transcript(history: ChatMessage[]): string {
+  const MAX_CHARS = 40_000;
+  const lines: string[] = [];
+  let length = 0;
+  for (const m of history.toReversed()) {
+    const line = `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`;
+    length += line.length;
+    if (lines.length > 0 && length > MAX_CHARS) break;
+    lines.unshift(line);
+  }
+  return lines.join("\n\n");
+}
+
 export async function chat(history: ChatMessage[]): Promise<ChatResult> {
   await guardAction("edit");
   if (history.length === 0 || history[history.length - 1].role !== "user") {
@@ -292,9 +271,7 @@ export async function chat(history: ChatMessage[]): Promise<ChatResult> {
   }
 
   const context = await loadContext();
-  const { getCallableProvider, getApiKey, getOllamaUrl } = await import(
-    "@/lib/api-keys"
-  );
+  const { getCallableProvider, getOllamaUrl } = await import("@/lib/api-keys");
 
   const active = await getCallableProvider();
   if (!active) {
@@ -306,51 +283,19 @@ export async function chat(history: ChatMessage[]): Promise<ChatResult> {
   }
 
   try {
-    if (active === "gemini") {
-      const k = await getApiKey("gemini");
-      if (k) {
-        const r = await callGemini(k, context, history);
-        if (r) return { ok: true, reply: r, provider: "Gemini" };
-      }
-    } else if (active === "groq") {
-      const k = await getApiKey("groq");
-      if (k) {
-        const r = await callGroq(k, context, history);
-        if (r) return { ok: true, reply: r, provider: "Groq" };
-      }
-    } else if (active === "anthropic") {
-      const k = await getApiKey("anthropic");
-      if (k) {
-        const r = await callAnthropic(k, context, history);
-        if (r) return { ok: true, reply: r, provider: "Anthropic" };
-      }
-    } else if (active === "openai") {
-      const k = await getApiKey("openai");
-      if (k) {
-        const r = await callOpenAI(k, context, history);
-        if (r) return { ok: true, reply: r, provider: "OpenAI" };
-      }
-    } else if (active === "openrouter") {
-      const k = await getApiKey("openrouter");
-      if (k) {
-        const r = await callOpenRouter(k, context, history);
-        if (r) return { ok: true, reply: r, provider: "OpenRouter" };
-      }
-    } else if (active === "ollama") {
+    if (active === "ollama") {
       const url = await getOllamaUrl();
-      const r = await callOllama(url, context, history);
+      const model = await selectedModelFor(active);
+      const r = await callOllama(url, model, context, history);
       if (r) return { ok: true, reply: r, provider: "Ollama (local)" };
     } else {
-      // The connected chat app, and every provider added since the list
-      // above was written: those used to be told to check a key that was
-      // fine.
+      // The shared path: it sends the chosen model, keeps to the monthly
+      // cap, records the cost, and says why a call failed.
       const { callAIResult } = await import("@/lib/ai-call");
       const { PROVIDER_LABEL } = await import("@/lib/ai-model-presets");
       const r = await callAIResult({
         system: buildSystem(context),
-        user: history
-          .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`)
-          .join("\n\n"),
+        user: transcript(history),
         maxTokens: 800,
         temperature: 0.3,
         timeoutMs: 30_000,
@@ -368,57 +313,4 @@ export async function chat(history: ChatMessage[]): Promise<ChatResult> {
     ok: false,
     error: `Active provider "${active}" didn't respond. Check the key in Settings or pick a different provider as active.`,
   };
-}
-
-async function callGemini(
-  apiKey: string,
-  context: string,
-  history: ChatMessage[],
-): Promise<string | null> {
-  return sharedCallGemini({
-    apiKey,
-    system: `${SYSTEM_PROMPT}\n\n<context>\n${context.slice(0, MAX_CONTEXT_CHARS)}\n</context>`,
-    messages: history,
-    maxTokens: 800,
-    temperature: 0.3,
-    timeoutMs: 30_000,
-    caller: "assistant",
-  });
-}
-
-async function callGroq(
-  apiKey: string,
-  context: string,
-  history: ChatMessage[],
-): Promise<string | null> {
-  return sharedCallOpenAICompat({
-    endpoint: "https://api.groq.com/openai/v1/chat/completions",
-    apiKey,
-    model: "llama-3.3-70b-versatile",
-    system: buildSystem(context),
-    messages: history,
-    maxTokens: 800,
-    temperature: 0.3,
-    timeoutMs: 30_000,
-    caller: "assistant",
-  });
-}
-
-async function callOpenRouter(
-  apiKey: string,
-  context: string,
-  history: ChatMessage[],
-): Promise<string | null> {
-  return sharedCallOpenAICompat({
-    endpoint: "https://openrouter.ai/api/v1/chat/completions",
-    apiKey,
-    model: "meta-llama/llama-3.3-70b-instruct:free",
-    system: buildSystem(context),
-    messages: history,
-    maxTokens: 800,
-    temperature: 0.3,
-    timeoutMs: 30_000,
-    extraHeaders: { "x-title": "SEO Tool" },
-    caller: "assistant",
-  });
 }

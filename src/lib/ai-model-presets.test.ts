@@ -154,6 +154,11 @@ describe("cost", () => {
     expect(costMicros("claude-haiku-4-5", 0, 1_000_000)).toBe(5_000_000);
   });
 
+  it("prices Sonnet 5 at the published $2/$10", () => {
+    expect(costMicros("claude-sonnet-5", 1_000_000, 0)).toBe(2_000_000);
+    expect(costMicros("claude-sonnet-5", 0, 1_000_000)).toBe(10_000_000);
+  });
+
   it("flags an unknown model as an estimate rather than pricing it silently", () => {
     expect(isEstimatedRate("some-model-the-user-typed")).toBe(true);
     expect(isEstimatedRate(null)).toBe(true);

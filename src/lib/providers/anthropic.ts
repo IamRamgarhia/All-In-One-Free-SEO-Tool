@@ -42,9 +42,30 @@ export type AnthropicCallOpts = {
   onFailure?: (status: number, body: string) => void;
 };
 
+/**
+ * Models that take a `temperature` and answer without thinking first.
+ *
+ * Everything newer refuses a temperature with a 400. It also thinks by
+ * default, out of the same `max_tokens` as the answer, and counts about
+ * 30% more tokens for the same text. Listed by the old side, so a model
+ * added to the presets later gets the newer request.
+ */
+const TAKES_TEMPERATURE = /^claude-(3-|(haiku|sonnet|opus)-4-[0-6](-|$))/;
+
+function samplingFor(model: string, temperature: number, maxTokens: number) {
+  if (TAKES_TEMPERATURE.test(model)) {
+    return { max_tokens: maxTokens, temperature };
+  }
+  return {
+    max_tokens: Math.ceil(maxTokens * 1.35),
+    thinking: { type: "disabled" as const },
+  };
+}
+
 export async function callAnthropic(
   opts: AnthropicCallOpts,
 ): Promise<string | null> {
+  const model = opts.model || "claude-haiku-4-5";
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), opts.timeoutMs);
   try {
@@ -90,9 +111,8 @@ export async function callAnthropic(
         "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify({
-        model: opts.model || "claude-haiku-4-5",
-        max_tokens: opts.maxTokens,
-        temperature: opts.temperature,
+        model,
+        ...samplingFor(model, opts.temperature, opts.maxTokens),
         system: systemPayload,
         messages,
       }),

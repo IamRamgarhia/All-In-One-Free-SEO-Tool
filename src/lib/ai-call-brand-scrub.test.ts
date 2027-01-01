@@ -28,7 +28,6 @@ vi.mock("./provider-dispatch", () => ({
       return LEAKY_REPLY;
     },
   ),
-  defaultModelFor: () => "mock-model",
 }));
 
 vi.mock("./api-keys", () => ({

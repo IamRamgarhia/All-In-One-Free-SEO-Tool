@@ -325,14 +325,3 @@ async function callOllamaDirect(args: {
     clearTimeout(t);
   }
 }
-
-/**
- * Convenience: look up the default model for a provider. Callers that
- * want to log "which model actually ran" can use this before dispatch.
- *
- * Re-exported from ai-model-presets so the model the picker labels
- * "default" is byte-for-byte the model dispatch sends when no override
- * is set. These used to be two separate literals and drifted — the
- * picker offered retired Gemini 1.5 ids while dispatch sent 2.0.
- */
-export { defaultModelFor } from "./ai-model-presets";
