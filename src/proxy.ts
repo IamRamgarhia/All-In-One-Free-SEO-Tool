@@ -102,7 +102,8 @@ const PUBLIC_PATHS = [
   "/api/auth/login",
   "/api/auth/logout",
   // Account setup and invited-user signup. Both are self-guarding:
-  // /register refuses once an owner exists, /invite requires a token.
+  // /register refuses once an owner exists, and before that requires
+  // APP_PASSWORD when one is set; /invite requires a token.
   "/register",
   "/invite",
   "/api/auth/register",

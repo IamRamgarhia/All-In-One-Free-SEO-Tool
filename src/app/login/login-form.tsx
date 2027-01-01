@@ -1,7 +1,6 @@
 "use client";
 
 import { Suspense, useState, useTransition } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AlertCircle, Loader2, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -117,11 +116,8 @@ function LoginInner({ mode }: { mode: "accounts" | "password" }) {
             </p>
           ) : (
             <p className="text-[11px] text-muted-foreground">
-              Working with a team?{" "}
-              <Link href="/register" className="underline underline-offset-2">
-                Set up accounts
-              </Link>{" "}
-              so everyone signs in as themselves.
+              Working with a team? Sign in, then open Settings → Team to set up
+              accounts, so everyone signs in as themselves.
             </p>
           )}
         </form>
