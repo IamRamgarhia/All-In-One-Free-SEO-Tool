@@ -58,11 +58,25 @@ function extractTitle(html: string): string | null {
   return m ? decodeEntities(m[1].trim()) : null;
 }
 
-function canonicalOf(html: string): string | null {
-  for (const [tag] of html.matchAll(/<link\b[^>]*>/gi)) {
-    if (attr(tag, "rel")?.toLowerCase() === "canonical") return attr(tag, "href") || null;
+function canonicalPath(url: URL): string {
+  return url.origin + url.pathname.replace(/\/+$/, "");
+}
+
+function canonicalKey(url: URL): string {
+  return canonicalPath(url) + url.search;
+}
+
+// A canonical can drop tracking or presentation keys, not change retained values.
+function isQueryVariant(page: URL, target: URL): boolean {
+  if (!page.search || canonicalPath(page) !== canonicalPath(target)) return false;
+  if (!target.search) return true;
+  if (target.searchParams.size >= page.searchParams.size) return false;
+  for (const key of new Set(target.searchParams.keys())) {
+    const values = page.searchParams.getAll(key);
+    const kept = target.searchParams.getAll(key);
+    if (values.length !== kept.length || kept.some((value, i) => value !== values[i])) return false;
   }
-  return null;
+  return true;
 }
 
 function extractMeta(html: string, name: string, attrName: "name" | "property" = "name"): string | null {
@@ -524,7 +538,8 @@ export function checkPage(page: FetchedPage): {
   }
 
   // Canonical
-  if (!extractLink(html, "canonical")) {
+  const canonicalHref = extractLink(html, "canonical");
+  if (!canonicalHref) {
     findings.push({
       type: "missing_canonical",
       severity: "medium",
@@ -673,17 +688,12 @@ export function checkPage(page: FetchedPage): {
   }
 
   // Self-referencing canonical missing or wrong
-  const canonicalHref = canonicalOf(html);
   if (canonicalHref) {
     try {
-      const canonAbs = new URL(canonicalHref, page.finalUrl).toString();
-      // Allow trailing slash difference
-      const norm = (u: string) => u.replace(/\/+$/, "").toLowerCase();
-      // /contact?topic=x naming /contact is the canonical doing its job.
-      if (
-        norm(canonAbs) !== norm(page.finalUrl) &&
-        norm(canonAbs) !== norm(page.finalUrl.split("?")[0])
-      ) {
+      const source = new URL(page.finalUrl);
+      const target = new URL(canonicalHref, source);
+      if (canonicalKey(target) !== canonicalKey(source) && !isQueryVariant(source, target)) {
+        const canonAbs = target.href;
         findings.push({
           type: "non_self_canonical",
           severity: "low",
@@ -1076,13 +1086,11 @@ async function checkSiteWide(
     pages
       .filter((p) => {
         if (/noindex/i.test(extractMeta(p.html, "robots") ?? "")) return true;
-        const canonical = canonicalOf(p.html);
+        const canonical = extractLink(p.html, "canonical");
+        if (!canonical) return false;
         try {
-          const clean = (u: string) => u.replace(/\/+$/, "").toLowerCase();
-          return (
-            !!canonical &&
-            clean(new URL(canonical, p.finalUrl).toString()) !== clean(p.finalUrl)
-          );
+          const source = new URL(p.finalUrl);
+          return canonicalKey(new URL(canonical, source)) !== canonicalKey(source);
         } catch {
           return false;
         }
@@ -1225,11 +1233,13 @@ async function checkSiteWide(
   // canonicalizes to C, Google may ignore both signals. Walk the chain.
   const canonicalMap = new Map<string, string>();
   for (const p of pages) {
-    const can = canonicalOf(p.html);
+    const can = extractLink(p.html, "canonical");
     if (!can) continue;
     try {
-      const abs = new URL(can, p.finalUrl).toString();
-      if (abs !== p.finalUrl) canonicalMap.set(p.finalUrl, abs);
+      const page = new URL(p.finalUrl);
+      const source = canonicalKey(page);
+      const target = canonicalKey(new URL(can, page));
+      if (target !== source) canonicalMap.set(source, target);
     } catch {
       // ignore
     }
