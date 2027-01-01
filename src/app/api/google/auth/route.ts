@@ -5,18 +5,14 @@ import {
   getGoogleClientCredentials,
   resolveRedirectUri,
 } from "@/lib/google-oauth";
+import { relativeRedirect } from "@/lib/relative-redirect";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   const creds = await getGoogleClientCredentials();
   if (!creds) {
-    return NextResponse.redirect(
-      new URL(
-        "/settings/google?error=no-credentials",
-        req.nextUrl.origin,
-      ),
-    );
+    return relativeRedirect("/settings/google?error=no-credentials");
   }
   // MUST use the same URI-derivation logic as settings/google/page.tsx.
   // Otherwise the URI we show the user (to register in Google Cloud

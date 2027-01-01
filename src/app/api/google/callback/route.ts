@@ -6,6 +6,7 @@ import {
   getGoogleClientCredentials,
   resolveRedirectUri,
 } from "@/lib/google-oauth";
+import { relativeRedirect } from "@/lib/relative-redirect";
 import { setSetting } from "@/lib/settings-store";
 import { encrypt } from "@/lib/crypto";
 import { logActivity } from "@/lib/activity";
@@ -22,7 +23,8 @@ export async function GET(req: NextRequest) {
   const clientIdMatch = state.match(/clientId:(\d+)/);
   const targetClientId = clientIdMatch ? Number(clientIdMatch[1]) : null;
 
-  const settingsUrl = new URL("/settings/google", req.nextUrl.origin);
+  const toSettings = (result: Record<string, string>) =>
+    relativeRedirect(`/settings/google?${new URLSearchParams(result)}`);
 
   function popupResponse(payload: {
     ok: boolean;
@@ -45,20 +47,17 @@ export async function GET(req: NextRequest) {
 
   if (error) {
     if (isPopup) return popupResponse({ ok: false, error });
-    settingsUrl.searchParams.set("error", error);
-    return NextResponse.redirect(settingsUrl);
+    return toSettings({ error });
   }
   if (!code) {
     if (isPopup) return popupResponse({ ok: false, error: "missing-code" });
-    settingsUrl.searchParams.set("error", "missing-code");
-    return NextResponse.redirect(settingsUrl);
+    return toSettings({ error: "missing-code" });
   }
 
   const creds = await getGoogleClientCredentials();
   if (!creds) {
     if (isPopup) return popupResponse({ ok: false, error: "no-credentials" });
-    settingsUrl.searchParams.set("error", "no-credentials");
-    return NextResponse.redirect(settingsUrl);
+    return toSettings({ error: "no-credentials" });
   }
 
   // MUST match the URI sent in the auth-init route AND shown to the
@@ -77,16 +76,14 @@ export async function GET(req: NextRequest) {
   } catch (err) {
     const msg = `exchange-failed: ${(err as Error).message}`;
     if (isPopup) return popupResponse({ ok: false, error: msg });
-    settingsUrl.searchParams.set("error", msg);
-    return NextResponse.redirect(settingsUrl);
+    return toSettings({ error: msg });
   }
 
   if (!tokens.refresh_token) {
     const msg =
       "no-refresh-token: revoke this app's access at https://myaccount.google.com/permissions and try again";
     if (isPopup) return popupResponse({ ok: false, error: msg });
-    settingsUrl.searchParams.set("error", msg);
-    return NextResponse.redirect(settingsUrl);
+    return toSettings({ error: msg });
   }
 
   // Google Ads has its own sign-in: keep its token apart from the Search
@@ -99,8 +96,7 @@ export async function GET(req: NextRequest) {
       level: "success",
     });
     if (isPopup) return popupResponse({ ok: true, email: null });
-    settingsUrl.searchParams.set("ads", "connected");
-    return NextResponse.redirect(settingsUrl);
+    return toSettings({ ads: "connected" });
   }
 
   const expiresAt = Date.now() + tokens.expires_in * 1000;
@@ -134,9 +130,7 @@ export async function GET(req: NextRequest) {
     });
 
     if (isPopup) return popupResponse({ ok: true, email });
-    return NextResponse.redirect(
-      new URL(`/clients/${targetClientId}?google-connected=1`, req.nextUrl.origin),
-    );
+    return relativeRedirect(`/clients/${targetClientId}?google-connected=1`);
   }
 
   // Workspace-wide tokens — encrypted at rest. See lib/crypto.ts.
@@ -163,6 +157,5 @@ export async function GET(req: NextRequest) {
   });
 
   if (isPopup) return popupResponse({ ok: true, email });
-  settingsUrl.searchParams.set("connected", "1");
-  return NextResponse.redirect(settingsUrl);
+  return toSettings({ connected: "1" });
 }

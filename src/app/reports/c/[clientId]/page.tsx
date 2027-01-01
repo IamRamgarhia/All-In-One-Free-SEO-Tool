@@ -439,8 +439,9 @@ function TemplateCard({
       <div className="mt-5 flex flex-col gap-2">
         <a
           href={`/reports/${clientId}?template=${template.id}`}
+          // No `download`: the route names the file itself, and the
+          // attribute would save the "set your branding" page as a PDF.
           className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground shadow-md shadow-violet-500/25 ring-1 ring-inset ring-white/15 transition-colors hover:bg-primary/90"
-          download={`${template.id}-report.pdf`}
         >
           <Download className="size-3.5" />
           Download PDF

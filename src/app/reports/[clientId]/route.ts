@@ -6,6 +6,7 @@ import {
 import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { clients, reportArchives } from "@/db/schema";
+import { relativeRedirect } from "@/lib/relative-redirect";
 import { getSetting } from "@/lib/settings-store";
 import { canAccessClient } from "@/lib/client-scope";
 
@@ -61,10 +62,9 @@ export async function GET(
       getSetting<string>("brand.logo_data_url"),
     ]);
     if (!brandName || !brandLogo) {
-      const back = new URL(`/clients/${id}`, request.url);
-      back.searchParams.set("branding-needed", "1");
-      back.searchParams.set("template", template);
-      return NextResponse.redirect(back);
+      return relativeRedirect(
+        `/clients/${id}?branding-needed=1&template=${template}`,
+      );
     }
   }
 
