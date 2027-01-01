@@ -81,11 +81,9 @@ export function mapGscRankRows(
     const [date, query, rawDevice] = r.keys;
     if (!date || !query) continue;
 
-    // GSC returns DESKTOP / MOBILE / TABLET. Tablet is folded into
-    // desktop because that is how the SERP is laid out, and because
-    // nobody tracks tablet rankings separately.
-    const device: "desktop" | "mobile" =
-      (rawDevice ?? "").toUpperCase() === "MOBILE" ? "mobile" : "desktop";
+    // A newer tablet row must not replace a measured desktop position.
+    const device = rawDevice?.toLowerCase();
+    if (device !== "desktop" && device !== "mobile") continue;
 
     const key = rankKey(query, device);
     const existing = rows.get(key);

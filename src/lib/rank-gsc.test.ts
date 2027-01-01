@@ -61,13 +61,13 @@ describe("mapGscRankRows", () => {
     expect(rows.get(rankKey("seo tool", "mobile"))?.position).toBe(11);
   });
 
-  it("folds tablet into desktop rather than dropping it", () => {
-    // Tablet gets the desktop SERP layout, and nobody tracks it
-    // separately. Dropping the row would lose a real impression.
-    const { rows } = mapGscRankRows([
+  it("does not let a newer tablet result replace a desktop reading", () => {
+    const { rows, latestDate } = mapGscRankRows([
+      row("2026-07-27", "seo tool", "DESKTOP", 9),
       row("2026-07-28", "seo tool", "TABLET", 5),
     ]);
-    expect(rows.get(rankKey("seo tool", "desktop"))?.position).toBe(5);
+    expect(rows.get(rankKey("seo tool", "desktop"))?.position).toBe(9);
+    expect(latestDate).toBe("2026-07-27");
   });
 
   it("reports the latest date across the whole response", () => {
@@ -97,13 +97,14 @@ describe("mapGscRankRows", () => {
     expect(rows.get(rankKey("good", "desktop"))?.position).toBe(2);
   });
 
-  it("treats a missing device dimension as desktop", () => {
-    // Callers that request only [date, query] should still work rather
-    // than producing a key nothing can look up.
-    const { rows } = mapGscRankRows([
+  it("reports no reading when all devices are missing or unsupported", () => {
+    const { rows, latestDate } = mapGscRankRows([
       { keys: ["2026-07-28", "seo tool"], clicks: 1, impressions: 9, position: 7 },
+      row("2026-07-28", "seo tool", "UNKNOWN", 3),
+      row("2026-07-28", "seo tool", "TABLET", 5),
     ]);
-    expect(rows.get(rankKey("seo tool", "desktop"))?.position).toBe(7);
+    expect(rows.size).toBe(0);
+    expect(latestDate).toBeNull();
   });
 
   it("does not round the position", () => {
