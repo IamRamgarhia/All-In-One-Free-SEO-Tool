@@ -58,9 +58,9 @@ export type PlanPdfInput = {
 /**
  * The only two fonts used.
  *
- * Both are standard PDF base fonts, so nothing is embedded and no font
- * file has to ship. Named here because the previous version's real bug
- * was never naming one at all.
+ * Both are standard PDF base fonts, so nothing is embedded unless a name
+ * needs letters they lack (see pdf-text.ts). Named here because the
+ * previous version's real bug was never naming one at all.
  */
 const REGULAR = "Helvetica";
 const BOLD = "Helvetica-Bold";
@@ -430,27 +430,4 @@ function rule(
 
 function stripScheme(url: string): string {
   return url.replace(/^https?:\/\//, "").replace(/\/+$/, "");
-}
-
-/**
- * Every character this document can actually print.
- *
- * WinAnsi covers Latin-1 plus a handful of typographic extras. Anything
- * outside it is silently written as its raw code units and renders as
- * mojibake — which is exactly how "○" became "%Ë" on thirty lines.
- * Exported so the test can assert no generated string contains one.
- */
-export function unencodableCharacters(s: string): string[] {
-  const EXTRA = new Set([
-    "€", "‚", "ƒ", "„", "…", "†", "‡", "ˆ", "‰", "Š", "‹", "Œ", "Ž",
-    "‘", "’", "“", "”", "•", "–", "—", "˜", "™", "š", "›", "œ", "ž", "Ÿ",
-  ]);
-  const bad: string[] = [];
-  for (const ch of s) {
-    const code = ch.codePointAt(0)!;
-    if (code <= 0xff) continue;
-    if (EXTRA.has(ch)) continue;
-    if (!bad.includes(ch)) bad.push(ch);
-  }
-  return bad;
 }
