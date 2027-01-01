@@ -22,7 +22,7 @@ import {
   type DiscoverState,
   type SaveBrandResult,
 } from "./actions";
-import { COUNTRIES } from "./countries";
+import { MarketFields } from "@/components/market-fields";
 import { SURFACES, surfacesFor } from "@/lib/engagement-surfaces";
 import { AuditProgressBar } from "./audit-progress";
 
@@ -43,6 +43,7 @@ type WizardClient = {
   businessType: string | null;
   country: string;
   language: string;
+  measuredKeywords: number;
   city: string | null;
   geoTarget: "country" | "city" | "multi";
   serviceRadiusKm: number | null;
@@ -455,12 +456,17 @@ function TargetingStep({
     SaveBrandResult | null,
     FormData
   >(saveTargetingStep, null);
+  const [market, setMarket] = useState({
+    country: client.country,
+    language: client.language,
+  });
 
   if (state?.ok) queueMicrotask(onNext);
 
   return (
     <form
       action={formAction}
+      onReset={(e) => e.preventDefault()}
       className="glass-apple relative overflow-hidden rounded-2xl p-6 space-y-4"
     >
       <input type="hidden" name="clientId" value={client.id} />
@@ -475,44 +481,12 @@ function TargetingStep({
         usually moves measured rank by 10+ positions.
       </p>
 
-      <div className="grid gap-3 md:grid-cols-2">
-        <label className="block space-y-1 text-xs">
-          <span className="text-muted-foreground">Country</span>
-          <select
-            name="country"
-            defaultValue={client.country}
-            required
-            className="flex h-9 w-full rounded-md border border-white/10 bg-card/60 px-3 text-sm"
-          >
-            {COUNTRIES.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.name} ({c.code})
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block space-y-1 text-xs">
-          <span className="text-muted-foreground">Language</span>
-          <select
-            name="language"
-            defaultValue={client.language}
-            className="flex h-9 w-full rounded-md border border-white/10 bg-card/60 px-3 text-sm"
-          >
-            <option value="en">English</option>
-            <option value="es">Spanish</option>
-            <option value="fr">French</option>
-            <option value="de">German</option>
-            <option value="hi">Hindi</option>
-            <option value="pt">Portuguese</option>
-            <option value="ja">Japanese</option>
-            <option value="ar">Arabic</option>
-            <option value="zh">Chinese</option>
-            <option value="it">Italian</option>
-            <option value="nl">Dutch</option>
-            <option value="ru">Russian</option>
-          </select>
-        </label>
-      </div>
+      <MarketFields
+        value={market}
+        onChange={setMarket}
+        saved={client}
+        measured={client.measuredKeywords}
+      />
 
       <div className="grid gap-3 md:grid-cols-[1fr_180px]">
         <label className="block space-y-1 text-xs">
