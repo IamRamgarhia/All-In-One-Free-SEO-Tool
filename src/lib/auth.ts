@@ -325,6 +325,10 @@ export async function registerUser(input: {
   const pwProblem = passwordProblem(input.password);
   if (pwProblem) return { ok: false, error: pwProblem };
 
+  // Hash before checking who is first. Nothing below awaits, so two
+  // registrations at the same moment cannot both become the owner.
+  const passwordHash = await hashPassword(input.password);
+
   const isFirst = !accountsEnabled();
   if (!isFirst && !input.allowWhenAccountsExist) {
     return {
@@ -343,7 +347,6 @@ export async function registerUser(input: {
     return { ok: false, error: "An account with that email already exists." };
   }
 
-  const passwordHash = await hashPassword(input.password);
   const role: Role = isFirst ? "owner" : (input.role ?? "member");
 
   const created = db
