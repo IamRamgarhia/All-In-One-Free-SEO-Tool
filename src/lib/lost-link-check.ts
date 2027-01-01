@@ -7,7 +7,7 @@
  * Avoids hammering small sites — randomised order + 1500ms gap.
  */
 
-import { and, asc, eq, lte, or, isNull, ne } from "drizzle-orm";
+import { and, eq, gt, inArray, lte, or, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db/client";
 import { backlinks, clients, tasks } from "@/db/schema";
 import { logActivity } from "./activity";
@@ -44,14 +44,9 @@ export const MISSES_BEFORE_LOST = 2;
  */
 export function linkPresent(html: string, targetDomain: string): boolean {
   if (html.length === 0) return false;
-  return (
-    html.includes(`href="https://${targetDomain}`) ||
-    html.includes(`href="http://${targetDomain}`) ||
-    html.includes(`href="//${targetDomain}`) ||
-    html.includes(`href='https://${targetDomain}`) ||
-    html.includes(`href='http://${targetDomain}`) ||
-    html.includes(`href='//${targetDomain}`)
-  );
+  // The caller passes the domain without www., and a site can use either.
+  const domain = targetDomain.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`href=["'](https?:)?//(www\\.)?${domain}`, "i").test(html);
 }
 
 /**
@@ -87,28 +82,36 @@ export async function runLostLinkCheck(): Promise<{
   await setSetting("lost_link_runner.last_run", Date.now());
 
   const cutoff = new Date(Date.now() - RECHECK_AGE_MS);
-  const candidates = await db
-    .select({
-      id: backlinks.id,
-      clientId: backlinks.clientId,
-      missStreak: backlinks.missStreak,
-      sourceUrl: backlinks.sourceUrl,
-      sourceDomain: backlinks.sourceDomain,
-      targetUrl: backlinks.targetUrl,
-      lastSeen: backlinks.lastSeen,
-      clientUrl: clients.url,
-    })
-    .from(backlinks)
-    .leftJoin(clients, eq(backlinks.clientId, clients.id))
-    .where(
-      and(
-        eq(backlinks.status, "active"),
-        ne(backlinks.sourceUrl, ""),
-        or(isNull(backlinks.lastSeen), lte(backlinks.lastSeen, cutoff))!,
-      ),
-    )
-    .orderBy(asc(backlinks.lastSeen))
-    .limit(PER_RUN_CAP);
+  const due = (misses: SQL, limit: number) =>
+    db
+      .select({
+        id: backlinks.id,
+        clientId: backlinks.clientId,
+        missStreak: backlinks.missStreak,
+        sourceUrl: backlinks.sourceUrl,
+        sourceDomain: backlinks.sourceDomain,
+        targetUrl: backlinks.targetUrl,
+        lastSeen: backlinks.lastSeen,
+        clientUrl: clients.url,
+      })
+      .from(backlinks)
+      .leftJoin(clients, eq(backlinks.clientId, clients.id))
+      .where(
+        and(
+          eq(backlinks.status, "active"),
+          ne(backlinks.sourceUrl, ""),
+          or(isNull(backlinks.lastSeen), lte(backlinks.lastSeen, cutoff))!,
+          misses,
+        ),
+      )
+      // Not oldest first: pages that always refuse us would fill every run.
+      .orderBy(sql`random()`)
+      .limit(limit);
+  // A link missed once gets its second look first, or on a long list it
+  // could take months. Half the run at most, for the same reason as above.
+  const missed = await due(gt(backlinks.missStreak, 0), PER_RUN_CAP / 2);
+  const rest = await due(eq(backlinks.missStreak, 0), PER_RUN_CAP - missed.length);
+  const candidates = [...missed, ...rest];
 
   let checked = 0;
   let lost = 0;
@@ -129,6 +132,8 @@ const res = await guardedFetch(b.sourceUrl, {
         redirect: "follow",
       });
       clearTimeout(t);
+      // Blocked or broken for now says nothing about the link. Gone does.
+      if (!res.ok && res.status !== 404 && res.status !== 410) continue;
       if (res.ok) html = capHtml(await res.text());
     } catch {
       // network errors don't count as "lost" — give the link the benefit
@@ -187,6 +192,20 @@ const res = await guardedFetch(b.sourceUrl, {
           entityType: "backlink",
           entityId: b.id,
         });
+        const sourceRef = `lost-${b.id}`;
+        const [open] = await db
+          .select({ id: tasks.id })
+          .from(tasks)
+          .where(
+            and(
+              eq(tasks.source, "lost_link"),
+              eq(tasks.sourceRef, sourceRef),
+              inArray(tasks.status, ["todo", "in_progress"]),
+            ),
+          )
+          .limit(1);
+        // Lost, found and lost again is still one thing to do.
+        if (open) continue;
         await db.insert(tasks).values({
           clientId: b.clientId,
           title: `Recover lost link from ${b.sourceDomain}`,
@@ -197,7 +216,7 @@ const res = await guardedFetch(b.sourceUrl, {
           status: "todo",
           dueDate: new Date(Date.now() + 86_400_000 * 3),
           source: "lost_link",
-          sourceRef: `lost-${b.id}`,
+          sourceRef,
         });
       }
     }

@@ -23,7 +23,7 @@
  * and looking — which is evidence, where absence from a scrape is not.
  */
 
-import { and, eq, inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { db } from "@/db/client";
 import { backlinks, clients } from "@/db/schema";
 import { discoverBacklinks } from "./backlink-discovery";
@@ -107,47 +107,22 @@ export async function syncBacklinks(opts: {
     .where(eq(backlinks.clientId, opts.clientId));
 
   const now = new Date();
-  const { toInsert, refreshIds, recoverIds } = planSync({
+  const plan = planSync({
     clientId: opts.clientId,
     target,
     links,
     existing,
     now,
   });
-
-  // Chunked to stay under SQLite's parameter ceiling, the same way the
-  // Ahrefs CSV import does.
-  const CHUNK = 200;
-  for (let i = 0; i < toInsert.length; i += CHUNK) {
-    await db.insert(backlinks).values(toInsert.slice(i, i + CHUNK));
-  }
-
-  for (let i = 0; i < refreshIds.length; i += CHUNK) {
-    await db
-      .update(backlinks)
-      .set({ lastSeen: now })
-      .where(inArray(backlinks.id, refreshIds.slice(i, i + CHUNK)));
-  }
-
-  for (let i = 0; i < recoverIds.length; i += CHUNK) {
-    await db
-      .update(backlinks)
-      .set({ lastSeen: now, status: "active" })
-      .where(
-        and(
-          inArray(backlinks.id, recoverIds.slice(i, i + CHUNK)),
-          eq(backlinks.clientId, opts.clientId),
-        ),
-      );
-  }
+  await saveSyncPlan(plan, now);
 
   return {
     clientId: opts.clientId,
     verified: links.length,
     pagesUnreachable: found.pagesUnreachable,
-    added: toInsert.length,
-    refreshed: refreshIds.length,
-    recovered: recoverIds.length,
+    added: plan.toInsert.length,
+    refreshed: plan.refreshIds.length,
+    recovered: plan.recoverIds.length,
     errors: found.errors,
   };
 }
@@ -163,6 +138,30 @@ export type SyncPlan = {
   refreshIds: number[];
   recoverIds: number[];
 };
+
+/** Writes what `planSync` decided. */
+export async function saveSyncPlan(plan: SyncPlan, now: Date): Promise<void> {
+  // Chunked to stay under SQLite's parameter ceiling, the same way the
+  // Ahrefs CSV import does.
+  const CHUNK = 200;
+  for (let i = 0; i < plan.toInsert.length; i += CHUNK) {
+    await db.insert(backlinks).values(plan.toInsert.slice(i, i + CHUNK));
+  }
+  // Seen again, so earlier misses of lost-link-check.ts no longer count.
+  const seen = { lastSeen: now, updatedAt: now, missStreak: 0 };
+  for (let i = 0; i < plan.refreshIds.length; i += CHUNK) {
+    await db
+      .update(backlinks)
+      .set(seen)
+      .where(inArray(backlinks.id, plan.refreshIds.slice(i, i + CHUNK)));
+  }
+  for (let i = 0; i < plan.recoverIds.length; i += CHUNK) {
+    await db
+      .update(backlinks)
+      .set({ ...seen, status: "active" })
+      .where(inArray(backlinks.id, plan.recoverIds.slice(i, i + CHUNK)));
+  }
+}
 
 /**
  * What to write, given what was found and what is already held.
@@ -187,9 +186,12 @@ export function planSync(opts: {
     domain: string;
     anchorText: string | null;
     rel: string | null;
+    /** The client's page it points to, when known. */
+    targetUrl?: string;
   }[];
   existing: readonly KnownLink[];
   now: Date;
+  source?: "discovered" | "bing_wmt";
 }): SyncPlan {
   const known = new Map(
     opts.existing.map((r) => [normaliseUrl(r.sourceUrl), r]),
@@ -223,11 +225,11 @@ export function planSync(opts: {
       clientId: opts.clientId,
       sourceUrl: l.url,
       sourceDomain: l.domain,
-      targetUrl: opts.target,
+      targetUrl: l.targetUrl ?? opts.target,
       anchorText: l.anchorText,
       rel: l.rel,
       status: "active",
-      source: "discovered",
+      source: opts.source ?? "discovered",
       firstSeen: opts.now,
       lastSeen: opts.now,
     });
