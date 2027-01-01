@@ -69,6 +69,15 @@ it("refuses an answer to a sign-in that nobody started here", async () => {
   expect((await comeBack(state)).headers.get("location")).toContain(`/clients/${mine}`);
 });
 
+it("answers a sign-in started in a window to that window", async () => {
+  const state = stateOf(await start("popup=1"));
+  expect(await (await comeBack(state)).text()).toContain('postMessage({"ok":true');
+  const refused = await (await comeBack(`${state}x`)).text();
+  expect(refused).toContain('postMessage({"ok":false');
+  expect(refused).toContain("not started here");
+  exchange.mockClear();
+});
+
 it("lets each person connect only what is theirs to connect", async () => {
   const person = (role: User["role"]) => {
     const user = db
