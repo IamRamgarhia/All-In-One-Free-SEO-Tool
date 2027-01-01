@@ -3,6 +3,31 @@
 Each release has full notes under [docs/releases](docs/releases/). This
 file is the short version.
 
+## v0.10.6 — 2027-01-02
+
+Security fixes, and twenty-two contributed pull requests.
+[Full notes](docs/releases/v0.10.6.md)
+
+- **Security: a stranger could become the owner** of an install with
+  `APP_PASSWORD` set and no accounts yet (#95). Update if others can reach
+  yours. Five more security fixes (#96, #98).
+- **Ranks** are read for the right country and device (#83, #87), and a
+  blocked daily check pauses instead of retrying (#88, #92).
+- **Speed results** keep real-visitor data and lab tests apart (#79, #86,
+  #94).
+- **Audits:** canonical, author and sitemap checks corrected (#80, #82,
+  #85).
+- **Tasks:** no duplicates, your edits are kept, and closed only when
+  confirmed (#89, #90, #91).
+- **PDF reports** print Romanian, Polish, Greek and Cyrillic names, and
+  download on Docker (#97).
+- **Clients, backlinks and Google panels:** country and language from the
+  website, and "incomplete" instead of "none" (#77, #84, #93).
+- **Docker cache** is writable again (#81), and Perplexity requests name
+  this app (#78).
+- **Shared-password users sign in once more.** One small database change.
+  WordPress plugin unchanged at 0.6.2.
+
 ## v0.10.5 — 2026-12-27
 
 Right answers on any website, and a place to tell us what to fix next.
