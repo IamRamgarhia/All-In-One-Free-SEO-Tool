@@ -31,6 +31,7 @@ vi.mock("../api-keys", () => ({
 const { callGemini } = await import("./gemini");
 const { callAnthropic } = await import("./anthropic");
 const { callOpenAICompat } = await import("./openai-compat");
+const { MODEL_PRESETS } = await import("../ai-model-presets");
 
 const REPLY = "Handmade Soap for Sensitive Skin";
 
@@ -157,6 +158,40 @@ describe("Anthropic", () => {
     expect(body.system).toBe(common.system);
     const roles = (body.messages as { role: string }[]).map((m) => m.role);
     expect(roles).not.toContain("system");
+  });
+});
+
+describe("Anthropic, per model", () => {
+  async function bodyFor(model: string) {
+    fetchMock.mockClear();
+    respond({ content: [{ type: "text", text: REPLY }] });
+    await callAnthropic({ apiKey: "k", ...common, model });
+    return sentBody();
+  }
+
+  it("keeps the temperature for models that accept it", async () => {
+    const body = await bodyFor("claude-haiku-4-5");
+    expect(body.temperature).toBe(common.temperature);
+    expect(body.max_tokens).toBe(common.maxTokens);
+    expect(body).not.toHaveProperty("thinking");
+  });
+
+  it("sends no temperature to any other model the picker offers", async () => {
+    // Sonnet 5 and Opus 5 answer 400 to a temperature, so choosing one
+    // of them in Settings switched every AI feature off.
+    const newer = MODEL_PRESETS.anthropic.filter((m) => m.id !== "claude-haiku-4-5");
+    expect(newer.length).toBeGreaterThan(0);
+    for (const { id } of newer) {
+      expect(await bodyFor(id), id).not.toHaveProperty("temperature");
+    }
+  });
+
+  it("keeps the answer's whole budget for the answer", async () => {
+    // They also think by default, out of the same max_tokens, and count
+    // about 30% more tokens for the same text.
+    const body = await bodyFor("claude-sonnet-5");
+    expect(body.thinking).toEqual({ type: "disabled" });
+    expect(body.max_tokens).toBe(270);
   });
 });
 

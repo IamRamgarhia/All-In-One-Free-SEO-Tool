@@ -10,6 +10,7 @@
 
 import { getApiKey, getCallableProvider, getOllamaUrl } from "./api-keys";
 import { logAiCall, checkMonthlyCap } from "./ai-usage";
+import { selectedModelFor } from "./selected-model";
 import { callGemini as sharedCallGemini } from "./providers/gemini";
 import { callAnthropic as sharedCallAnthropic } from "./providers/anthropic";
 import { callOpenAICompat as sharedCallOpenAICompat } from "./providers/openai-compat";
@@ -95,7 +96,7 @@ export async function callAIVision(opts: VisionCallOpts): Promise<string | null>
     if (provider === "gemini") {
       const k = await getApiKey("gemini");
       if (!k) return null;
-      model = opts.modelOverride || "gemini-2.5-flash";
+      model = await selectedModelFor("gemini", opts.modelOverride);
       text = await callGemini({
         apiKey: k,
         model,
@@ -108,9 +109,10 @@ export async function callAIVision(opts: VisionCallOpts): Promise<string | null>
     } else if (provider === "anthropic") {
       const k = await getApiKey("anthropic");
       if (!k) return null;
-      model = opts.modelOverride || "claude-haiku-4-5-20251001";
+      model = await selectedModelFor("anthropic", opts.modelOverride);
       text = await callAnthropic({
         apiKey: k,
+        model,
         system: opts.system,
         messages: opts.messages,
         max,
@@ -120,9 +122,10 @@ export async function callAIVision(opts: VisionCallOpts): Promise<string | null>
     } else if (provider === "openai") {
       const k = await getApiKey("openai");
       if (!k) return null;
-      model = opts.modelOverride || "gpt-4o-mini";
+      model = await selectedModelFor("openai", opts.modelOverride);
       text = await callOpenAI({
         apiKey: k,
+        model,
         system: opts.system,
         messages: opts.messages,
         max,
@@ -132,8 +135,11 @@ export async function callAIVision(opts: VisionCallOpts): Promise<string | null>
     } else if (provider === "openrouter") {
       const k = await getApiKey("openrouter");
       if (!k) return null;
-      // Use a vision-capable free model
-      model = opts.modelOverride || "meta-llama/llama-3.2-11b-vision-instruct:free";
+      // The chosen model may not read images, so those go to one that does.
+      model =
+        !opts.modelOverride && opts.messages.some((m) => "image" in m && m.image)
+          ? "meta-llama/llama-3.2-11b-vision-instruct:free"
+          : await selectedModelFor("openrouter", opts.modelOverride);
       text = await callOpenAI({
         endpoint: "https://openrouter.ai/api/v1/chat/completions",
         extraHeaders: { "x-title": "SEO Tool" },
@@ -167,6 +173,8 @@ export async function callAIVision(opts: VisionCallOpts): Promise<string | null>
         feature: opts.feature as never,
         clientId: opts.clientId ?? null,
         ignoreCreditSaver: true,
+        providerOverride: provider,
+        modelOverride: opts.modelOverride,
       });
       if (text) {
         // ai-call already logs; return early
@@ -203,7 +211,7 @@ type Args = {
   temperature: number;
   timeoutMs: number;
   endpoint?: string;
-  model?: string;
+  model: string;
   extraHeaders?: Record<string, string>;
 };
 
@@ -211,7 +219,7 @@ async function callOpenAI(args: Args): Promise<string | null> {
   return sharedCallOpenAICompat({
     endpoint: args.endpoint ?? "https://api.openai.com/v1/chat/completions",
     apiKey: args.apiKey,
-    model: args.model ?? "gpt-4o-mini",
+    model: args.model,
     system: args.system,
     messages: args.messages,
     maxTokens: args.max,

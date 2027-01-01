@@ -144,8 +144,8 @@ export const MODEL_PRESETS: Record<ActiveProvider, ModelPreset[]> = {
       id: "claude-sonnet-5",
       label: "Claude Sonnet 5",
       hint: "Balanced quality + cost",
-      inputPer1M: 3,
-      outputPer1M: 15,
+      inputPer1M: 2,
+      outputPer1M: 10,
     },
     {
       id: "claude-opus-5",
@@ -377,9 +377,8 @@ export function presetFor(modelId: string): ModelPreset | undefined {
 /**
  * The default model for a provider = the first preset in its list.
  *
- * `provider-dispatch.ts` re-exports this so the model the picker labels
- * "default" and the model actually sent when no override is set can
- * never disagree again.
+ * The picker and `provider-dispatch.ts` both read it, so the model labelled
+ * "default" and the one actually sent can never disagree again.
  */
 export function defaultModelFor(provider: ActiveProvider): string {
   return MODEL_PRESETS[provider]?.[0]?.id ?? "";
@@ -416,4 +415,13 @@ export function isModelForProvider(
   const id = model.trim();
   if (!id) return false;
   return (MODEL_PRESETS[provider] ?? []).some((m) => m.id === id);
+}
+
+/** The model saved in Settings, or the default when it is another provider's. */
+export function savedOrDefaultModel(
+  provider: ActiveProvider,
+  saved: string | null | undefined,
+): string {
+  const id = saved?.trim() ?? "";
+  return isModelForProvider(provider, id) ? id : defaultModelFor(provider);
 }

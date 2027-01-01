@@ -5,7 +5,7 @@ import { Cpu } from "lucide-react";
 import {
   MODEL_PRESETS,
   PROVIDER_LABEL,
-  defaultModelFor,
+  savedOrDefaultModel,
 } from "@/lib/ai-model-presets";
 import type { ActiveProvider } from "@/lib/api-keys";
 import { listConfiguredProviders } from "@/app/api/ai-providers/actions";
@@ -38,12 +38,14 @@ export function AiModelPicker({
 }) {
   const [configured, setConfigured] = useState<ActiveProvider[]>([]);
   const [active, setActive] = useState<ActiveProvider | null>(null);
+  const [savedModel, setSavedModel] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     listConfiguredProviders().then((r) => {
       setConfigured(r.configured);
       setActive(r.active);
+      setSavedModel(r.savedModel);
       setLoaded(true);
     });
   }, []);
@@ -56,7 +58,7 @@ export function AiModelPicker({
   const effectiveProvider = selection.provider ?? active ?? configured[0];
   const presets = MODEL_PRESETS[effectiveProvider] ?? [];
   const effectiveModel =
-    selection.model ?? defaultModelFor(effectiveProvider);
+    selection.model ?? savedOrDefaultModel(effectiveProvider, savedModel);
 
   const cls =
     size === "sm"
@@ -64,8 +66,8 @@ export function AiModelPicker({
       : "h-8 text-xs";
 
   function pickProvider(p: ActiveProvider) {
-    // When provider changes, reset to that provider's default model
-    onChange({ provider: p, model: defaultModelFor(p) });
+    // When provider changes, reset to the model that provider would use
+    onChange({ provider: p, model: savedOrDefaultModel(p, savedModel) });
   }
   function pickModel(m: string) {
     onChange({ provider: effectiveProvider, model: m });

@@ -155,7 +155,9 @@ async function callAnthropicGrounded(
       body: JSON.stringify({
         model: "claude-haiku-4-5",
         max_tokens: 1500,
-        tools: [{ type: "web_search_20260209", name: "web_search" }],
+        // The later versions of this tool need a newer model than Haiku 4.5,
+        // which answers them with a 400.
+        tools: [{ type: "web_search_20250305", name: "web_search" }],
         messages: [{ role: "user", content: prompt }],
       }),
     });

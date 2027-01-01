@@ -28,8 +28,8 @@ function logPreview(text: string): string {
   return text.slice(0, LOG_PROMPT_PREVIEW_CHARS) + "... (truncated)";
 }
 import { withAiPermit } from "./ai-semaphore";
-import { dispatchProviderCall, defaultModelFor } from "./provider-dispatch";
-import { isModelForProvider } from "./ai-model-presets";
+import { dispatchProviderCall } from "./provider-dispatch";
+import { selectedModelFor } from "./selected-model";
 import { estimateTokens } from "./ai-cost";
 import {
   classifyProviderError,
@@ -260,11 +260,7 @@ export async function callAIResult(opts: AiCallOptions): Promise<AiResult> {
   // Precedence: what this call asked for, then what the user chose in
   // Settings, then the provider's first preset. The middle one did not
   // exist, so a preference set anywhere was forgotten on the next call.
-  const savedModel = (await getSetting<string>("ai.default_model"))?.trim();
-  const pickedModel =
-    opts.modelOverride?.trim() ||
-    (savedModel && isModelForProvider(active, savedModel) ? savedModel : "") ||
-    defaultModelFor(active);
+  const pickedModel = await selectedModelFor(active, opts.modelOverride);
 
   // Captured by the dispatch layer when a provider rejects the call.
   // Without this, a retired model id, a bad key, and a network blip all
