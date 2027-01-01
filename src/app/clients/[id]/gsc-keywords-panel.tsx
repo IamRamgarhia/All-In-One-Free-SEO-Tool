@@ -1,8 +1,14 @@
 import { Search, TrendingDown, TrendingUp } from "lucide-react";
-import { getGscTopQueries } from "@/lib/google-data";
+import { getGscSiteTotals, getGscTopQueries } from "@/lib/google-data";
 
 export async function GscKeywordsPanel({ siteUrl }: { siteUrl: string }) {
-  const rows = await getGscTopQueries({ siteUrl, days: 28, limit: 15 });
+  const rows = await getGscTopQueries({
+    siteUrl,
+    days: 28,
+    limit: 15,
+    throwOnError: true,
+  }).catch(() => null);
+  const totals = !rows?.length ? await getGscSiteTotals({ siteUrl, days: 28 }) : null;
 
   return (
     <section className="glass-apple relative overflow-hidden rounded-2xl">
@@ -17,10 +23,19 @@ export async function GscKeywordsPanel({ siteUrl }: { siteUrl: string }) {
           </p>
         </div>
       </header>
-      {rows.length === 0 ? (
+      {!rows?.length ? (
         <div className="px-5 py-8 text-center text-sm text-muted-foreground">
-          No data yet. New properties take a few days before Google has enough
-          impressions to report.
+          {totals && (
+            <p>
+              {totals.impressions.toLocaleString()} impressions ·{" "}
+              {totals.clicks.toLocaleString()} clicks across the property.
+            </p>
+          )}
+          <p>
+            {rows === null
+              ? "Keyword data is unavailable."
+              : "Google returned no keyword rows for this period."}
+          </p>
         </div>
       ) : (
         <div className="overflow-x-auto">

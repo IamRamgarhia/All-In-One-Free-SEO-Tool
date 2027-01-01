@@ -91,6 +91,7 @@ export async function getGscTopQueries(opts: {
   siteUrl: string;
   days?: number;
   limit?: number;
+  throwOnError?: boolean;
 }): Promise<GscKeyword[]> {
   const days = opts.days ?? 28;
   try {
@@ -112,7 +113,8 @@ export async function getGscTopQueries(opts: {
       .filter((k) => k.query)
       .sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions)
       .slice(0, opts.limit ?? 20);
-  } catch {
+  } catch (error) {
+    if (opts.throwOnError) throw error;
     return [];
   }
 }
@@ -422,6 +424,7 @@ export async function getGa4OrganicConversions(opts: {
 export async function getGa4OrganicTraffic(opts: {
   propertyId: string;
   days?: number;
+  throwOnError?: boolean;
 }): Promise<Ga4DailyTraffic[]> {
   const days = opts.days ?? 28;
   try {
@@ -442,7 +445,25 @@ export async function getGa4OrganicTraffic(opts: {
         pageviews: r.pageviews,
       }))
       .sort((a, b) => a.date.localeCompare(b.date));
-  } catch {
+  } catch (error) {
+    if (opts.throwOnError) throw error;
     return [];
+  }
+}
+
+export async function getGa4AllChannelSessions(opts: {
+  propertyId: string;
+  days?: number;
+}): Promise<number | null> {
+  try {
+    const rows = await fetchGa4OrganicOverview({
+      propertyId: opts.propertyId,
+      startDate: daysAgo(opts.days ?? 28),
+      endDate: daysAgo(0),
+      allChannels: true,
+    });
+    return rows.reduce((total, row) => total + row.sessions, 0);
+  } catch {
+    return null;
   }
 }
