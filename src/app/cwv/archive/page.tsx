@@ -7,6 +7,7 @@ import { db } from "@/db/client";
 import { clients, cwvReports } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
 import { clientScope } from "@/lib/client-scope";
+import { fieldSummary } from "@/lib/crux-field";
 
 type SearchParams = { client?: string };
 
@@ -32,6 +33,9 @@ export default async function CwvArchivePage({
       performance: cwvReports.performance,
       lcpMs: cwvReports.lcpMs,
       inpMs: cwvReports.inpMs,
+      field: cwvReports.field,
+      overall: cwvReports.overall,
+      error: cwvReports.error,
       cls: cwvReports.cls,
       scannedAt: cwvReports.scannedAt,
       clientName: clients.name,
@@ -112,8 +116,9 @@ export default async function CwvArchivePage({
                 </p>
                 <p className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
                   <span>{r.strategy}</span>
+                  <span>{r.error ?? fieldSummary(r.field, r.overall, r.inpMs)}</span>
                   <span>
-                    INP (field p75) {r.inpMs === null ? "—" : `${r.inpMs}ms`} · Lab: LCP {r.lcpMs ?? "?"}ms · CLS{" "}
+                    Lab: LCP {r.lcpMs ?? "?"}ms · CLS{" "}
                     {r.cls !== null ? (r.cls / 100).toFixed(3) : "?"}
                   </span>
                   <span>{new Date(r.scannedAt).toLocaleString()}</span>

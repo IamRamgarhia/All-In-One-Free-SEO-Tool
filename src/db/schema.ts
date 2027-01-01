@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { RANK_SOURCE_IDS } from "@/lib/serp/sources";
+import type { CruxField } from "../lib/crux-field";
 
 const timestamps = {
   createdAt: integer("created_at", { mode: "timestamp" })
@@ -536,6 +537,7 @@ export const cwvReports = sqliteTable("cwv_reports", {
   lcpMs: integer("lcp_ms"),
   /** Interaction to Next Paint, ms */
   inpMs: integer("inp_ms"),
+  field: text("crux_field", { mode: "json" }).$type<CruxField>(),
   /** Cumulative Layout Shift × 100 to keep integer */
   cls: integer("cls_x100"),
   /** Time to First Byte, ms */

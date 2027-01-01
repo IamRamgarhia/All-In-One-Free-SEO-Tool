@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import { clients, cwvReports } from "@/db/schema";
 import { scanCwv } from "@/lib/pagespeed";
+import type { CruxField } from "@/lib/crux-field";
 import { guardAction } from "@/lib/action-guard";
 
 export type RunCwvResult =
@@ -12,6 +13,7 @@ export type RunCwvResult =
       ok: true;
       id: number;
       performance: number | null;
+      field: CruxField | null;
       overall: "pass" | "needs_improvement" | "fail" | null;
     }
   | { ok: false; error: string };
@@ -52,6 +54,7 @@ export async function runCwvScan(opts: {
       fcpMs: result.fcpMs,
       tbtMs: result.tbtMs,
       opportunities: result.opportunities,
+      field: result.field,
       overall: result.overall,
       error: result.error ?? null,
     })
@@ -66,6 +69,7 @@ export async function runCwvScan(opts: {
     ok: true,
     id: row.id,
     performance: result.performance,
+    field: result.field,
     overall: result.overall,
   };
 }
