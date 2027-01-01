@@ -2,11 +2,12 @@
 
 import { redirect } from "next/navigation";
 import { safeRevalidatePath } from "@/lib/safe-revalidate";
-import { and, desc, eq, inArray, like, ne } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { db } from "@/db/client";
-import { audits, auditIssues, clients, tasks } from "@/db/schema";
+import { audits, auditIssues, clients } from "@/db/schema";
 import { runAudit } from "@/lib/audit";
 import { findingsToTasks } from "@/lib/audit-to-task";
+import { insertFindingTasks } from "@/lib/finding-tasks";
 import { withoutInfrastructure } from "@/lib/infrastructure-urls";
 import { confidenceForIssue } from "@/lib/audit-confidence";
 import { notify, type NotificationField } from "@/lib/notifier";
@@ -207,49 +208,26 @@ export async function runAuditForClient(clientId: number) {
 
     const generatedTasks = findingsToTasks(realFindings);
     if (generatedTasks.length > 0) {
-      // One open task per finding type, however many times the site is
-      // audited. This inserted every blueprint again on every run and
-      // tagged none of them, so a client audited twice had "Fix server
-      // error on homepage" twice — and one audited weekly would have had
-      // it fifty times. A task somebody finished may come back if the
-      // problem does; an open one is never doubled.
-      const open = await db
-        .select({ sourceRef: tasks.sourceRef })
-        .from(tasks)
-        .where(
-          and(
-            eq(tasks.clientId, clientId),
-            like(tasks.sourceRef, "audit:%"),
-            inArray(tasks.status, ["todo", "in_progress"]),
-          ),
-        );
-      const alreadyOpen = new Set(open.map((t) => t.sourceRef));
-      const fresh = generatedTasks.filter(
-        (t) => !alreadyOpen.has(`audit:${t.type}`),
-      );
-
       const now = Date.now();
       const dayMs = 86_400_000;
-      if (fresh.length > 0) {
-        await db.insert(tasks).values(
-          fresh.map((t) => ({
-            clientId,
-            title: t.title,
-            description: t.description,
-            whyItMatters: t.whyItMatters,
-            priority: t.priority,
-            toolPath: t.toolPath,
-            status: "todo" as const,
-            sourceRef: `audit:${t.type}`,
-            dueDate:
-              t.priority === "high"
-                ? new Date(now + 7 * dayMs)
-                : t.priority === "medium"
-                  ? new Date(now + 30 * dayMs)
-                  : null,
-          })),
-        );
-      }
+      insertFindingTasks(
+        clientId,
+        generatedTasks.map((t) => ({
+          title: t.title,
+          description: t.description,
+          whyItMatters: t.whyItMatters,
+          priority: t.priority,
+          toolPath: t.toolPath,
+          status: "todo" as const,
+          sourceRef: `audit:${t.type}`,
+          dueDate:
+            t.priority === "high"
+              ? new Date(now + 7 * dayMs)
+              : t.priority === "medium"
+                ? new Date(now + 30 * dayMs)
+                : null,
+        })),
+      );
     }
   }
 

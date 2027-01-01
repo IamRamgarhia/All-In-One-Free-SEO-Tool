@@ -22,11 +22,11 @@ import {
   auditIssues,
   audits,
   clients,
-  tasks,
   type Client,
 } from "@/db/schema";
 import { logActivity } from "../activity";
 import { taskDescriptionFor } from "@/lib/dev-ticket";
+import { insertFindingTasks } from "@/lib/finding-tasks";
 import { getExplainer } from "@/lib/issue-explainers";
 import { getAgentSettings, willAutoApply, type AgentSettings } from "./autonomy";
 import { HOST_AGENT_OFF_MESSAGE, isHostAgentEnabled } from "@/lib/host-agent";
@@ -450,20 +450,9 @@ async function createTasksFromUnfixable(
     byType.set(i.type, [...(byType.get(i.type) ?? []), i]);
   }
 
-  const existing = await db
-    .select({ sourceRef: tasks.sourceRef })
-    .from(tasks)
-    .where(and(eq(tasks.clientId, client.id), eq(tasks.source, "agent")));
-  const already = new Set(existing.map((t) => t.sourceRef));
-
-  let created = 0;
-  for (const [type, list] of byType) {
-    const ref = `agent:${type}`;
-    if (already.has(ref)) continue;
-
+  const rows = Array.from(byType, ([type, list]) => {
     const label = humanIssueType(type);
-    await db.insert(tasks).values({
-      clientId: client.id,
+    return {
       title:
         list.length === 1
           ? `${label} on ${shortUrl(list[0].url)}`
@@ -487,17 +476,18 @@ async function createTasksFromUnfixable(
         })),
       ),
       whyItMatters: getExplainer(type)?.whyItMatters ?? list[0].message,
-      priority: list.some((i) => i.severity === "critical") ? "high" : "medium",
-      status: "todo",
+      priority:
+        list.some((i) => i.severity === "critical")
+          ? "high" as const
+          : "medium" as const,
+      status: "todo" as const,
       source: "agent",
-      sourceRef: ref,
-    });
-    created++;
-    // Ten is enough to fill a working day. More would be a wall.
-    if (created >= 10) break;
-  }
+      sourceRef: `agent:${type}`,
+    };
+  });
 
-  return created;
+  // Ten is enough to fill a working day. More would be a wall.
+  return insertFindingTasks(client.id, rows, 10);
 }
 
 /**
