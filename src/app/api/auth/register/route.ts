@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isCrossSiteRequest } from "@/lib/admin-auth";
 import { accountsEnabled, issueSession, registerUser } from "@/lib/auth";
 import { acceptInvite } from "@/lib/invites";
 import { passedWorkspacePassword } from "@/lib/workspace-password";
@@ -41,6 +42,16 @@ export async function POST(req: Request) {
     const user = db.select().from(users).where(eq(users.id, result.userId)).get();
     if (user) await issueSession(user);
     return NextResponse.json({ ok: true });
+  }
+
+  // On an open install nothing else stands between a page the user
+  // happens to visit and this route: it could post here from their own
+  // browser and own the install. Invites carry their own secret.
+  if (isCrossSiteRequest(req)) {
+    return NextResponse.json(
+      { error: "Create the owner account from the app itself." },
+      { status: 403 },
+    );
   }
 
   if (accountsEnabled()) {

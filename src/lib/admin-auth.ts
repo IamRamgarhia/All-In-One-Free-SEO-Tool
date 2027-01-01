@@ -118,9 +118,11 @@ export function isLocalRequest(req: Request): boolean {
  * since a caller who can run curl on the box can run the command
  * directly anyway. What we block is the browser-mediated path.
  */
-function isCrossSiteRequest(req: Request): boolean {
+export function isCrossSiteRequest(req: Request): boolean {
   const site = req.headers.get("sec-fetch-site");
-  if (site && site !== "same-origin" && site !== "none") return true;
+  // Trusted when present. Comparing Origin as well would refuse the app's
+  // own pages behind a reverse proxy that rewrites Host.
+  if (site) return site !== "same-origin" && site !== "none";
 
   // Older browsers predate Sec-Fetch-Site. Fall back to comparing
   // Origin against Host — a cross-site fetch always sends Origin.

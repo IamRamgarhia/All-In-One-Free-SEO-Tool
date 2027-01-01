@@ -132,9 +132,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Wrong password" }, { status: 401 });
   }
 
-  // Cookie value is the hashed token, NEVER the raw password. If the
-  // cookie leaks, the attacker has to crack SHA-256 to recover the
-  // password — not a free read.
+  // Cookie value is a keyed token, NEVER the raw password. See
+  // password-token.ts.
   const token = await expectedToken(required);
   const res = NextResponse.json({ ok: true });
   res.cookies.set({
