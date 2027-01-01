@@ -95,6 +95,7 @@ export async function checkRankAction(
   if (!row || !row.clientUrl) {
     return { ok: false, error: "Keyword or client not found" };
   }
+  await guardAction("edit", row.clientId);
   if (!automatic) resumeBrowserRankChecks();
 
   // Locale precedence: keyword-specific > client-level > default US/en.
@@ -337,6 +338,11 @@ export async function checkAllRanksAction(
 export async function clearRankHistoryAction(keywordIds: number[]) {
   await guardAction("edit");
   if (keywordIds.length === 0) return;
+  const owners = await db
+    .selectDistinct({ clientId: keywords.clientId })
+    .from(keywords)
+    .where(inArray(keywords.id, keywordIds));
+  for (const { clientId } of owners) await guardAction("edit", clientId);
   await db
     .delete(keywordRankings)
     .where(inArray(keywordRankings.keywordId, keywordIds));

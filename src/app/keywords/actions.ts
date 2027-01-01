@@ -120,7 +120,16 @@ export async function trackKeyword(formData: FormData) {
 export async function untrackKeyword(keywordId: number) {
   await guardAction("edit");
   if (!Number.isFinite(keywordId) || keywordId <= 0) return;
-  await db.delete(keywords).where(eq(keywords.id, keywordId));
+  const [row] = await db
+    .select({ clientId: keywords.clientId })
+    .from(keywords)
+    .where(eq(keywords.id, keywordId))
+    .limit(1);
+  // Already removed, perhaps in another tab: the page still has to refresh.
+  if (row) {
+    await guardAction("edit", row.clientId);
+    await db.delete(keywords).where(eq(keywords.id, keywordId));
+  }
   revalidatePath("/keywords");
   revalidatePath("/");
 }

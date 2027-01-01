@@ -21,6 +21,7 @@ export async function runSerpScan(
     .where(eq(keywords.id, keywordId))
     .limit(1);
   if (!k) return { ok: false, error: "Keyword not found" };
+  await guardAction("edit", k.clientId);
 
   const [client] = await db
     .select()
