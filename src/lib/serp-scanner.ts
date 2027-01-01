@@ -1,6 +1,6 @@
 import { withBrowserContext } from "./browser-pool";
 import { captchaUserMessage, detectCaptcha, emptyResultsReason } from "./captcha-detect";
-import { normaliseCountry } from "./countries";
+import { languageForCountry, normaliseCountry } from "./countries";
 import { searchConfiguredSources } from "./serp";
 
 /**
@@ -103,10 +103,11 @@ export async function scanSerpResults(
     if (google.ok && google.topResults.length > 0) return google;
   }
 
+  const country = (opts.country ?? "US").toUpperCase();
   const { found, errors } = await searchConfiguredSources({
     query: opts.query,
-    country: (opts.country ?? "US").toUpperCase(),
-    language: "en",
+    country,
+    language: languageForCountry(country),
   });
   if (found) {
     const clientDomain = normalizeDomain(opts.clientDomain);

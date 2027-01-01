@@ -6,6 +6,8 @@ import { eq } from "drizzle-orm";
 import { ArrowLeft, Sparkles } from "lucide-react";
 import { db } from "@/db/client";
 import { clients } from "@/db/schema";
+import { measuredFollowers } from "@/lib/client-market";
+import { keywordMarket } from "@/lib/site-market";
 import { PageHeader } from "@/components/shell/page-header";
 import { OnboardingWizard } from "./wizard";
 
@@ -46,8 +48,8 @@ export default async function OnboardingPage({
           surfacesJson: client.surfacesJson,
           description: client.description,
           businessType: client.businessType,
-          country: client.country ?? "US",
-          language: client.language ?? "en",
+          ...keywordMarket(client),
+          measuredKeywords: await measuredFollowers(client),
           city: client.city,
           geoTarget: (client.geoTarget as "country" | "city" | "multi" | null) ?? "country",
           serviceRadiusKm: client.serviceRadiusKm,

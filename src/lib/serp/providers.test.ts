@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { positionOf, urlMatchesDomain } from "./match";
 import { createSearxngProvider, normaliseInstanceUrl, parseSearxResults } from "./searxng";
-import { createBraveProvider, parseBraveResults } from "./brave";
+import { braveMarket, createBraveProvider, parseBraveResults } from "./brave";
 
 /**
  * Two keyless rank sources that sit between Search Console and the
@@ -224,6 +224,18 @@ describe("brave provider", () => {
       expect(r.ok).toBe(false);
       if (!r.ok) expect(r.error).toMatch(expected);
     }
+  });
+
+  it("sends only the countries and languages Brave accepts", () => {
+    // It refuses the whole request over any other code, Romania included.
+    expect(braveMarket("ro", "ro")).toEqual({ country: "ALL", search_lang: "ro" });
+    expect(braveMarket("BR", "pt")).toEqual({ country: "BR", search_lang: "pt-br" });
+    expect(braveMarket("TW", "zh")).toEqual({ country: "TW", search_lang: "zh-hant" });
+    expect(braveMarket("NO", "no")).toEqual({ country: "NO", search_lang: "nb" });
+    expect(braveMarket("DE", "de-DE")).toEqual({ country: "DE", search_lang: "de" });
+    expect(braveMarket("UK", "en")).toEqual({ country: "GB", search_lang: "en" });
+    expect(braveMarket("US", "zh-TW")).toEqual({ country: "US", search_lang: "zh-hant" });
+    expect(braveMarket("KE", "sw")).toEqual({ country: "ALL", search_lang: undefined });
   });
 
   it("will not call out with no key", async () => {

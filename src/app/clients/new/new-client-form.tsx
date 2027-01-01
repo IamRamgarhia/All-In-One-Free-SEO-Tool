@@ -16,6 +16,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { GoogleSetupDialog } from "@/components/shell/google-setup-dialog";
+import { MarketFields } from "@/components/market-fields";
+import { siteMarket } from "@/lib/site-market";
 import {
   createClient,
   fetchClientMetadata,
@@ -36,6 +38,8 @@ const niches = [
 type FormState = {
   name: string;
   url: string;
+  country: string;
+  language: string;
   description: string;
   logoUrl: string;
   address: string;
@@ -57,6 +61,8 @@ type FormState = {
 const emptyState: FormState = {
   name: "",
   url: "",
+  country: "",
+  language: "",
   description: "",
   logoUrl: "",
   address: "",
@@ -121,6 +127,7 @@ export function NewClientForm({
   initialUrl,
   initialName,
   initialFields,
+  measuredKeywords,
   googleStatus,
   googleClientId,
   googleHasSecret,
@@ -131,6 +138,8 @@ export function NewClientForm({
   initialUrl?: string;
   initialName?: string;
   initialFields?: Partial<FormState>;
+  /** Keywords with positions in the client's current market. */
+  measuredKeywords?: number;
   googleStatus?: GoogleStatus;
   googleClientId?: string | null;
   googleHasSecret?: boolean;
@@ -191,8 +200,11 @@ export function NewClientForm({
       }
       const m = result.metadata;
       const social = m.socialLinks ?? {};
+      const market = siteMarket(m.url || url, m.documentLanguage);
       setFields((prev) => ({
         ...prev,
+        country: prev.country || market.country,
+        language: prev.language || market.language,
         // Don't overwrite values the user has already typed.
         name: prev.name || m.name || prev.name,
         url: m.url || prev.url,
@@ -230,7 +242,13 @@ export function NewClientForm({
   }
 
   return (
-    <form action={formAction} className="space-y-6">
+    // React resets a form after its action, which put the lists back to their
+    // old choice when a save was rejected.
+    <form
+      action={formAction}
+      onReset={(e) => e.preventDefault()}
+      className="space-y-6"
+    >
       {isEdit && clientId && (
         <input type="hidden" name="id" value={clientId} />
       )}
@@ -335,6 +353,24 @@ export function NewClientForm({
             </p>
           </div>
         </div>
+      </div>
+
+      {/* Market */}
+      <div className="space-y-1.5">
+        <MarketFields
+          value={fields}
+          onChange={(market) => setFields((prev) => ({ ...prev, ...market }))}
+          saved={
+            isEdit && initialFields?.country && initialFields.language
+              ? { country: initialFields.country, language: initialFields.language }
+              : undefined
+          }
+          measured={measuredKeywords}
+        />
+        <p className="text-xs text-muted-foreground">
+          Where the client wants to be found. Rank checks and keyword ideas use
+          it. A .com site doesn&apos;t say its country, so check this one.
+        </p>
       </div>
 
       {/* Description */}

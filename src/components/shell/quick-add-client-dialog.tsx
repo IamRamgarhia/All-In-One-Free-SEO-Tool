@@ -9,6 +9,7 @@ import {
   Sparkles,
   Wand2,
 } from "lucide-react";
+import { CountrySelect } from "@/components/country-select";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,6 +67,7 @@ function QuickAddClientDialog({
 }) {
   const router = useRouter();
   const [url, setUrl] = useState("");
+  const [country, setCountry] = useState("");
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -74,7 +76,7 @@ function QuickAddClientDialog({
     if (!url.trim()) return;
     setError(null);
     startTransition(async () => {
-      const r = await quickAddClient(url);
+      const r = await quickAddClient(url, country);
       if (!r.ok) {
         setError(r.error);
         return;
@@ -87,6 +89,7 @@ function QuickAddClientDialog({
       // depended on which of two buttons you happened to press. The
       // wizard is skippable from its first step, so nobody is trapped.
       setUrl("");
+      setCountry("");
       onClose();
       router.push(`/clients/${r.id}/onboarding`);
       router.refresh();
@@ -120,6 +123,20 @@ function QuickAddClientDialog({
           </div>
           <p className="text-[11px] text-muted-foreground">
             We&apos;ll add https:// for you.
+          </p>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="qa-country">Country</Label>
+          <CountrySelect
+            id="qa-country"
+            value={country}
+            onChange={setCountry}
+            emptyLabel="Detect from the website"
+          />
+          <p className="text-[11px] text-muted-foreground">
+            Where the client wants to be found. Pick it for a .com site, which
+            doesn&apos;t say its country.
           </p>
         </div>
 

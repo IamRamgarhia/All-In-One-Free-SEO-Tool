@@ -41,6 +41,15 @@ describe("a result list from SearXNG", () => {
     expect(r.topResults[1]).toMatchObject({ domain: "client.example", isClient: true, snippet: null });
   });
 
+  it("asks in the country's language", async () => {
+    settings["serp.searxng_url"] = "http://localhost:8888";
+    const f = reply(SEARX);
+    vi.stubGlobal("fetch", f);
+    await scanSerpResults({ query: "x", country: "RO" });
+    const [url] = f.mock.lastCall as unknown as [string | URL];
+    expect(new URL(url).searchParams.get("language")).toMatch(/^ro/);
+  });
+
   it("keeps both reasons when nothing answers", async () => {
     settings["serp.searxng_url"] = "http://localhost:8888";
     vi.stubGlobal("fetch", reply("no", 429));

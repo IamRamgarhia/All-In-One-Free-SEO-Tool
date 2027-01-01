@@ -73,7 +73,7 @@ describe("countries", () => {
     const files = [
       "src/app/keywords/research-form.tsx",
       "src/app/tools/rank-where/page.tsx",
-      "src/app/clients/[id]/onboarding/countries.ts",
+      "src/components/market-fields.tsx",
     ];
     for (const rel of files) {
       let text: string;

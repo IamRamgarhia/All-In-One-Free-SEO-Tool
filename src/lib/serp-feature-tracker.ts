@@ -11,7 +11,7 @@
  * Powers Featured Snippet Hunter, PAA Tracker, and AIO presence over time.
  */
 
-import { eq, desc } from "drizzle-orm";
+import { and, eq, desc, isNull } from "drizzle-orm";
 import { db } from "@/db/client";
 import { serpFeatureSnapshots, type NewSerpFeatureSnapshot } from "@/db/schema";
 import { scanSerp } from "./serp-scanner";
@@ -75,11 +75,20 @@ export async function captureSerpSnapshot(opts: {
     })),
   };
 
-  // Find the previous snapshot for this query so we can diff format shifts
+  // Find the previous snapshot for this query, in this country and for this
+  // site, so we can diff format shifts
   const prev = await db
     .select()
     .from(serpFeatureSnapshots)
-    .where(eq(serpFeatureSnapshots.query, opts.query))
+    .where(
+      and(
+        eq(serpFeatureSnapshots.query, opts.query),
+        eq(serpFeatureSnapshots.country, country),
+        ourDomain
+          ? eq(serpFeatureSnapshots.ourDomain, ourDomain)
+          : isNull(serpFeatureSnapshots.ourDomain),
+      ),
+    )
     .orderBy(desc(serpFeatureSnapshots.capturedAt))
     .limit(1);
   const previousSnapshot = prev[0];

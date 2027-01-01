@@ -9,6 +9,7 @@ import { detectTechStack } from "@/lib/tech-detect";
 import { fetchSiteMetadata, type SiteMetadata } from "@/lib/site-metadata";
 import { logActivity } from "@/lib/activity";
 import { siteMarket } from "@/lib/site-market";
+import { changeClientMarket } from "@/lib/client-market";
 import {
   applyNicheTemplatesForClient,
   applyStackTemplatesForClient,
@@ -253,7 +254,7 @@ export async function updateClient(
   _prev: UpdateClientResult | null,
   formData: FormData,
 ): Promise<UpdateClientResult> {
-  await guardAction("edit", formData.get("clientId"));
+  await guardAction("edit", formData.get("id"));
   const raw = {
     id: formData.get("id"),
     name: formData.get("name"),
@@ -316,6 +317,15 @@ export async function updateClient(
       updatedAt: new Date(),
     })
     .where(eq(clients.id, parsed.data.id));
+
+  await changeClientMarket(
+    parsed.data.id,
+    {
+      country: String(formData.get("country") ?? ""),
+      language: String(formData.get("language") ?? ""),
+    },
+    formData.get("moveMeasured") === "yes",
+  );
 
   await logActivity({
     kind: "client.created", // reuse "client.created" for now since edit isn't a kind
@@ -414,7 +424,11 @@ export type QuickAddResult =
  *
  * Used by the global "Add client" modal so onboarding is ~3 seconds.
  */
-export async function quickAddClient(rawUrl: string): Promise<QuickAddResult> {
+export async function quickAddClient(
+  rawUrl: string,
+  /** Empty means: work it out from the site. */
+  country = "",
+): Promise<QuickAddResult> {
   await guardAction("edit");
   const url = rawUrl?.trim();
   if (!url) return { ok: false, error: "URL is required" };
@@ -466,7 +480,11 @@ export async function quickAddClient(rawUrl: string): Promise<QuickAddResult> {
     .values({
       name: meta.name ?? fallbackName,
       url: meta.url,
-      ...siteMarket(meta.url, meta.documentLanguage ?? techDetection?.documentLanguage),
+      ...siteMarket(
+        meta.url,
+        meta.documentLanguage ?? techDetection?.documentLanguage,
+        { country },
+      ),
       niche,
       techStack,
       logoUrl: meta.logoUrl ?? null,

@@ -15,6 +15,7 @@
  * number is useful as its own series, not as a stand-in for Google.
  */
 
+import { normaliseCountry } from "../countries";
 import { positionOf } from "./match";
 import { plainText } from "./text";
 import type { SerpLookup, SerpProvider, SerpRow, SerpSearch } from "./types";
@@ -81,6 +82,30 @@ export function parseBraveResults(body: unknown): string[] {
   return parseBraveRows(body).map((r) => r.url);
 }
 
+/** Brave refuses any other value. From its API reference, January 2027. */
+const COUNTRIES = new Set(
+  "AR AU AT BE BR CA CL DK FI FR DE GR HK IN ID IT JP KR MY MX NL NZ NO CN PL PT PH RU SA ZA ES SE CH TW TR GB US".split(" "),
+);
+const LANGUAGES = new Set(
+  "ar eu bn bg ca zh-hans zh-hant hr cs da nl en en-gb et fi fr gl de el gu he hi hu is it ja kn ko lv lt ms ml mr nb pl pt-br pt-pt pa ro ru sr sk sl es sv ta te th tr uk vi".split(" "),
+);
+
+/** The market in Brave's own codes: worldwide for a country it has no list for. */
+export function braveMarket(country?: string, language?: string) {
+  const cc = country && normaliseCountry(country);
+  const lang = language?.toLowerCase() ?? "";
+  const base = lang.split("-")[0];
+  const own: Record<string, string> = {
+    no: "nb",
+    pt: cc === "BR" ? "pt-br" : "pt-pt",
+    zh: /hant|tw|hk|mo/.test(lang) || /TW|HK|MO/.test(cc ?? "") ? "zh-hant" : "zh-hans",
+  };
+  return {
+    country: cc && (COUNTRIES.has(cc) ? cc : "ALL"),
+    search_lang: [lang, own[base], base].find((l) => l && LANGUAGES.has(l)),
+  };
+}
+
 export function createBraveProvider(opts: {
   apiKey: string;
   fetchImpl?: typeof fetch;
@@ -97,8 +122,9 @@ export function createBraveProvider(opts: {
     }
 
     const params = new URLSearchParams({ q: query, count: String(MAX_COUNT) });
-    if (country) params.set("country", country.toUpperCase());
-    if (language) params.set("search_lang", language);
+    for (const [name, value] of Object.entries(braveMarket(country, language))) {
+      if (value) params.set(name, value);
+    }
 
     if (!opts.fetchImpl) await takeSlot();
     let res: Response;

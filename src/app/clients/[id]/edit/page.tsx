@@ -4,6 +4,8 @@ import { eq } from "drizzle-orm";
 import { ArrowLeft, Pencil } from "lucide-react";
 import { db } from "@/db/client";
 import { clients } from "@/db/schema";
+import { measuredFollowers } from "@/lib/client-market";
+import { keywordMarket } from "@/lib/site-market";
 import { PageHeader } from "@/components/shell/page-header";
 import { NewClientForm } from "../../new/new-client-form";
 
@@ -56,9 +58,11 @@ export default async function EditClientPage({
             clientId={client.id}
             initialUrl={client.url}
             initialName={client.name}
+            measuredKeywords={await measuredFollowers(client)}
             initialFields={{
               name: client.name,
               url: client.url,
+              ...keywordMarket(client),
               description: client.description ?? "",
               logoUrl: client.logoUrl ?? "",
               address: client.address ?? "",

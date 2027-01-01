@@ -21,6 +21,7 @@ import { getGscQuickWins } from "@/lib/google-data";
 import { logActivity } from "@/lib/activity";
 import { ymd } from "@/lib/utils-date";
 import { guardAction } from "@/lib/action-guard";
+import { changeClientMarket } from "@/lib/client-market";
 
 const brandSchema = z.object({
   clientId: z.coerce.number().int().positive(),
@@ -100,8 +101,6 @@ export async function saveTargetingStep(
   await db
     .update(clients)
     .set({
-      country: parsed.data.country.toUpperCase(),
-      language: parsed.data.language,
       city: parsed.data.city ?? null,
       geoTarget: parsed.data.geoTarget,
       serviceRadiusKm: parsed.data.serviceRadiusKm ?? null,
@@ -109,6 +108,12 @@ export async function saveTargetingStep(
       updatedAt: new Date(),
     })
     .where(eq(clients.id, parsed.data.clientId));
+
+  await changeClientMarket(
+    parsed.data.clientId,
+    parsed.data,
+    formData.get("moveMeasured") === "yes",
+  );
 
   revalidatePath(`/clients/${parsed.data.clientId}`);
   revalidatePath(`/clients/${parsed.data.clientId}/onboarding`);
@@ -293,7 +298,7 @@ export async function acceptDiscoveredKeywords(
         clientId: c.id,
         query: q,
         country: c.country ?? "US",
-        city: c.city,
+        // No city: rank checks use the client's, so correcting it is enough.
         language: c.language ?? "en",
         device: "desktop" as const,
         source: "auto_discovery",
