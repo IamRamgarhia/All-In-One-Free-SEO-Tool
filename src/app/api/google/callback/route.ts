@@ -31,13 +31,17 @@ export async function GET(req: NextRequest) {
   }) {
     // Render a tiny HTML page that postMessages the parent and closes itself.
     const safe = JSON.stringify(payload).replace(/</g, "\\u003c");
+    // The error can come straight from the address, so anyone can write it.
+    const reason = (payload.error ?? "unknown")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;");
     return new NextResponse(
       `<!doctype html><html><head><meta charset="utf-8"><title>Google ${
         payload.ok ? "connected" : "connection failed"
       }</title></head><body style="background:#0c0d12;color:#fff;font-family:system-ui,sans-serif;padding:24px;text-align:center"><p>${
         payload.ok
           ? "Connected. You can close this window."
-          : "Connection failed: " + (payload.error ?? "unknown")
+          : "Connection failed: " + reason
       }</p><script>(function(){try{if(window.opener){window.opener.postMessage(${safe},"*");}}catch(e){}setTimeout(function(){window.close();},400);})();</script></body></html>`,
       { status: 200, headers: { "content-type": "text/html; charset=utf-8" } },
     );
