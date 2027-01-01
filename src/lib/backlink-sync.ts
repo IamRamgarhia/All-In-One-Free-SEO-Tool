@@ -32,6 +32,7 @@ export type BacklinkSyncResult = {
   clientId: number;
   /** Links discovery confirmed with a real <a href>. */
   verified: number;
+  pagesUnreachable: number;
   /** Rows written for the first time. */
   added: number;
   /** Already known, timestamp refreshed. */
@@ -68,6 +69,7 @@ export async function syncBacklinks(opts: {
   const empty: BacklinkSyncResult = {
     clientId: opts.clientId,
     verified: 0,
+    pagesUnreachable: 0,
     added: 0,
     refreshed: 0,
     recovered: 0,
@@ -87,7 +89,11 @@ export async function syncBacklinks(opts: {
     : found.links;
 
   if (links.length === 0) {
-    return { ...empty, errors: found.errors };
+    return {
+      ...empty,
+      pagesUnreachable: found.pagesUnreachable,
+      errors: found.errors,
+    };
   }
 
   // What we already hold for this client, keyed the same way we compare.
@@ -138,6 +144,7 @@ export async function syncBacklinks(opts: {
   return {
     clientId: opts.clientId,
     verified: links.length,
+    pagesUnreachable: found.pagesUnreachable,
     added: toInsert.length,
     refreshed: refreshIds.length,
     recovered: recoverIds.length,
@@ -257,6 +264,7 @@ export async function tickBacklinkSync(): Promise<BacklinkSyncResult[]> {
       out.push({
         clientId: c.id,
         verified: 0,
+        pagesUnreachable: 0,
         added: 0,
         refreshed: 0,
         recovered: 0,

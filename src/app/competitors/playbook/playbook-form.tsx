@@ -221,12 +221,17 @@ export function PlaybookForm({
                 the sites that already link to you.
               </p>
             </header>
-            {state.playbook.backlinks.length === 0 ? (
-              <p className="px-5 py-6 text-sm text-muted-foreground">
-                {state.playbook.backlinksError
-                  ? `Couldn't look for links this time, so this is not a "no". ${state.playbook.backlinksError}`
-                  : "No links or mentions found."}
+            {state.playbook.backlinksError && (
+              <p className="px-5 py-3 text-sm text-muted-foreground">
+                Backlink discovery was incomplete. {state.playbook.backlinksError}
               </p>
+            )}
+            {state.playbook.backlinks.length === 0 ? (
+              !state.playbook.backlinksError && (
+                <p className="px-5 py-6 text-sm text-muted-foreground">
+                  No links or mentions found.
+                </p>
+              )
             ) : (
               <ul className="divide-y divide-white/[0.04] max-h-[360px] overflow-y-auto">
                 {state.playbook.backlinks.map((b) => (

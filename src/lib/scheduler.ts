@@ -35,6 +35,7 @@ import { getSetting, setSetting } from "./settings-store";
 // with no database or tool imports behind it.
 import { summariseSweep, sweepDegraded } from "./sweep-summary";
 import { summariseGbp } from "./gbp-summary";
+import type { BacklinkSyncResult } from "./backlink-sync";
 
 type Runner = {
   id: string;
@@ -291,6 +292,14 @@ function runners(): Runner[] {
       everyMs: 7 * 24 * HOUR,
       staleMs: 6 * HOUR,
       run: async () => (await import("./backlink-sync")).tickBacklinkSync(),
+      summarise: (r) => {
+        const results = r as BacklinkSyncResult[];
+        const incomplete = results.filter((row) => row.errors.length > 0).length;
+        return incomplete
+          ? `Incomplete backlink discovery for ${incomplete} of ${results.length} clients`
+          : null;
+      },
+      degraded: (r) => (r as BacklinkSyncResult[]).some((row) => row.errors.length > 0),
     },
     {
       // Google's own list of ranking updates, which traffic-drop

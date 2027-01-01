@@ -69,7 +69,7 @@ export type CompetitorPlaybook = {
   /** When the synthesis is null because no AI provider is configured. */
   synthesisError?: string;
   backlinks: CompetitorBacklink[];
-  /** Set when no search answered, so an empty list says nothing. */
+  /** Set when search or verification was incomplete. */
   backlinksError?: string;
   citationStatus: CompetitorCitationStatus[];
   signals: RankingSignals;
@@ -217,7 +217,7 @@ async function findCompetitorBacklinks(
     follow: l.follow,
     status: l.status,
   }));
-  return { links, error: links.length === 0 ? result.errors[0] : undefined };
+  return { links, error: result.errors[0] };
 }
 
 /**
@@ -443,7 +443,7 @@ async function synthesiseGap(
     "",
     linkedFrom.length > 0
       ? `Linked from external sites including: ${linkedFrom.join(", ")}.`
-      : "No external mentions found.",
+      : "No verified external links available. Do not infer absence.",
     listedAt.length > 0 ? `Listed in citation directories: ${listedAt.join(", ")}.` : "",
     missingCitations.length > 0
       ? `Citation gaps the competitor has too (you both missing): ${missingCitations.slice(0, 5).join(", ")}.`
