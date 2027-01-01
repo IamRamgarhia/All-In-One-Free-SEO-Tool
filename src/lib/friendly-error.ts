@@ -39,6 +39,23 @@ type Rule = {
 };
 
 const rules: Rule[] = [
+  // Match the sweep before generic provider errors: 429 can be a keyword count.
+  {
+    match:
+      /could not check any of \d+ keywords?\b|the search page was unreadable|Google answered with its "enable JavaScript" page instead of results|(?:Google|DuckDuckGo) returned a page with no results we could read/i,
+    translate: () => ({
+      expected: true,
+      title: "Couldn't check keyword rankings",
+      explanation:
+        "This check gave us no reliable position. That doesn't mean your rankings dropped. The search engine may have blocked the request or changed its results page, or the connection may have failed.",
+      steps: [
+        "Open Keywords to review the last successful readings",
+        "Try one keyword again later. If it still fails, check whether the computer running the app can reach the search engine",
+        "For sites you manage, check average positions in Google Search Console",
+      ],
+      helpLink: { label: "Open Keywords", href: "/keywords" },
+    }),
+  },
   // --- Headless browser ----------------------------------------------------
   {
     match: /headless browser is downloading now/i,

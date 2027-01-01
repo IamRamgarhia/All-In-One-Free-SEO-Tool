@@ -32,6 +32,24 @@ const ENV = {
   digest: "3983558387",
 };
 
+describe("unreadable keyword rankings", () => {
+  it.each([
+    "could not check any of 13 keywords — the search page was unreadable (blocked, or the network refused)",
+    "could not check any of 429 keywords",
+    'Google answered with its "enable JavaScript" page instead of results, so there was nothing to read.',
+    'DuckDuckGo returned a page with no results we could read and no "no results" notice',
+  ])("distinguishes a missing reading from a ranking drop: %s", (raw) => {
+    const fe = friendlyError(raw);
+    expect(fe.explanation).toContain("doesn't mean your rankings dropped");
+    expect(fe.steps.join(" ")).toContain("Search Console");
+    expect(ghIssueLink(fe)).toBeNull();
+  });
+
+  it("keeps unrelated failures reportable", () => {
+    expect(ghIssueLink(friendlyError("could not check any of 10 links"))).not.toBeNull();
+  });
+});
+
 describe("the pre-filled bug report", () => {
   it("never asks the reporter to run a command", () => {
     const fe = friendlyError(REDACTED, "page-error-boundary", undefined, ENV);
