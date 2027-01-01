@@ -31,6 +31,7 @@ import { getGoogleConnectionStatus } from "@/lib/google-oauth";
 import { setSetting } from "@/lib/settings-store";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import { assertSignedIn } from "@/lib/client-scope";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,7 @@ async function dismissAndGoHome() {
 }
 
 export default async function WelcomePage() {
+  await assertSignedIn();
   const [
     providers,
     [{ value: clientCount }],

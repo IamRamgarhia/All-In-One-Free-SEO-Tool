@@ -11,6 +11,7 @@ import {
   Plus,
 } from "lucide-react";
 import { db } from "@/db/client";
+import { assertClientParam } from "@/lib/client-scope";
 import {
   clients,
   resourceSubmissions,
@@ -50,6 +51,7 @@ export default async function PerClientCitationsPage({
   searchParams: Promise<{ category?: string }>;
 }) {
   const { clientId: cidStr } = await params;
+  await assertClientParam(cidStr);
   const { category: catParam } = await searchParams;
   const clientId = Number(cidStr);
   if (!Number.isFinite(clientId)) notFound();

@@ -3,12 +3,18 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { ExternalLink, Search } from "lucide-react";
 import { PageHeader } from "@/components/shell/page-header";
+import { AccessNotice } from "@/components/access-notice";
+import { maySeeSettings } from "@/lib/auth";
 import { getBingApiKey } from "@/lib/bing-webmaster";
+import { seesEveryClient } from "@/lib/client-scope";
+import { EVERY_CLIENT_ONLY } from "@/lib/workspace-key";
 import { BingTool } from "./bing-tool";
 import { saveBingKey, clearBingKey } from "./actions";
 
 export default async function BingToolPage() {
-  const key = await getBingApiKey();
+  const allowed = await seesEveryClient();
+  const key = allowed ? await getBingApiKey() : null;
+  const mayChangeKey = await maySeeSettings();
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -19,7 +25,15 @@ export default async function BingToolPage() {
         accent="cyan"
       />
 
-      {!key ? (
+      {!allowed ? (
+        <AccessNotice>{EVERY_CLIENT_ONLY}</AccessNotice>
+      ) : key ? (
+        <BingTool />
+      ) : !mayChangeKey ? (
+        <AccessNotice>
+          Bing is not connected yet. Only the workspace owner can add its key.
+        </AccessNotice>
+      ) : (
         <section className="glass-apple relative overflow-hidden rounded-2xl p-5">
           <h2 className="text-base font-semibold">Add your Bing API key</h2>
           <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
@@ -56,11 +70,9 @@ export default async function BingToolPage() {
             </button>
           </form>
         </section>
-      ) : (
-        <BingTool />
       )}
 
-      {key && (
+      {key && mayChangeKey && (
         <form action={clearBingKey}>
           <button
             type="submit"

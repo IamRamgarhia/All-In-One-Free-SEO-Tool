@@ -5,10 +5,13 @@ import {
   clearToolRuns,
   deleteToolRun,
   listToolRuns,
-  togglePin,
+  toggleRunPin,
 } from "@/lib/tool-runs";
 import type { ToolRun } from "@/db/schema";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
+import { toolRunScope } from "@/lib/workspace-key";
+import { toolRuns } from "@/db/schema";
 
 /** Server-side fetcher used by the <RecentRuns> client component. */
 export async function fetchRecentRuns(opts: {
@@ -17,15 +20,15 @@ export async function fetchRecentRuns(opts: {
   limit?: number;
 }): Promise<ToolRun[]> {
   await guardAction("read", opts?.clientId);
-  return listToolRuns(opts);
+  return listToolRuns({ ...opts, scope: await toolRunScope() });
 }
 
 export async function deleteRunAction(
   id: number,
   toolId: string,
 ): Promise<void> {
-  await guardAction("edit");
-  await deleteToolRun(id);
+  await guardRow("edit", toolRuns, id);
+  await deleteToolRun(id, await toolRunScope());
   revalidatePath(`/tools/${toolId}`);
   revalidatePath("/history");
 }
@@ -34,8 +37,8 @@ export async function togglePinAction(
   id: number,
   toolId: string,
 ): Promise<void> {
-  await guardAction("edit");
-  await togglePin(id);
+  await guardRow("edit", toolRuns, id);
+  await toggleRunPin(id, await toolRunScope());
   revalidatePath(`/tools/${toolId}`);
   revalidatePath("/history");
 }
@@ -45,7 +48,11 @@ export async function clearAllRunsForTool(
   clientId?: number | null,
 ): Promise<number> {
   await guardAction("edit", clientId);
-  const count = await clearToolRuns({ toolId, clientId });
+  const count = await clearToolRuns({
+    toolId,
+    clientId,
+    scope: await toolRunScope(),
+  });
   revalidatePath(`/tools/${toolId}`);
   revalidatePath("/history");
   return count;

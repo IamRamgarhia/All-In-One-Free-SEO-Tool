@@ -9,7 +9,7 @@
  */
 
 import { callAI } from "./ai-call";
-import { getSetting } from "./settings-store";
+import { getYouTubeApiKey } from "./youtube-research";
 
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
@@ -83,7 +83,7 @@ export async function auditYouTube(opts: {
   }
   const canonical = `https://www.youtube.com/watch?v=${videoId}`;
 
-  const apiKey = await getSetting<string>("youtube.api_key");
+  const apiKey = await getYouTubeApiKey();
   let meta: YouTubeMeta | null = null;
   if (apiKey) {
     try {

@@ -66,8 +66,10 @@ import { SETTINGS_TABS } from "./settings-tab-map";
 import { RankSourcesForm } from "./rank-sources-form";
 import { loadRankSources } from "./rank-sources-actions";
 import { MaintainerCredit } from "@/components/shell/maintainer-credit";
+import { maySeeSettings } from "@/lib/auth";
 
 export default async function SettingsPage() {
+  if (!(await maySeeSettings())) return null;
   const [{ value: clientCount }] = await db
     .select({ value: count() })
     .from(clients);

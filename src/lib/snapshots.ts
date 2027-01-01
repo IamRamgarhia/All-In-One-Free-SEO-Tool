@@ -1,4 +1,4 @@
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, type SQL } from "drizzle-orm";
 import { db } from "@/db/client";
 import { toolSnapshots, type NewToolSnapshot } from "@/db/schema";
 
@@ -39,8 +39,10 @@ export async function listSnapshots(opts?: {
   kind?: SnapshotKind;
   label?: string;
   limit?: number;
+  /** Limits the rows to what the user may see: `rowScope()`. */
+  scope?: SQL;
 }) {
-  const conditions = [];
+  const conditions = [opts?.scope];
   if (opts?.clientId !== undefined) {
     if (opts.clientId === null) {
       // Workspace-level: client_id IS NULL — there's no Drizzle helper, use SQL
@@ -55,7 +57,7 @@ export async function listSnapshots(opts?: {
   const rows = await db
     .select()
     .from(toolSnapshots)
-    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .where(and(...conditions))
     .orderBy(desc(toolSnapshots.capturedAt))
     .limit(opts?.limit ?? 200);
   return rows;

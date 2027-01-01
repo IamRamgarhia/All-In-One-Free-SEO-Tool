@@ -80,7 +80,7 @@ export async function searchYouTube(opts: {
   if (!key) {
     return {
       ok: false,
-      error: "YouTube API key required. Add one in Settings → API keys.",
+      error: "YouTube API key required. Add one on the YouTube keyword research page.",
     };
   }
 

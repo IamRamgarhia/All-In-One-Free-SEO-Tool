@@ -141,6 +141,9 @@ async function runDailyAgentBody(): Promise<DailyAgentReport> {
   await runStep(steps, "outreach.reply_poll", outreachReplyPollStep);
   await runStep(steps, "metrics.anomaly", runAnomalyDetectionStep);
   await runStep(steps, "title_tests.rotate", runDueTitleTestsStep);
+  await import("./serp-feature-tracker")
+    .then((m) => m.assignAlertsToClients())
+    .catch(() => {});
   await runStep(steps, "robots.snapshot", robotsSnapshotStep);
   await runStep(steps, "sitemap.health", sitemapHealthStep);
   await runStep(steps, "traffic.drop_alert", trafficDropAlertStep);
@@ -579,9 +582,9 @@ async function robotsSnapshotStep(): Promise<string> {
     failed = 0;
   for (const c of turn) {
     try {
-      const r = await snapshotRobots(c.url);
+      const r = await snapshotRobots(c.url, c.id);
       if (!r.ok) failed += 1;
-      else if (r.changed) {
+      else if (r.changed && !r.first) {
         changed += 1;
         await logActivity({
           kind: "page.changed",
