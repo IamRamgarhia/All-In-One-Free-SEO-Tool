@@ -1,6 +1,8 @@
 /**
  * Bing and Yandex use one key for the whole workspace, which opens every
  * site on that account. So both are only for people who see every client.
+ * The YouTube key opens nobody's data, so that tool stays open to the team,
+ * and only its key is the owner's.
  * Real accounts and signed cookies; only the request and the two services
  * are made up.
  */
@@ -31,9 +33,11 @@ const auth = await import("./auth");
 const bing = await import("@/app/tools/bing/actions");
 const yandex = await import("@/app/tools/yandex/actions");
 const { importBingBacklinksAction } = await import("@/app/backlinks/bing-actions");
+const youtube = await import("@/app/tools/youtube/actions");
 const runs = await import("@/app/api/tool-runs/actions");
 const { getBingApiKey } = await import("./bing-webmaster");
 const { getYandexToken, saveYandexToken } = await import("./yandex-webmaster");
+const { getYouTubeApiKey } = await import("./youtube-research");
 const { setSetting } = await import("./settings-store");
 const { EVERY_CLIENT_ONLY } = await import("./workspace-key");
 
@@ -87,6 +91,7 @@ afterAll(() => vi.unstubAllGlobals());
 
 beforeEach(async () => {
   await setSetting("bing.api_key", "bing-key");
+  await setSetting("youtube.api_key", "youtube-key");
   await saveYandexToken(TOKEN);
   db.delete(toolRuns).run();
   db.delete(backlinks).run();
@@ -117,6 +122,7 @@ const html = (page: unknown) => renderToStaticMarkup(page as ReactElement);
 const pages = async () => ({
   bing: html(await (await import("@/app/tools/bing/page")).default()),
   yandex: html(await (await import("@/app/tools/yandex/page")).default()),
+  youtube: html(await (await import("@/app/tools/youtube/page")).default()),
   backlinks: html(
     await (await import("@/app/backlinks/c/[clientId]/page")).default({
       params: Promise.resolve({ clientId: String(mine) }),
@@ -151,17 +157,23 @@ async function mayChangeTheKeys() {
   const connected = await pages();
   expect(connected.bing).toContain("Disconnect Bing key");
   expect(connected.yandex).toContain("Disconnect Yandex");
+  expect(connected.youtube).toContain("Disconnect YouTube key");
 
   await bing.clearBingKey();
   await yandex.disconnectYandex();
+  await youtube.clearYouTubeKey();
+  expect(await getYouTubeApiKey()).toBeNull();
   expect(await getBingApiKey()).toBeNull();
   expect(await getYandexToken()).toBeNull();
   const empty = await pages();
   expect(empty.bing).toContain("Save key");
   expect(empty.yandex).toContain("Connect Yandex Webmaster");
+  expect(empty.youtube).toContain("Save key");
 
   await bing.saveBingKey(form({ key: "another" }));
   await yandex.connectYandex(null, form({ token: TOKEN }));
+  await youtube.saveYouTubeKey(form({ key: "another" }));
+  expect(await getYouTubeApiKey()).toBe("another");
   expect(await getBingApiKey()).toBe("another");
   expect(await getYandexToken()).toBe(TOKEN);
 }
@@ -208,16 +220,24 @@ describe("with accounts", () => {
       await expect(bing.saveBingKey(form({ key: "another" }))).rejects.toThrow("owner");
       await expect(bing.clearBingKey()).rejects.toThrow("owner");
       await expect(yandex.disconnectYandex()).rejects.toThrow("owner");
+      await expect(youtube.saveYouTubeKey(form({ key: "another" }))).rejects.toThrow("owner");
+      await expect(youtube.clearYouTubeKey()).rejects.toThrow("owner");
+      expect(await getYouTubeApiKey()).toBe("youtube-key");
       expect(await getBingApiKey()).toBe("bing-key");
 
       const connected = await pages();
       expect(connected.bing).not.toContain("Disconnect");
       expect(connected.yandex).not.toContain("Disconnect");
+      expect(connected.youtube).not.toContain("Disconnect");
+      expect(connected.youtube).toContain("<form");
       db.delete(workspaceSettings).where(eq(workspaceSettings.key, "bing.api_key")).run();
+      db.delete(workspaceSettings).where(eq(workspaceSettings.key, "youtube.api_key")).run();
       await saveYandexToken(null);
       const empty = await pages();
       expect(empty.bing).not.toContain("<form");
       expect(empty.yandex).not.toContain("<form");
+      expect(empty.youtube).not.toContain("<form");
+      expect(empty.youtube).toContain("Only the workspace owner can add its key");
       const why = who === "manager" ? "workspace owner" : EVERY_CLIENT_ONLY;
       expect(empty.bing).toContain(why);
       expect(empty.yandex).toContain(why);
@@ -242,7 +262,9 @@ describe("with accounts", () => {
   it.each(["member", "viewer"] as const)("tells the %s why instead", async (who) => {
     await signIn(who);
     const shown = await pages();
-    for (const page of Object.values(shown)) expect(page).toContain(EVERY_CLIENT_ONLY);
+    for (const page of [shown.bing, shown.yandex, shown.backlinks])
+      expect(page).toContain(EVERY_CLIENT_ONLY);
+    expect(shown.youtube).not.toContain(EVERY_CLIENT_ONLY);
     expect(shown.bing).not.toContain("Submit URLs");
     expect(shown.yandex).not.toContain("Loading your sites");
     expect(shown.backlinks).not.toContain("Import backlinks");
