@@ -24,7 +24,7 @@ import { notFound } from "next/navigation";
 import { and, eq, inArray, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { clients } from "@/db/schema";
-import { currentUser, seesAllClients, visibleClientIds } from "./auth";
+import { accountsEnabled, currentUser, seesAllClients, visibleClientIds } from "./auth";
 
 /**
  * `null` means unrestricted. Callers branch on that rather than being
@@ -33,7 +33,9 @@ import { currentUser, seesAllClients, visibleClientIds } from "./auth";
  */
 export const scopedClientIds = cache(async (): Promise<number[] | null> => {
   const me = await currentUser();
-  if (!me) return null;
+  // Accounts exist but nobody is signed in: a session that was revoked. Its
+  // cookie still passes the proxy, which checks only the signature.
+  if (!me) return accountsEnabled() ? [] : null;
   if (seesAllClients(me.role)) return null;
   return visibleClientIds(me);
 });
