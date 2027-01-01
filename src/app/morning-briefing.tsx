@@ -16,6 +16,7 @@ import {
   Sparkles,
   TrendingDown,
 } from "lucide-react";
+import { rowScope } from "@/lib/client-scope";
 
 type BriefItem = {
   kind: "page-change" | "audit-issue" | "stale-task" | "decay";
@@ -73,7 +74,7 @@ async function gatherBriefing(): Promise<BriefItem[]> {
       eq(pageChanges.monitoredPageId, monitoredPages.id),
     )
     .leftJoin(clients, eq(monitoredPages.clientId, clients.id))
-    .where(gte(pageChanges.detectedAt, dayAgo))
+    .where(and(gte(pageChanges.detectedAt, dayAgo), await rowScope(monitoredPages.clientId)))
     .orderBy(desc(pageChanges.detectedAt))
     .limit(10);
 
@@ -108,6 +109,7 @@ async function gatherBriefing(): Promise<BriefItem[]> {
       and(
         eq(audits.status, "completed"), eq(audits.kind, "crawler"),
         gte(audits.completedAt, dayAgo),
+        await rowScope(audits.clientId),
       ),
     )
     .orderBy(desc(audits.completedAt))
@@ -151,7 +153,13 @@ async function gatherBriefing(): Promise<BriefItem[]> {
     })
     .from(tasks)
     .leftJoin(clients, eq(tasks.clientId, clients.id))
-    .where(and(eq(tasks.status, "todo"), lt(tasks.createdAt, weekAgo)))
+    .where(
+      and(
+        eq(tasks.status, "todo"),
+        lt(tasks.createdAt, weekAgo),
+        await rowScope(tasks.clientId),
+      ),
+    )
     .orderBy(
       sql`CASE ${tasks.priority} WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END`,
       desc(tasks.createdAt),

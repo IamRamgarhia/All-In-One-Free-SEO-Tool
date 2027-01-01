@@ -6,11 +6,12 @@ import { Users2 } from "lucide-react";
 import { db } from "@/db/client";
 import { clientMembers, clients, users } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
-import { accountsEnabled, canManageTeam, currentUser } from "@/lib/auth";
+import { accountsEnabled, canManageTeam, currentUser, maySeeSettings } from "@/lib/auth";
 import { pendingInvites } from "@/lib/invites";
 import { TeamManager } from "./manager";
 
 export default async function TeamPage() {
+  if (!(await maySeeSettings())) return null;
   const me = await currentUser();
 
   // Accounts are opt-in, so this page has a job to do before there is a

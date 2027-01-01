@@ -6,7 +6,7 @@
  * conversations.
  */
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, type SQL } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
   chatConversations,
@@ -88,12 +88,14 @@ export async function listConversations(opts: {
   kind?: ChatKind;
   clientId?: number | null;
   limit?: number;
+  /** Limits the rows to what the user may see: `rowScope()`. */
+  scope?: SQL;
 }): Promise<ChatConversation[]> {
-  const conditions = [];
+  const conditions = [opts.scope];
   if (opts.kind) conditions.push(eq(chatConversations.kind, opts.kind));
   if (typeof opts.clientId === "number")
     conditions.push(eq(chatConversations.clientId, opts.clientId));
-  const where = conditions.length > 0 ? and(...conditions) : undefined;
+  const where = and(...conditions);
   const limit = Math.max(1, Math.min(200, opts.limit ?? 30));
   return db
     .select()
@@ -149,8 +151,9 @@ export async function renameConversation(
 
 export async function clearUnpinnedConversations(opts: {
   kind?: ChatKind;
+  scope?: SQL;
 }): Promise<number> {
-  const conditions = [eq(chatConversations.pinned, false)];
+  const conditions = [opts.scope, eq(chatConversations.pinned, false)];
   if (opts.kind) conditions.push(eq(chatConversations.kind, opts.kind));
   const result = await db
     .delete(chatConversations)

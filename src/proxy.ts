@@ -12,16 +12,15 @@ import { expectedToken } from "@/lib/password-token";
  *               password, one cookie. What a solo self-hoster runs.
  *   open      — neither. Local development, and the historical default.
  *
- * The proxy (formerly middleware.ts) does not open the database, so it
- * cannot itself discover which mode applies. It asks the Node side
- * — see `accountsAreEnabled()` below for why the obvious process.env
- * approach was not enough.
+ * The proxy (formerly middleware.ts) learns which mode applies by asking
+ * a route — see `accountsAreEnabled()` below for why the obvious
+ * process.env approach was not enough. With accounts it also asks the
+ * database whether the session still counts: a deactivated member's
+ * cookie keeps a valid signature for two weeks.
  *
- * What middleware decides is only redirect-or-pass. Who the user is and
- * what they may see is decided on the Node side by `currentUser()` and
- * `visibleClientIds()`, which can actually query. Middleware getting it
- * slightly wrong means an extra redirect; it does not mean an
- * authorization hole.
+ * What the proxy decides is only redirect-or-pass. What a signed-in user
+ * may see is decided by the page or action, with `currentUser()` and
+ * `visibleClientIds()`.
  */
 
 const COOKIE_NAME = "stb_auth";
@@ -29,10 +28,9 @@ const COOKIE_NAME = "stb_auth";
 /**
  * Is this install using accounts?
  *
- * `instrumentation.ts` sets SEO_ACCOUNTS_ENABLED at boot, and the Edge
- * sandbox does read process.env — but only the snapshot taken when the
- * sandbox was created. When the first owner registers, the Node runtime
- * flips that variable and the Edge side never sees it.
+ * `instrumentation.ts` sets SEO_ACCOUNTS_ENABLED at boot. While this file
+ * was Edge middleware it saw only a snapshot of process.env, so when the
+ * first owner registered, the variable changed and this side never knew.
  *
  * That was not a theoretical gap. Measured against a running server: the
  * owner registered, the session cookie was issued correctly, and every
@@ -216,10 +214,13 @@ export async function proxy(req: NextRequest) {
     // If it somehow isn't there, fail closed rather than waving everyone
     // through — an auth gate that opens on a misconfiguration is worse
     // than one that locks you out, because you never find out.
-    const claims = secret
-      ? await verifySession(req.cookies.get(SESSION_COOKIE)?.value, secret)
-      : null;
-    if (claims) return passthrough();
+    const token = req.cookies.get(SESSION_COOKIE)?.value;
+    if (secret && (await verifySession(token, secret))) {
+      // Loaded here, so installs without accounts never open the database
+      // in the proxy.
+      const { sessionUser } = await import("@/lib/auth");
+      if (await sessionUser(token)) return passthrough();
+    }
     return challenge(req, pathname, "/login");
   }
 

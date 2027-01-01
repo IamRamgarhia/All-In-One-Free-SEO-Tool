@@ -17,6 +17,16 @@ const PUBLIC_ACTION_FILES = new Set([
   "src/app/portal/[token]/chat-actions.ts", // client portal, authorised by its share token
 ]);
 
+// Ids of things that belong to the whole workspace, not to one client.
+const NOT_A_CLIENTS_ROW = new Set([
+  // Leads and news feeds are shared by the workspace.
+  "captureLead", "setLeadStatus", "setLeadNotes", "convertLeadToClient", "deleteLead",
+  "createProposal", "buildProposal",
+  "deleteOneItem", "removeFeed", "toggleFeed",
+  // Entries of a built-in list, or ids on the client's own connected site.
+  "generateGuestPost", "suggestGuestPostTitles", "pushImageAltFix",
+]);
+
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const p = path.join(dir, name);
@@ -52,12 +62,57 @@ describe("server action guard coverage", () => {
           .slice(body.indexOf("{", body.indexOf(")")))
           .match(/\{\s*([^\n]*)/);
         const guarded =
-          /await guardAction\(/.test(firstStatement?.[1] ?? "") ||
-          /\n  await guardAction\(/.test(body);
+          /await guard(Action|Row)\(/.test(firstStatement?.[1] ?? "") ||
+          /\n  await guard(Action|Row)\(/.test(body);
         if (!guarded) missing.push(`${file} → ${m[1]}`);
       }
     }
     expect(missing).toEqual([]);
+  });
+
+  it("checks whose row it is when an action is given a row's id", () => {
+    // A client id sent next to it proves nothing, so it does not count.
+    const unchecked: string[] = [];
+    for (const file of serverActionFiles) {
+      const src = readFileSync(file, "utf8");
+      const actions = src.split(/^(?=export async function )/m).slice(1);
+      for (const body of actions) {
+        const name = body.match(/function\s+(\w+)/)![1];
+        if (/guardAction\("settings"/.test(body) || NOT_A_CLIENTS_ROW.has(name)) continue;
+        const ids = [
+          ...body.slice(0, body.search(/\)\s*(:\s*Promise|\{)/)).matchAll(/\b(id|ids|\w+Ids?)\??: number/g),
+          ...body.matchAll(/formData\.get\("(id|\w+Id)"\)/g),
+        ]
+          .map((m) => m[1])
+          .filter((id) => !/^clientIds?$/.test(id) && !body.includes(`guardAction("edit", formData.get("${id}"))`));
+        // Or the query itself asks for the row AND the client, or only someone
+        // who sees every client gets this far.
+        const inQuery = /\.clientId, clientId\)|ownItem\(itemId, clientId\)|canSeeClient\(|if \(!\(await seesEveryClient\(\)\)\) return/.test(body);
+        if (ids.length > 0 && !/guardRow\(/.test(body) && !inQuery) {
+          unchecked.push(`${file} → ${name} (${[...new Set(ids)].join(", ")})`);
+        }
+      }
+    }
+    expect(unchecked).toEqual([]);
+  });
+
+  it("checks the client when an action is given one", () => {
+    const unchecked: string[] = [];
+    for (const file of serverActionFiles) {
+      if (PUBLIC_ACTION_FILES.has(file)) continue;
+      const src = readFileSync(file, "utf8");
+      for (const body of src.split(/^(?=export async function )/m).slice(1)) {
+        const params = body.slice(0, body.search(/\)\s*(:\s*Promise|\{)/));
+        const given =
+          /\bclientIds?\??: /.test(params) ||
+          /formData\.get\("clientId"\)|\b(input|opts|args|data)\??\.clientIds?\b/.test(body);
+        const checked =
+          /guardAction\(\s*"\w+",[^;]*\bclientId\b/.test(body) ||
+          /guardAction\("settings"|await visibleClientIds\(/.test(body);
+        if (given && !checked) unchecked.push(`${file} → ${body.match(/function\s+(\w+)/)![1]}`);
+      }
+    }
+    expect(unchecked).toEqual([]);
   });
 
   it("only allows exports that can be guarded", () => {

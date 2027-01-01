@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { resourceSubmissions } from "@/db/schema";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 type Status = "pending" | "submitted" | "live" | "rejected" | "lost";
 
@@ -50,7 +51,7 @@ export async function setSubmissionStatus(
   status: Status,
   submittedUrl?: string,
 ) {
-  await guardAction("edit");
+  await guardRow("edit", resourceSubmissions, submissionId);
   if (!Number.isFinite(submissionId) || submissionId <= 0) return;
   const updates: {
     status: Status;
@@ -71,7 +72,7 @@ export async function setSubmissionStatus(
 }
 
 export async function deleteSubmission(submissionId: number) {
-  await guardAction("edit");
+  await guardRow("edit", resourceSubmissions, submissionId);
   if (!Number.isFinite(submissionId) || submissionId <= 0) return;
   await db
     .delete(resourceSubmissions)
@@ -84,6 +85,7 @@ export async function setSubmittedUrl(
   formData: FormData,
 ) {
   await guardAction("edit", formData.get("clientId"));
+  await guardRow("edit", resourceSubmissions, submissionId);
   if (!Number.isFinite(submissionId) || submissionId <= 0) return;
   const url = String(formData.get("submittedUrl") ?? "").trim();
   await db

@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 import { Receipt, FileDown, Send, Check, X, Trash2 } from "lucide-react";
 import { db } from "@/db/client";
 import { clients, invoices } from "@/db/schema";
+import { canAccessClient } from "@/lib/client-scope";
 import { PageHeader } from "@/components/shell/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { invoiceTotals, formatMoney, lineAmount } from "@/lib/invoice-utils";
@@ -34,7 +35,7 @@ export default async function InvoiceDetailPage({
     .from(invoices)
     .where(eq(invoices.id, invoiceId))
     .limit(1);
-  if (!invoice) notFound();
+  if (!invoice || !(await canAccessClient(invoice.clientId))) notFound();
 
   const [client] = await db
     .select()

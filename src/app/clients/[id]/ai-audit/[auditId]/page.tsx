@@ -5,6 +5,7 @@ import Link from "next/link";
 import { and, asc, eq } from "drizzle-orm";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { db } from "@/db/client";
+import { assertClientParam } from "@/lib/client-scope";
 import { audits, auditIssues, clients } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
 import { ChecklistView } from "./checklist-view";
@@ -15,6 +16,7 @@ export default async function AuditDetailPage({
   params: Promise<{ id: string; auditId: string }>;
 }) {
   const { id, auditId } = await params;
+  await assertClientParam(id);
   const clientId = Number(id);
   const aId = Number(auditId);
   if (!Number.isFinite(clientId) || !Number.isFinite(aId)) notFound();

@@ -2,10 +2,12 @@ import Link from "next/link";
 import { ArrowLeft, Download } from "lucide-react";
 import { PageHeader } from "@/components/shell/page-header";
 import { InstallActions } from "./install-actions";
+import { maySeeSettings } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-export default function InstallPage() {
+export default async function InstallPage() {
+  if (!(await maySeeSettings())) return null;
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <Link

@@ -17,7 +17,7 @@ import { db } from "@/db/client";
 import { activityLog, clients } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { clientScope } from "@/lib/client-scope";
+import { clientScope, rowScope } from "@/lib/client-scope";
 
 const kindMeta: Record<
   string,
@@ -85,7 +85,8 @@ export default async function ActivityPage({
   const levelFilter = sp.level ?? "";
   const clientFilter = sp.client ? Number(sp.client) : null;
 
-  const conds = [];
+  const ownRows = await rowScope(activityLog.clientId);
+  const conds = [ownRows];
   if (kindFilter) conds.push(eq(activityLog.kind, kindFilter));
   if (levelFilter)
     conds.push(
@@ -96,7 +97,7 @@ export default async function ActivityPage({
     );
   if (clientFilter !== null)
     conds.push(eq(activityLog.clientId, clientFilter));
-  const where = conds.length > 0 ? and(...conds) : undefined;
+  const where = and(...conds);
 
   const allClients = await db
     .select({ id: clients.id, name: clients.name })
@@ -107,7 +108,8 @@ export default async function ActivityPage({
   // Counts for filter chips (computed once)
   const allRowsForCounts = await db
     .select({ kind: activityLog.kind, level: activityLog.level })
-    .from(activityLog);
+    .from(activityLog)
+    .where(ownRows);
   const kindCounts = new Map<string, number>();
   const levelCounts = new Map<string, number>();
   for (const r of allRowsForCounts) {

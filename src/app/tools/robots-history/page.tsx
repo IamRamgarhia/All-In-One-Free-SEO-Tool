@@ -4,9 +4,11 @@ import { History } from "lucide-react";
 import { PageHeader } from "@/components/shell/page-header";
 import { listAllHosts } from "@/lib/robots-snapshots";
 import { RobotsTracker } from "./tracker";
+import { robotsSnapshots } from "@/db/schema";
+import { rowScope } from "@/lib/client-scope";
 
 export default async function RobotsHistoryPage() {
-  const hosts = await listAllHosts();
+  const hosts = await listAllHosts(await rowScope(robotsSnapshots.clientId));
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <PageHeader

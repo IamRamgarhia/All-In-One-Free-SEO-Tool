@@ -1,4 +1,4 @@
-import { and, desc, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { db } from "@/db/client";
 import { activityLog } from "@/db/schema";
 import { currentUserId } from "./auth";
@@ -62,7 +62,7 @@ export async function logActivity(opts: {
   entityId?: number;
   /**
    * If true, skip insertion when an identical (kind, message) entry was
-   * created in the last `dedupeWindowMinutes` minutes. Prevents spam
+   * created for the same client in the last `dedupeWindowMinutes` minutes. Prevents spam
    * when the same event (e.g. "update available for SHA abc1234") is
    * detected repeatedly across page loads.
    */
@@ -90,6 +90,10 @@ export async function logActivity(opts: {
           and(
             eq(activityLog.kind, opts.kind),
             eq(activityLog.message, opts.message),
+            // The same words about another client are another event.
+            opts.clientId
+              ? eq(activityLog.clientId, opts.clientId)
+              : isNull(activityLog.clientId),
             gt(activityLog.createdAt, cutoff),
           ),
         )

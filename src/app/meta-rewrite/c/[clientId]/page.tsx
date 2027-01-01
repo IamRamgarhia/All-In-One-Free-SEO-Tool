@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { eq, asc } from "drizzle-orm";
 import { Sparkles } from "lucide-react";
 import { db } from "@/db/client";
+import { assertClientParam } from "@/lib/client-scope";
 import { clients } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
 import { ClientToolHeader } from "@/components/shell/client-tool-grid";
@@ -16,6 +17,7 @@ export default async function PerClientMetaRewritePage({
   params: Promise<{ clientId: string }>;
 }) {
   const { clientId: cidStr } = await params;
+  await assertClientParam(cidStr);
   const clientId = Number(cidStr);
   if (!Number.isFinite(clientId)) notFound();
 

@@ -5,8 +5,10 @@ import { SetupPrompt } from "@/components/setup-prompt";
 import { PageHeader } from "@/components/shell/page-header";
 import { listGscProperties } from "@/lib/google-oauth";
 import { CannibalForm } from "./form";
+import { assertSignedIn } from "@/lib/client-scope";
 
 export default async function CannibalizationPage() {
+  await assertSignedIn();
   let properties: { siteUrl: string }[] = [];
   try {
     properties = await listGscProperties();

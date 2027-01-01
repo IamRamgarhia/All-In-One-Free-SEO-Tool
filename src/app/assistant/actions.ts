@@ -1,6 +1,6 @@
 "use server";
 
-import { desc, eq, ne, count, inArray } from "drizzle-orm";
+import { and, desc, eq, ne, count, inArray } from "drizzle-orm";
 import { db } from "@/db/client";
 import { callGemini as sharedCallGemini } from "@/lib/providers/gemini";
 import { callAnthropic as sharedCallAnthropic } from "@/lib/providers/anthropic";
@@ -17,6 +17,7 @@ import {
 } from "@/db/schema";
 import { OPEN_TASK_STATUSES } from "@/lib/task-status";
 import { guardAction } from "@/lib/action-guard";
+import { rowScope } from "@/lib/client-scope";
 
 export type ChatMessage = {
   role: "user" | "assistant";
@@ -51,6 +52,7 @@ async function loadContext(): Promise<string> {
       techStack: clients.techStack,
     })
     .from(clients)
+    .where(await rowScope(clients.id))
     .limit(20);
   if (clientList.length === 0) {
     lines.push("No clients added yet.");
@@ -75,6 +77,7 @@ async function loadContext(): Promise<string> {
     })
     .from(audits)
     .leftJoin(clients, eq(audits.clientId, clients.id))
+    .where(await rowScope(audits.clientId))
     .orderBy(desc(audits.createdAt))
     .limit(8);
   if (recentAudits.length > 0) {
@@ -95,7 +98,8 @@ async function loadContext(): Promise<string> {
       url: auditIssues.url,
     })
     .from(auditIssues)
-    .where(ne(auditIssues.status, "resolved"))
+    .innerJoin(audits, eq(auditIssues.auditId, audits.id))
+    .where(and(ne(auditIssues.status, "resolved"), await rowScope(audits.clientId)))
     .orderBy(desc(auditIssues.createdAt))
     .limit(15);
   if (topIssues.length > 0) {
@@ -109,7 +113,7 @@ async function loadContext(): Promise<string> {
   const [{ value: openTaskCount }] = await db
     .select({ value: count() })
     .from(tasks)
-    .where(inArray(tasks.status, OPEN_TASK_STATUSES));
+    .where(and(inArray(tasks.status, OPEN_TASK_STATUSES), await rowScope(tasks.clientId)));
   const topOpenTasks = await db
     .select({
       title: tasks.title,
@@ -119,7 +123,7 @@ async function loadContext(): Promise<string> {
     })
     .from(tasks)
     .leftJoin(clients, eq(tasks.clientId, clients.id))
-    .where(inArray(tasks.status, OPEN_TASK_STATUSES))
+    .where(and(inArray(tasks.status, OPEN_TASK_STATUSES), await rowScope(tasks.clientId)))
     .orderBy(desc(tasks.createdAt))
     .limit(10);
   if (openTaskCount > 0) {
@@ -141,6 +145,7 @@ async function loadContext(): Promise<string> {
     })
     .from(keywords)
     .leftJoin(clients, eq(keywords.clientId, clients.id))
+    .where(await rowScope(keywords.clientId))
     .limit(30);
   const allRankings = await db
     .select({
@@ -178,6 +183,7 @@ async function loadContext(): Promise<string> {
       eq(pageChanges.monitoredPageId, monitoredPages.id),
     )
     .leftJoin(clients, eq(monitoredPages.clientId, clients.id))
+    .where(await rowScope(monitoredPages.clientId))
     .orderBy(desc(pageChanges.detectedAt))
     .limit(8);
   if (recentChanges.length > 0) {
