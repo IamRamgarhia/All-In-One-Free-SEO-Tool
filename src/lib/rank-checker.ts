@@ -636,7 +636,7 @@ export async function checkRank(
     return google;
   });
   return typeof result === "number"
-    ? unavailable(`Browser rank checks paused after repeated unreadable results. Next probe after ${new Date(result).toISOString()}.`)
+    ? unavailable(`Google and DuckDuckGo refused the last few checks, so automatic browser checks are paused until ${new Date(result).toISOString()}. Check again by hand to try sooner.`)
     : result;
 }
 

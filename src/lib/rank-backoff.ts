@@ -23,6 +23,16 @@ export function browserRetryAt(): number | null {
   return retryAt > Date.now() ? retryAt : null;
 }
 
+/**
+ * Somebody pressed a button: try again now. They may just have connected
+ * their own browser, or changed network, and the pause is there to stop
+ * the daily run hammering a block, not to refuse a person. Repeated
+ * failures start it again.
+ */
+export function resumeBrowserRankChecks() {
+  db.delete(workspaceSettings).where(eq(workspaceSettings.key, key)).run();
+}
+
 /** Only a readable search page (including a genuine absence) clears the streak. */
 export async function withRankBackoff<T extends { error?: string; position: number | null }>(
   check: () => Promise<T>,

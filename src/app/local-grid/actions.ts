@@ -6,6 +6,7 @@ import { eq, desc } from "drizzle-orm";
 import { db } from "@/db/client";
 import { clients, localGridChecks } from "@/db/schema";
 import { runLocalGrid, type GridResult } from "@/lib/local-grid";
+import { resumeBrowserRankChecks } from "@/lib/rank-backoff";
 import { guardAction } from "@/lib/action-guard";
 
 const inputSchema = z.object({
@@ -45,6 +46,7 @@ export async function runGrid(
     .limit(1);
   if (!c) return { ok: false, error: "Client not found" };
 
+  resumeBrowserRankChecks();
   let result: GridResult;
   try {
     result = await runLocalGrid({

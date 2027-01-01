@@ -534,7 +534,7 @@ async function rankSweep(): Promise<string> {
       // checkRankAction reports failure by returning { ok: false }, not
       // by throwing — counting only throws reported a fully blocked
       // sweep as "checked 30 keywords".
-      const r = await checkRankAction(k.id);
+      const r = await checkRankAction(k.id, "desktop", undefined, true);
       if (r && typeof r === "object" && "ok" in r && r.ok === false) failed++;
       else done++;
     } catch {

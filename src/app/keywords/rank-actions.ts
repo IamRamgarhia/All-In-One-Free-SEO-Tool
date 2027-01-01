@@ -13,6 +13,7 @@ import {
   serpScreenshots,
 } from "@/db/schema";
 import { checkRank, shutdownBrowser } from "@/lib/rank-checker";
+import { resumeBrowserRankChecks } from "@/lib/rank-backoff";
 import { comparePositions } from "@/lib/rank-comparison";
 import { prefetchGscSnapshot, resolveRank } from "@/lib/rank-resolve";
 import type { GscRankLookup } from "@/lib/rank-gsc";
@@ -63,6 +64,8 @@ export async function checkRankAction(
    * fetch per-query, which is correct for a single manual re-check.
    */
   snapshot?: GscRankLookup | null,
+  /** One of many, or nobody is watching: respect the pause after blocks. */
+  automatic = false,
 ): Promise<CheckRankResult> {
   await guardAction("edit");
   if (!Number.isFinite(keywordId) || keywordId <= 0) {
@@ -92,6 +95,7 @@ export async function checkRankAction(
   if (!row || !row.clientUrl) {
     return { ok: false, error: "Keyword or client not found" };
   }
+  if (!automatic) resumeBrowserRankChecks();
 
   // Locale precedence: keyword-specific > client-level > default US/en.
   const locale = {
@@ -293,6 +297,7 @@ export async function checkAllRanksAction(
     failed: 0,
   };
   if (valid.length === 0) return summary;
+  resumeBrowserRankChecks();
 
   const snapshots = new Map<string, GscRankLookup | null>();
 
@@ -312,7 +317,7 @@ export async function checkAllRanksAction(
         }),
       );
     }
-    const r = await checkRankAction(k.id, "desktop", snapshots.get(country));
+    const r = await checkRankAction(k.id, "desktop", snapshots.get(country), true);
     if (!r.ok) {
       summary.failed++;
       summary.error ??= r.error;

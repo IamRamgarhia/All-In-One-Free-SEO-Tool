@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { browserRetryAt, withRankBackoff } from "./rank-backoff";
+import { browserRetryAt, resumeBrowserRankChecks, withRankBackoff } from "./rank-backoff";
 import { resolveRank } from "./rank-resolve";
 import { deleteSetting } from "./settings-store";
 
@@ -53,6 +53,15 @@ describe("browser rank backoff", () => {
     expect(browserRetryAt()).toBeNull();
   });
 
+  it("tries again at once when a person asks, and pauses again if it is still blocked", async () => {
+    await trip();
+    resumeBrowserRankChecks();
+    const check = vi.fn(blocked);
+    for (let i = 0; i < 5; i++) await withRankBackoff(check);
+    expect(check).toHaveBeenCalledTimes(3);
+    expect(browserRetryAt()).toBe(Date.now() + cooldown);
+  });
+
   it("keeps GSC and configured providers available without letting their readings reset the pause", async () => {
     await trip();
     const opts = { query: "test", device: "desktop", domain: "example.org" } as const;
@@ -68,7 +77,7 @@ describe("browser rank backoff", () => {
     }]);
     expect(await resolveRank(opts)).toMatchObject({ source: "searxng", position: 4 });
     expect(await resolveRank(opts)).toMatchObject({
-      source: "scrape", position: null, error: expect.stringContaining("Next probe"),
+      source: "scrape", position: null, error: expect.stringContaining("paused until"),
     });
     expect(browserRetryAt()).toBe(Date.now() + cooldown);
   });
