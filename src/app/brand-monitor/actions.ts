@@ -6,6 +6,7 @@ import { db } from "@/db/client";
 import { brandMentions, clients } from "@/db/schema";
 import { monitorBrand } from "@/lib/brand-monitor";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 export type RunResult =
   | { ok: true; added: number; total: number; errors: string[] }
@@ -46,7 +47,7 @@ export async function runBrandMonitor(clientId: number): Promise<RunResult> {
 }
 
 export async function deleteMention(id: number): Promise<void> {
-  await guardAction("edit");
+  await guardRow("edit", brandMentions, id);
   if (!Number.isFinite(id) || id <= 0) return;
   await db.delete(brandMentions).where(eq(brandMentions.id, id));
   revalidatePath("/brand-monitor");
@@ -65,6 +66,7 @@ export async function mentionToOutreach(opts: {
   url: string;
 }): Promise<{ ok: boolean; contactId?: number; error?: string }> {
   await guardAction("edit", opts?.clientId);
+  await guardRow("edit", brandMentions, opts?.mentionId);
   const { outreachContacts } = await import("@/db/schema");
   const { logActivity } = await import("@/lib/activity");
 

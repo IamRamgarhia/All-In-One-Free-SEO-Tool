@@ -5,6 +5,8 @@ import { buildWeeklyDigest } from "@/lib/weekly-digest";
 import { sendMail } from "@/lib/mailer";
 import { setSetting, getSetting } from "@/lib/settings-store";
 import { guardAction } from "@/lib/action-guard";
+import { clients } from "@/db/schema";
+import { rowScope, seesEveryClient } from "@/lib/client-scope";
 
 const sendSchema = z.object({
   to: z.string().email(),
@@ -31,7 +33,7 @@ export async function sendDigest(
     };
   }
 
-  const digest = await buildWeeklyDigest();
+  const digest = await buildWeeklyDigest(await rowScope(clients.id));
 
   const result = await sendMail({
     to: [parsed.data.to],
@@ -41,9 +43,12 @@ export async function sendDigest(
   });
   if (!result.ok) return { ok: false, error: result.error ?? "Send failed" };
 
-  // Save the email so we can use it as the default for the auto-schedule
-  await setSetting("digest.recipient_email", parsed.data.to);
-  await setSetting("digest.last_sent_at", new Date().toISOString());
+  // Save the email so we can use it as the default for the auto-schedule,
+  // which covers every client, so only from someone who sees them all.
+  if (await seesEveryClient()) {
+    await setSetting("digest.recipient_email", parsed.data.to);
+    await setSetting("digest.last_sent_at", new Date().toISOString());
+  }
 
   return { ok: true, messageId: result.messageId ?? null };
 }
@@ -57,6 +62,12 @@ export async function setSchedule(
   formData: FormData,
 ): Promise<ScheduleState> {
   await guardAction("edit", formData.get("clientId"));
+  if (!(await seesEveryClient())) {
+    return {
+      ok: false,
+      error: "The weekly email covers every client, so only someone who sees them all can set it up.",
+    };
+  }
   const enabled = formData.get("enabled") === "on";
   const email = String(formData.get("email") ?? "").trim();
   if (enabled) {
@@ -76,6 +87,9 @@ export async function setSchedule(
 
 export async function loadDigestSettings() {
   await guardAction("read");
+  if (!(await seesEveryClient())) {
+    return { recipientEmail: "", autoSendEnabled: false, lastSentAt: null };
+  }
   return {
     recipientEmail:
       (await getSetting<string>("digest.recipient_email")) ?? "",

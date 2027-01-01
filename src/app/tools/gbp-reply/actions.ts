@@ -20,6 +20,7 @@ import {
 import { callAI, lastAiFailure } from "@/lib/ai-call";
 import type { AiFailure } from "@/lib/ai-error";
 import { guardAction } from "@/lib/action-guard";
+import { mayUseLink, NOT_YOURS, ownLinks } from "@/lib/shared-google";
 
 export type ReplyLocation = {
   /** "accounts/X/locations/Y" */
@@ -34,20 +35,26 @@ export type ReplyLocation = {
  * (franchise owners, etc).
  */
 export async function listReplyLocations(): Promise<
-  | { ok: true; locations: ReplyLocation[]; aiFailure?: AiFailure | null }
+  | { ok: true; locations: ReplyLocation[]; hidden: boolean; aiFailure?: AiFailure | null }
   | { ok: false; error: string }
 > {
   await guardAction("read");
   try {
     const accounts = await listGbpAccounts();
+    const own = await ownLinks("gbpLocationName");
     const out: ReplyLocation[] = [];
+    let hidden = false;
     for (const a of accounts) {
       const locs = await listGbpLocations({ accountName: a.name });
       for (const l of locs) {
+        if (!own(l.name)) {
+          hidden = true;
+          continue;
+        }
         out.push({ name: l.name, title: l.title || a.accountName });
       }
     }
-    return { ok: true, locations: out, aiFailure: lastAiFailure() };
+    return { ok: true, locations: out, hidden, aiFailure: lastAiFailure() };
   } catch (err) {
     return { ok: false, error: (err as Error).message };
   }
@@ -69,6 +76,9 @@ export async function fetchReviewsWithDrafts(
   businessName: string,
 ): Promise<{ ok: true; reviews: ReviewWithDraft[]; aiFailure?: AiFailure | null } | { ok: false; error: string }> {
   await guardAction("read");
+  if (!(await mayUseLink("gbpLocationName", locationName))) {
+    return { ok: false, error: NOT_YOURS };
+  }
   try {
     const reviews = await listGbpReviews({ locationName, pageSize: 50 });
     const out: ReviewWithDraft[] = [];
@@ -158,6 +168,9 @@ export async function submitReply(
   if (!reviewName) return { ok: false, error: "Missing review name." };
   if (comment.length < 5)
     return { ok: false, error: "Reply too short." };
+  if (!(await mayUseLink("gbpLocationName", reviewName.split("/reviews/")[0]))) {
+    return { ok: false, error: NOT_YOURS };
+  }
   const r = await replyToGbpReview({ reviewName, comment });
   if (!r.ok) return { ok: false, error: r.error ?? "Reply failed." };
   const reviewId = reviewName.split("/").pop() ?? "";

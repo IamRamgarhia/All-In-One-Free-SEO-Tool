@@ -19,6 +19,9 @@ import {
   siteFactsFor,
 } from "@/lib/apply-task-templates";
 import { guardAction } from "@/lib/action-guard";
+import { seesEveryClient } from "@/lib/client-scope";
+
+const ONLY_ALL = "Only someone who sees every client can import sites from Google.";
 
 export type ImportablePair = {
   /** Stable key combining gsc + ga4 (used as checkbox value) */
@@ -47,6 +50,7 @@ export type ListImportableResult =
  */
 export async function listImportableProperties(): Promise<ListImportableResult> {
   await guardAction("read");
+  if (!(await seesEveryClient())) return { ok: false, error: ONLY_ALL };
   let gsc: GscProperty[] = [];
   let ga4: Ga4Property[] = [];
   try {
@@ -138,6 +142,7 @@ export async function importSelectedProperties(opts: {
   if (opts.keys.length === 0) {
     return { imported: 0, skipped: 0, errors: ["Nothing selected."] };
   }
+  if (!(await seesEveryClient())) return { imported: 0, skipped: 0, errors: [ONLY_ALL] };
 
   // Reload the importable list so we have full pair info from the keys
   const list = await listImportableProperties();

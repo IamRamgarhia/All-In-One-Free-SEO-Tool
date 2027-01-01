@@ -15,6 +15,7 @@ import { saveToolRun } from "@/lib/tool-runs";
 import { callAI, lastAiFailure } from "@/lib/ai-call";
 import type { AiFailure } from "@/lib/ai-error";
 import { guardAction } from "@/lib/action-guard";
+import { mayUseLink, NOT_YOURS, saveUnderOwner } from "@/lib/shared-google";
 
 export type CoverageState =
   | { ok: true; site: string; rows: UrlInspection[]; summary: Record<string, number>; aiFailure?: AiFailure | null }
@@ -30,6 +31,7 @@ export async function runCoverage(
   const site = String(formData.get("site") ?? "").trim();
   const urlsRaw = String(formData.get("urls") ?? "").trim();
   if (!site) return { ok: false, error: "Pick a GSC property." };
+  if (!(await mayUseLink("gscProperty", site))) return { ok: false, error: NOT_YOURS };
   if (!urlsRaw) return { ok: false, error: "Paste at least one URL." };
 
   const urls = Array.from(
@@ -71,12 +73,15 @@ export async function runCoverage(
     summary[k] = (summary[k] ?? 0) + 1;
   }
 
-  await saveToolRun({
-    toolId: "gsc-coverage",
-    label: `${site} · ${rows.length} URLs`,
-    input: { site, urlCount: urls.length },
-    result: { ok: true, site, rows, summary },
-  }).catch(() => undefined);
+  await saveUnderOwner(site, (clientId) =>
+    saveToolRun({
+      toolId: "gsc-coverage",
+      clientId,
+      label: `${site} · ${rows.length} URLs`,
+      input: { site, urlCount: urls.length },
+      result: { ok: true, site, rows, summary },
+    }),
+  ).catch(() => undefined);
   return { ok: true, site, rows, summary, aiFailure: lastAiFailure() };
 }
 

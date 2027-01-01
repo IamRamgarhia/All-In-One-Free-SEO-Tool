@@ -53,6 +53,7 @@ export default async function AuditDiffPage({
   // layout guard never sees it — check here or a member could diff any
   // audit in the agency by id.
   await assertClientAccess(auditA.clientId);
+  await assertClientAccess(auditB.clientId);
 
   const [issuesA, issuesB] = await Promise.all([
     db

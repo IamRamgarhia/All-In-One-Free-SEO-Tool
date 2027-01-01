@@ -15,9 +15,9 @@
 
 import { eq, desc } from "drizzle-orm";
 import { db } from "@/db/client";
-import { toolFindings, type ToolFinding } from "@/db/schema";
+import { toolFindings, type ToolFinding, toolRuns } from "@/db/schema";
 import { revalidatePath } from "next/cache";
-import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 export type FindingStatus = "new" | "in_progress" | "resolved" | "ignored";
 
@@ -26,7 +26,7 @@ export async function markFindingStatus(
   status: FindingStatus,
   note?: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  await guardAction("edit");
+  await guardRow("edit", toolFindings, findingId);
   if (!Number.isFinite(findingId)) {
     return { ok: false, error: "Invalid finding id" };
   }
@@ -52,7 +52,7 @@ export async function markFindingStatus(
 export async function getFindingsForRun(
   runId: number,
 ): Promise<ToolFinding[]> {
-  await guardAction("read");
+  await guardRow("read", toolRuns, runId);
   return db
     .select()
     .from(toolFindings)

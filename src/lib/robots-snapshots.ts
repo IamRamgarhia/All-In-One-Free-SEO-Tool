@@ -5,16 +5,24 @@
  */
 
 import crypto from "node:crypto";
-import { eq, desc } from "drizzle-orm";
+import { and, eq, desc, isNull, type SQL } from "drizzle-orm";
 import { db } from "@/db/client";
 import { robotsSnapshots, type RobotsSnapshot } from "@/db/schema";
 
 const USER_AGENT =
   "Mozilla/5.0 (compatible; SeoToolBot/1.0; +https://example.com/bot)";
 
-export async function snapshotRobots(rawHost: string): Promise<{
+export async function snapshotRobots(
+  rawHost: string,
+  /** Whose site it is. With null the snapshot is the whole team's. */
+  clientId: number | null,
+  /** With no client, compares only with what the user may see: `rowScope()`. */
+  scope?: SQL,
+): Promise<{
   ok: boolean;
   changed: boolean;
+  /** Saved, with nothing earlier to have changed from. */
+  first?: boolean;
   snapshot: RobotsSnapshot | null;
   error?: string;
 }> {
@@ -46,11 +54,20 @@ export async function snapshotRobots(rawHost: string): Promise<{
 
   const hash = crypto.createHash("sha256").update(content).digest("hex");
 
+  const ofHost = eq(robotsSnapshots.hostname, hostname);
+  if (clientId) {
+    // Taken by hand, or before snapshots recorded their client.
+    await db
+      .update(robotsSnapshots)
+      .set({ clientId })
+      .where(and(ofHost, isNull(robotsSnapshots.clientId)));
+  }
+
   // Check most recent for this host
   const [latest] = await db
     .select()
     .from(robotsSnapshots)
-    .where(eq(robotsSnapshots.hostname, hostname))
+    .where(and(ofHost, clientId ? eq(robotsSnapshots.clientId, clientId) : scope))
     .orderBy(desc(robotsSnapshots.fetchedAt))
     .limit(1);
 
@@ -61,6 +78,7 @@ export async function snapshotRobots(rawHost: string): Promise<{
   const [inserted] = await db
     .insert(robotsSnapshots)
     .values({
+      clientId,
       hostname,
       content,
       contentHash: hash,
@@ -68,24 +86,33 @@ export async function snapshotRobots(rawHost: string): Promise<{
     })
     .returning();
 
-  return { ok: true, changed: true, snapshot: inserted ?? null };
+  return { ok: true, changed: true, first: !latest, snapshot: inserted ?? null };
 }
 
-export async function listSnapshots(hostname: string, limit = 20): Promise<RobotsSnapshot[]> {
+export async function listSnapshots(
+  hostname: string,
+  limit = 20,
+  /** Limits the rows to what the user may see: `rowScope()`. */
+  scope?: SQL,
+): Promise<RobotsSnapshot[]> {
   const h = parseHost(hostname);
   if (!h) return [];
   return db
     .select()
     .from(robotsSnapshots)
-    .where(eq(robotsSnapshots.hostname, h))
+    .where(and(eq(robotsSnapshots.hostname, h), scope))
     .orderBy(desc(robotsSnapshots.fetchedAt))
     .limit(limit);
 }
 
-export async function listAllHosts(): Promise<{ hostname: string; lastFetched: Date; snapshots: number }[]> {
+export async function listAllHosts(
+  /** Limits the rows to what the user may see: `rowScope()`. */
+  scope?: SQL,
+): Promise<{ hostname: string; lastFetched: Date; snapshots: number }[]> {
   const all = await db
     .select()
     .from(robotsSnapshots)
+    .where(scope)
     .orderBy(desc(robotsSnapshots.fetchedAt));
   const grouped = new Map<string, { lastFetched: Date; count: number }>();
   for (const s of all) {

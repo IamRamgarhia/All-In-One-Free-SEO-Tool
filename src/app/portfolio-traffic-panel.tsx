@@ -7,9 +7,11 @@ import {
 } from "lucide-react";
 import { getPortfolioTraffic } from "@/lib/dashboard-data";
 import { cn } from "@/lib/utils";
+import { clients } from "@/db/schema";
+import { rowScope } from "@/lib/client-scope";
 
 export async function PortfolioTrafficPanel() {
-  const data = await getPortfolioTraffic();
+  const data = await getPortfolioTraffic(await rowScope(clients.id));
   if (data.clientsContributing === 0) return null;
 
   return (

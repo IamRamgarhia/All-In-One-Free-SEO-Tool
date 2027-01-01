@@ -15,6 +15,7 @@
 export type GbpOutcomeLike = {
   ok: boolean;
   needsScope?: boolean;
+  needsListing?: boolean;
   findings?: number;
 };
 
@@ -35,7 +36,16 @@ export function summariseGbp(result: unknown): string | null {
   const findings = rows.reduce((n, r) => n + (r.findings ?? 0), 0);
   const checked = rows.filter((r) => r.ok).length;
   const plural = checked === 1 ? "" : "s";
-  return findings > 0
-    ? `${checked} profile${plural} checked, ${findings} thing${findings === 1 ? "" : "s"} to do`
-    : `${checked} profile${plural} checked, nothing outstanding`;
+  const done =
+    findings > 0
+      ? `${checked} profile${plural} checked, ${findings} thing${findings === 1 ? "" : "s"} to do`
+      : checked > 0
+        ? `${checked} profile${plural} checked, nothing outstanding`
+        : "No profile checked";
+
+  // Not checked is not the same as nothing outstanding.
+  const unchosen = rows.filter((r) => r.needsListing).length;
+  return unchosen > 0
+    ? `${done}. ${unchosen} client${unchosen === 1 ? " has" : "s have"} no listing chosen: pick it under GBP, the client, Reviews`
+    : done;
 }

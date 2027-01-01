@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { db } from "@/db/client";
 import { clients, keywords, serpScans } from "@/db/schema";
+import { canAccessClient } from "@/lib/client-scope";
 import { PageHeader } from "@/components/shell/page-header";
 
 export default async function SerpDetailPage({
@@ -32,7 +33,7 @@ export default async function SerpDetailPage({
     .from(keywords)
     .where(eq(keywords.id, keywordId))
     .limit(1);
-  if (!k) notFound();
+  if (!k || !(await canAccessClient(k.clientId))) notFound();
 
   const [client] = await db
     .select()

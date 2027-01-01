@@ -1,9 +1,10 @@
 import { getAgentSettings, hasChosenAutonomy } from "@/lib/agent/autonomy";
 import { db } from "@/db/client";
 import { agentActions, clients } from "@/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { describeWaitingWork } from "@/lib/agent/waiting-work";
 import { trialOffer } from "@/lib/agent/trial";
+import { rowScope } from "@/lib/client-scope";
 import { AutonomyChoice } from "./autonomy-choice";
 
 /**
@@ -37,7 +38,8 @@ export async function AutonomyPrompt() {
 
   const [row] = await db
     .select({ n: sql<number>`count(*)` })
-    .from(clients);
+    .from(clients)
+    .where(await rowScope(clients.id));
   if ((row?.n ?? 0) === 0) return null;
 
   /**
@@ -48,13 +50,14 @@ export async function AutonomyPrompt() {
    * version was "14 changes have been waiting for 8 weeks" — the same
    * fact with the cost attached, and the one somebody acts on.
    */
+  const ownActions = await rowScope(agentActions.clientId);
   const [queuedRow] = await db
     .select({
       n: sql<number>`count(*)`,
       oldest: sql<number | null>`min(${agentActions.createdAt})`,
     })
     .from(agentActions)
-    .where(eq(agentActions.status, "queued"));
+    .where(and(eq(agentActions.status, "queued"), ownActions));
 
   const oldestRaw = queuedRow?.oldest ?? null;
   const waiting = describeWaitingWork({
@@ -68,7 +71,7 @@ export async function AutonomyPrompt() {
   // client component so the offer is either concrete ("14 waiting, the
   // oldest 68 days") or absent — a "try it on 3" button with nothing to
   // apply would be a dead end.
-  const offer = await trialOffer().catch(() => null);
+  const offer = await trialOffer(ownActions).catch(() => null);
 
   return (
     <AutonomyChoice

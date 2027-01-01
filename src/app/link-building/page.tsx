@@ -22,7 +22,7 @@ import {
   seoResources,
 } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
-import { clientScope } from "@/lib/client-scope";
+import { assertSignedIn, clientScope, rowScope } from "@/lib/client-scope";
 import {
   CATEGORY_LABELS,
   ensureSeoResourcesSeeded,
@@ -79,6 +79,7 @@ export default async function LinkBuildingPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
+  await assertSignedIn();
   const total = await ensureSeoResourcesSeeded();
 
   const sp = await searchParams;
@@ -121,6 +122,8 @@ export default async function LinkBuildingPage({
     .orderBy(desc(seoResources.da), asc(seoResources.alexa))
     .limit(PAGE_SIZE);
 
+  const ownSubmissions = await rowScope(resourceSubmissions.clientId);
+
   // Pull tracked-by-client mapping for visible resources
   const visibleIds = resources.map((r) => r.id);
   const trackedRows =
@@ -131,6 +134,7 @@ export default async function LinkBuildingPage({
             clientId: resourceSubmissions.clientId,
           })
           .from(resourceSubmissions)
+          .where(ownSubmissions)
       : [];
   const trackedByResource = new Map<number, number[]>();
   for (const r of trackedRows) {
@@ -141,7 +145,7 @@ export default async function LinkBuildingPage({
   }
 
   // Pull active submissions for the right-side panel
-  const submissionsQuery = db
+  const submissions = await db
     .select({
       id: resourceSubmissions.id,
       status: resourceSubmissions.status,
@@ -159,13 +163,14 @@ export default async function LinkBuildingPage({
     .from(resourceSubmissions)
     .leftJoin(seoResources, eq(resourceSubmissions.resourceId, seoResources.id))
     .leftJoin(clients, eq(resourceSubmissions.clientId, clients.id))
+    .where(
+      and(
+        ownSubmissions,
+        filterClientId ? eq(resourceSubmissions.clientId, filterClientId) : undefined,
+      ),
+    )
     .orderBy(desc(resourceSubmissions.createdAt))
     .limit(50);
-  const submissions = filterClientId
-    ? await submissionsQuery.where(
-        eq(resourceSubmissions.clientId, filterClientId),
-      )
-    : await submissionsQuery;
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">

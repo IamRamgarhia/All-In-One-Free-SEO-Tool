@@ -1,45 +1,51 @@
 export const dynamic = "force-dynamic";
 
 import { Sparkles, Sun } from "lucide-react";
-import { count, desc, eq, gte, inArray } from "drizzle-orm";
+import { count, desc, eq, gte, inArray, and } from "drizzle-orm";
 import { db } from "@/db/client";
-import { audits, clients, keywordRankings, tasks } from "@/db/schema";
+import { audits, clients, keywordRankings, keywords, tasks } from "@/db/schema";
 import { OPEN_TASK_STATUSES } from "@/lib/task-status";
 import { PageHeader } from "@/components/shell/page-header";
 import { MorningBriefing } from "../morning-briefing";
 import { NextActionsPanel } from "@/components/next-actions-panel";
 import { nextActions } from "@/lib/next-actions";
+import { rowScope } from "@/lib/client-scope";
 
 export default async function MorningPage() {
   // Across every client. A freelancer's morning question is not "what is
   // wrong with client 4", it is "where does today go".
-  const ranked = await nextActions({ limit: 12 });
+  const ranked = await nextActions({ limit: 12, scope: await rowScope(clients.id) });
   const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-  const [{ value: clientCount }] = await db.select({ value: count() }).from(clients);
+  const [{ value: clientCount }] = await db
+    .select({ value: count() })
+    .from(clients)
+    .where(await rowScope(clients.id));
+  const ownTasks = await rowScope(tasks.clientId);
   const [{ value: openTasks }] = await db
     .select({ value: count() })
     .from(tasks)
-    .where(inArray(tasks.status, OPEN_TASK_STATUSES));
+    .where(and(inArray(tasks.status, OPEN_TASK_STATUSES), ownTasks));
   const [{ value: doneTasksWeek }] = await db
     .select({ value: count() })
     .from(tasks)
-    .where(eq(tasks.status, "done"));
+    .where(and(eq(tasks.status, "done"), ownTasks));
 
   const recentAudits = await db
     .select()
     .from(audits)
-    .where(gte(audits.createdAt, weekAgo))
+    .where(and(gte(audits.createdAt, weekAgo), await rowScope(audits.clientId)))
     .orderBy(desc(audits.createdAt))
     .limit(10);
   const last24Audits = recentAudits.filter((a) => a.createdAt >= dayAgo).length;
 
   // Striking-distance keywords (positions 4-15)
   const allRanks = await db
-    .select()
+    .select({ keywordId: keywordRankings.keywordId, position: keywordRankings.position })
     .from(keywordRankings)
-    .where(gte(keywordRankings.checkedAt, weekAgo))
+    .innerJoin(keywords, eq(keywords.id, keywordRankings.keywordId))
+    .where(and(gte(keywordRankings.checkedAt, weekAgo), await rowScope(keywords.clientId)))
     .orderBy(keywordRankings.checkedAt);
   const latestPos = new Map<number, number | null>();
   for (const r of allRanks) {

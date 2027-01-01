@@ -38,13 +38,14 @@ import { clients } from "@/db/schema";
 import {
   GbpScopeMissingError,
   fetchGbpLocationSummary,
-  listGbpAccounts,
-  listGbpLocations,
   listGbpReviews,
   type GbpReview,
 } from "./gbp-api";
-import { recordToolRun, type FindingDraft } from "./tool-findings";
+import { openToolFindings, recordToolRun, type FindingDraft } from "./tool-findings";
 import { withClientContext } from "./client-context";
+import { accountsEnabled } from "./auth";
+import { allListings } from "./shared-google";
+import { setSetting } from "./settings-store";
 
 /**
  * How long a review may sit unanswered before it is work.
@@ -63,10 +64,86 @@ export type GbpMonitorOutcome = {
   ok: boolean;
   /** Set when the connection cannot reach Business Profile at all. */
   needsScope?: boolean;
+  /** Set when nobody has said which listing is the client's. */
+  needsListing?: boolean;
   error?: string;
   reviews?: number;
   findings?: number;
 };
+
+/** Host and path, to compare addresses: "www" and a last slash do not count. */
+function addressOf(url: string | null): { host: string; path: string } | null {
+  try {
+    const u = new URL(url ?? "");
+    return {
+      host: u.hostname.replace(/^www\./i, "").toLowerCase(),
+      path: u.pathname.replace(/\/+$/, ""),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether a listing's website is this client's and no other's. A client
+ * whose address is a whole domain owns every page on it, unless another
+ * client is there too. One with a path, a shop or a page on a platform, has
+ * to match exactly.
+ */
+function isSiteOf(
+  client: { id: number; url: string },
+  website: string | null,
+  all: { id: number; url: string }[],
+): boolean {
+  const [a, b] = [addressOf(client.url), addressOf(website)];
+  if (!a || !b || a.host !== b.host) return false;
+  const others = all
+    .filter((c) => c.id !== client.id)
+    .map((c) => addressOf(c.url))
+    .filter((o) => o?.host === a.host);
+  if (a.path === b.path) return !others.some((o) => o?.path === a.path);
+  return a.path === "" && others.length === 0;
+}
+
+/**
+ * Which listing is the client's: the one chosen for it, or the first one of
+ * its own Google account. Never simply the first one of the shared account:
+ * that is some client's, and its reviews used to be filed under all of them.
+ *
+ * Without accounts the shared one is searched for the listing with the
+ * client's website. With accounts it is not, because a member can change a
+ * client's website and would be sent another client's reviews.
+ *
+ * "none" when Google has no listings at all, "unclear" when somebody has to
+ * choose.
+ */
+async function listingOf(
+  clientId: number,
+): Promise<{ name: string; title?: string } | "none" | "unclear"> {
+  const all = await db
+    .select({
+      id: clients.id,
+      url: clients.url,
+      chosen: clients.gbpLocationName,
+      ownAccount: clients.googleRefreshToken,
+    })
+    .from(clients);
+  const client = all.find((c) => c.id === clientId);
+  if (client?.chosen) return { name: client.chosen };
+
+  // Asked first, so that an account without access to Business Profile is
+  // reported as that, not as a listing nobody chose.
+  const listings = await allListings(clientId);
+  if (!client || listings.length === 0) return "none";
+  if (client.ownAccount) return listings[0];
+  if (accountsEnabled()) return "unclear";
+
+  const free = listings.filter((l) => !all.some((c) => c.chosen === l.name));
+  const same = free.filter((l) => isSiteOf(client, l.websiteUri, all));
+  if (same.length === 1) return same[0];
+  // The only client and the only listing, which just has no website.
+  return all.length === 1 && free.length === 1 && !free[0].websiteUri ? free[0] : "unclear";
+}
 
 /**
  * Which findings a location's reviews and profile produce.
@@ -164,16 +241,21 @@ export async function monitorGbpForClient(
   clientId: number,
 ): Promise<GbpMonitorOutcome> {
   try {
-    const accounts = await listGbpAccounts({ clientIdScope: clientId });
-    if (accounts.length === 0) {
-      return { clientId, ok: true, reviews: 0, findings: 0 };
+    const location = await listingOf(clientId);
+    if (location === "none") return { clientId, ok: true, reviews: 0, findings: 0 };
+    if (location === "unclear") {
+      // Findings from before may be about another client's listing. Only the
+      // latest run counts, so an empty one sets them aside.
+      if ((await openToolFindings(clientId)).some((f) => f.toolId === "gbp")) {
+        await recordToolRun({
+          toolId: "gbp",
+          label: "No listing chosen",
+          clientId,
+          result: { ok: false, reviews: 0, findings: 0 },
+        });
+      }
+      return { clientId, ok: false, needsListing: true, error: "No listing chosen." };
     }
-    const locations = await listGbpLocations({
-      accountName: accounts[0].name,
-      clientIdScope: clientId,
-    });
-    const location = locations[0];
-    if (!location) return { clientId, ok: true, reviews: 0, findings: 0 };
 
     const [reviews, profile] = await Promise.all([
       listGbpReviews({ locationName: location.name, clientIdScope: clientId }),
@@ -186,7 +268,7 @@ export async function monitorGbpForClient(
     const findings = gbpFindings({ reviews, profile });
     await recordToolRun({
       toolId: "gbp",
-      label: `${location.title || location.name} · ${reviews.length} reviews`,
+      label: `${location.title || profile?.title || location.name} · ${reviews.length} reviews`,
       clientId,
       input: { locationName: location.name },
       result: { ok: true, reviews: reviews.length, findings: findings.length },
@@ -231,6 +313,11 @@ export async function tickGbpMonitor(): Promise<GbpMonitorOutcome[]> {
   for (const c of rows) {
     out.push(await withClientContext(c.id, () => monitorGbpForClient(c.id)));
   }
+  // For the notice on the dashboard: see checkListings in install-health.ts.
+  await setSetting(
+    "gbp_monitor.needs_listing",
+    out.filter((o) => o.needsListing).map((o) => o.clientId),
+  );
   return out;
 }
 

@@ -3,16 +3,14 @@ export const dynamic = "force-dynamic";
 import { ListChecks } from "lucide-react";
 import { SetupPrompt } from "@/components/setup-prompt";
 import { PageHeader } from "@/components/shell/page-header";
-import { listGscProperties } from "@/lib/google-oauth";
 import { CoverageForm } from "./coverage-form";
+import { assertSignedIn } from "@/lib/client-scope";
+import { NothingLinked } from "@/components/nothing-linked";
+import { usableProperties } from "@/lib/shared-google";
 
 export default async function GscCoveragePage() {
-  let properties: { siteUrl: string }[] = [];
-  try {
-    properties = await listGscProperties();
-  } catch {
-    properties = [];
-  }
+  await assertSignedIn();
+  const { properties, hidden } = await usableProperties();
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -22,7 +20,9 @@ export default async function GscCoveragePage() {
         icon={ListChecks}
         accent="emerald"
       />
-      {properties.length === 0 ? (
+      {properties.length === 0 && hidden ? (
+        <NothingLinked what="Search Console property" />
+      ) : properties.length === 0 ? (
         <SetupPrompt
           title="Connect Google Search Console to use this"
           detail="Index coverage is Search Console data by definition — it is Google telling you what it did and did not index."

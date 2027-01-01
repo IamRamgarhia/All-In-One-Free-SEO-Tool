@@ -12,7 +12,8 @@ import {
   retrieveKnowledge,
   renderKnowledgeContext,
 } from "@/lib/seo-knowledge-base";
-import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
+import { chatConversations } from "@/db/schema";
 
 export type AnswerLength = "short" | "detailed";
 
@@ -116,7 +117,7 @@ export async function seoChat(
   modelChoice?: { provider?: string; model?: string },
   conversationId?: number | null,
 ): Promise<SeoChatResearchResult> {
-  await guardAction("edit");
+  await guardRow("edit", chatConversations, conversationId);
   if (history.length === 0 || history[history.length - 1].role !== "user") {
     return { ok: false, error: "No question to answer." };
   }

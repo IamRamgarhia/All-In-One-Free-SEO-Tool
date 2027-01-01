@@ -7,7 +7,7 @@ import { clients } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
 import { clientScope } from "@/lib/client-scope";
 import { currentUser, visibleClientIds } from "@/lib/auth";
-import { latestBatch, reviewQueue } from "@/lib/report-batch";
+import { batchInScope, latestBatch, reviewQueue } from "@/lib/report-batch";
 import { BatchRunner } from "./runner";
 
 export default async function ReportBatchPage() {
@@ -23,6 +23,9 @@ export default async function ReportBatchPage() {
     latestBatch(),
   ]);
 
+  const showRunning =
+    running?.status === "running" && (await batchInScope(running.id, scope));
+
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <PageHeader
@@ -35,7 +38,7 @@ export default async function ReportBatchPage() {
       <BatchRunner
         clients={all}
         queue={queue}
-        initialBatch={running && running.status === "running" ? running : null}
+        initialBatch={showRunning ? running : null}
       />
     </div>
   );

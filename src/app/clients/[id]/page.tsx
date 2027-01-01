@@ -23,6 +23,7 @@ import {
   Wand2,
 } from "lucide-react";
 import { db } from "@/db/client";
+import { assertClientParam } from "@/lib/client-scope";
 import { audits, clients, keywords, tasks } from "@/db/schema";
 import { PageTabs } from "@/components/shell/page-tabs";
 import { CLIENT_TABS } from "./client-tab-map";
@@ -162,6 +163,7 @@ export default async function ClientDetailPage({
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id } = await params;
+  await assertClientParam(id);
   const clientId = Number(id);
   if (!Number.isFinite(clientId)) notFound();
   const sp = (await searchParams) ?? {};

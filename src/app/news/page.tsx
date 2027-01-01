@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { db } from "@/db/client";
+import { assertSignedIn } from "@/lib/client-scope";
 import { newsFeeds } from "@/db/schema";
 import { desc } from "drizzle-orm";
 import { ExternalLink, Newspaper, Rss } from "lucide-react";
@@ -15,6 +16,7 @@ import { CleanupBar, DeleteItemButton } from "./cleanup-bar";
 import { markSectionSeen } from "@/lib/unread-counts";
 
 export default async function NewsPage() {
+  await assertSignedIn();
   // Seed defaults on first visit so user has something to read immediately
   await seedDefaultFeedsIfEmpty();
   await markSectionSeen("news").catch(() => {});

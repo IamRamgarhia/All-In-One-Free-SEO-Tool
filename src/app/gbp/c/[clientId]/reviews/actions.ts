@@ -39,6 +39,8 @@ import { draftRepliesForQueue, type DraftBatchResult } from "@/lib/gbp-reply-dra
 import { appendResearchLog } from "@/lib/client-knowledge";
 import type { GbpReviewRow } from "@/db/schema";
 import { guardAction } from "@/lib/action-guard";
+import { choosable, mayUseListing, NOT_YOURS } from "@/lib/shared-google";
+import { forgetIssue, listingIssueId } from "@/lib/install-health";
 
 export type ReviewDeskState = {
   counts: ReviewQueueCounts;
@@ -82,7 +84,13 @@ export async function loadReviewDesk(
 }
 
 export type LocationChoices =
-  | { ok: true; locations: GbpLocation[]; selected: string | null }
+  | {
+      ok: true;
+      locations: GbpLocation[];
+      /** Listings left out because they are not this person's to choose. */
+      hidden: number;
+      selected: string | null;
+    }
   | { ok: false; error: string; scopeMissing?: boolean };
 
 /** The locations this Google account can manage. */
@@ -112,7 +120,13 @@ export async function listLocationChoices(
         ...(await listGbpLocations({ accountName: acct.name, clientIdScope: clientId })),
       );
     }
-    return { ok: true, locations, selected: client.gbpLocationName };
+    const shown = await choosable(clientId, locations);
+    return {
+      ok: true,
+      locations: shown,
+      hidden: locations.length - shown.length,
+      selected: client.gbpLocationName,
+    };
   } catch (err) {
     if (err instanceof GbpScopeMissingError) {
       return { ok: false, error: err.message, scopeMissing: true };
@@ -129,10 +143,14 @@ export async function chooseLocation(
   if (!/^accounts\/[^/]+\/locations\/[^/]+$/.test(locationName)) {
     return { ok: false, error: "That is not a location name." };
   }
+  if (!(await mayUseListing(clientId, locationName))) {
+    return { ok: false, error: NOT_YOURS };
+  }
   await db
     .update(clients)
     .set({ gbpLocationName: locationName })
     .where(eq(clients.id, clientId));
+  await forgetIssue(listingIssueId(clientId));
   refresh(clientId);
   return { ok: true };
 }

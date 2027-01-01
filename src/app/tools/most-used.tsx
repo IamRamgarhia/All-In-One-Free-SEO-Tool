@@ -3,6 +3,8 @@ import { History, Wrench } from "lucide-react";
 import { recentTools, topToolsByUsage, type ToolUsage } from "@/lib/tool-runs";
 import { toolByHref } from "@/lib/tool-registry";
 import { getConnectedSources } from "@/lib/connected-sources";
+import { rowScope } from "@/lib/client-scope";
+import { toolRuns } from "@/db/schema";
 import { isHiddenSearchTool, type ConnectedSources } from "@/lib/tool-needs";
 
 const hrefOf = (toolId: string) =>
@@ -88,9 +90,10 @@ export async function MostUsedTools() {
   let top: Awaited<ReturnType<typeof topToolsByUsage>> = [];
   let connected: ConnectedSources;
   try {
+    const scope = await rowScope(toolRuns.clientId);
     [recent, top, connected] = await Promise.all([
-      recentTools(6),
-      topToolsByUsage(8),
+      recentTools(6, scope),
+      topToolsByUsage(8, scope),
       getConnectedSources(),
     ]);
   } catch {

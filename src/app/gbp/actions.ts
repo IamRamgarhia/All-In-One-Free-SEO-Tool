@@ -17,6 +17,7 @@ import {
   type GbpReview,
 } from "@/lib/gbp-api";
 import { guardAction } from "@/lib/action-guard";
+import { choosable, mayUseListing, NOT_YOURS } from "@/lib/shared-google";
 
 export type RunGbpResult =
   | { ok: true; report: GbpReport }
@@ -166,7 +167,9 @@ export async function loadGbpForClient(
       accountName: acct.name,
       clientIdScope: clientId,
     });
-    const locName = selectedLocation ?? locations[0]?.name ?? null;
+    const wanted = selectedLocation ?? client.gbpLocationName ?? locations[0]?.name;
+    const locName =
+      wanted && (await mayUseListing(clientId, wanted)) ? wanted : null;
     let reviews: GbpReview[] = [];
     if (locName) {
       try {
@@ -178,10 +181,11 @@ export async function loadGbpForClient(
         reviews = [];
       }
     }
+    const shown = await choosable(clientId, locations);
     return {
       ok: true,
-      accounts,
-      locations,
+      accounts: shown.length === locations.length ? accounts : [],
+      locations: shown,
       reviews,
       selectedLocation: locName,
     };
@@ -204,6 +208,10 @@ export async function postGbpReply(opts: {
 }): Promise<{ ok: boolean; error?: string }> {
   await guardAction("edit", opts?.clientId);
   if (!opts.comment.trim()) return { ok: false, error: "Reply is empty" };
+  const location = opts.reviewName.split("/reviews/")[0];
+  if (!(await mayUseListing(opts.clientId, location))) {
+    return { ok: false, error: NOT_YOURS };
+  }
   return await replyToGbpReview({
     reviewName: opts.reviewName,
     comment: opts.comment.trim(),
@@ -375,6 +383,9 @@ export async function pingGbpLocation(opts: {
   locationName: string;
 }): Promise<{ ok: boolean; error?: string }> {
   await guardAction("edit", opts?.clientId);
+  if (!(await mayUseListing(opts.clientId, opts.locationName))) {
+    return { ok: false, error: NOT_YOURS };
+  }
   try {
     const loc = await fetchGbpLocationSummary({
       locationName: opts.locationName,

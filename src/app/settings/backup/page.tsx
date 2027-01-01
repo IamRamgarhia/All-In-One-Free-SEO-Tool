@@ -14,6 +14,7 @@ import { RestoreForm } from "./restore-form";
 import { AutoBackupCard } from "./auto-backup-card";
 import { getSetting } from "@/lib/settings-store";
 import { backupDirs } from "@/lib/data-dir";
+import { maySeeSettings } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,7 @@ function fmtBytes(b: number): string {
 }
 
 export default async function BackupPage() {
+  if (!(await maySeeSettings())) return null;
   const dbPath = process.env.SEO_DB_PATH ?? path.join(process.cwd(), "data.db");
   const dbAbs = path.resolve(dbPath);
   const dbExists = existsSync(dbAbs);

@@ -1,12 +1,12 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, and } from "drizzle-orm";
 import { Gauge } from "lucide-react";
 import { db } from "@/db/client";
 import { clients, cwvReports } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
-import { clientScope } from "@/lib/client-scope";
+import { clientScope, rowScope } from "@/lib/client-scope";
 import { fieldSummary } from "@/lib/crux-field";
 
 type SearchParams = { client?: string };
@@ -25,7 +25,7 @@ export default async function CwvArchivePage({
     .where(await clientScope())
     .orderBy(clients.name);
 
-  let q = db
+  const q = db
     .select({
       id: cwvReports.id,
       url: cwvReports.url,
@@ -43,9 +43,12 @@ export default async function CwvArchivePage({
     })
     .from(cwvReports)
     .leftJoin(clients, eq(cwvReports.clientId, clients.id))
-    .$dynamic();
-  if (clientFilter !== null)
-    q = q.where(eq(cwvReports.clientId, clientFilter));
+    .where(
+      and(
+        await rowScope(cwvReports.clientId),
+        clientFilter === null ? undefined : eq(cwvReports.clientId, clientFilter),
+      ),
+    );
   const reports = await q.orderBy(desc(cwvReports.scannedAt)).limit(200);
 
   return (

@@ -28,6 +28,7 @@ import {
   clearGoogleCredentials,
   disconnectGoogleAccount,
 } from "./actions";
+import { maySeeSettings } from "@/lib/auth";
 
 type SearchParams = Promise<{
   connected?: string;
@@ -40,6 +41,7 @@ export default async function GoogleSettingsPage({
 }: {
   searchParams: SearchParams;
 }) {
+  if (!(await maySeeSettings())) return null;
   const params = await searchParams;
   const status = await getGoogleConnectionStatus();
   const clientId = await getSetting<string>("google.client_id");

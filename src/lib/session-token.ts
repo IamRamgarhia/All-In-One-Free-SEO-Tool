@@ -1,18 +1,11 @@
 /**
- * Session tokens that the Edge runtime can verify.
+ * Session tokens: the user id and expiry travel inside the cookie,
+ * HMAC-signed so they can't be edited.
  *
- * The constraint driving this file: middleware runs in Next's Edge
- * sandbox, where better-sqlite3 does not exist. So middleware cannot
- * look a session up in the database — it can only check a signature.
- *
- * Hence a stateless token: the user id and expiry travel inside the
- * cookie, HMAC-signed so they can't be edited. Middleware verifies the
- * signature and decides redirect-or-pass; the Node side then loads the
- * actual user row and applies roles. Two layers, each doing the part it
- * can do:
- *
- *   middleware  — is this cookie authentic and unexpired?  (cheap, edge)
- *   requireUser — who is it, what may they see?            (DB, node)
+ * A valid signature is not enough on its own. `sessionUser()` in auth.ts
+ * also loads the user's row and compares the fingerprint below. The proxy
+ * asks it for every path that needs signing in, and `currentUser()` asks
+ * again for the page.
  *
  * The tradeoff of stateless sessions is that you cannot revoke an
  * individual token before it expires. We accept that and mitigate it:
@@ -22,8 +15,8 @@
  * that actually matter for an agency. Sessions are 14 days, not 30, for
  * the same reason.
  *
- * Everything here uses WebCrypto only. No node:crypto, no imports that
- * would pull the Node runtime into the edge bundle.
+ * Everything here uses WebCrypto only. This file dates from when the
+ * proxy ran in the Edge sandbox, which has no node:crypto.
  */
 
 const VERSION = "v1";
@@ -92,8 +85,7 @@ export async function signSession(
  *
  * Note what this deliberately does NOT check: whether the user still
  * exists, is still active, or still has the role the caller expects.
- * None of that is knowable at the edge. Callers that need it must go
- * through `requireUser()` on the Node side.
+ * Callers that need it must go through `sessionUser()` in auth.ts.
  */
 export async function verifySession(
   token: string | undefined | null,

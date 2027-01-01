@@ -4,6 +4,7 @@ import { fetchGscPerformance } from "@/lib/google-oauth";
 import { recordToolRun } from "@/lib/tool-findings";
 import { cannibalFindings } from "@/lib/tool-finding-builders";
 import { guardAction } from "@/lib/action-guard";
+import { mayUseLink, NOT_YOURS, saveUnderOwner } from "@/lib/shared-google";
 
 export type CannibalGroup = {
   query: string;
@@ -64,6 +65,7 @@ export async function runCannibalScan(
   await guardAction("edit", formData.get("clientId"));
   const siteUrl = String(formData.get("site") ?? "").trim();
   if (!siteUrl) return { ok: false, error: "Pick a GSC property." };
+  if (!(await mayUseLink("gscProperty", siteUrl))) return { ok: false, error: NOT_YOURS };
 
   try {
     const rows = await fetchGscPerformance({
@@ -134,17 +136,20 @@ export async function runCannibalScan(
 
     const highSeverity = groups.filter((g) => g.severity === "high").length;
 
-    await recordToolRun({
-      toolId: "cannibalization",
-      label: `${siteUrl} · ${groups.length} group${groups.length === 1 ? "" : "s"} · ${highSeverity} high`,
-      input: { siteUrl },
-      result: {
-        groupsFound: groups.length,
-        highSeverity,
-        queriesAnalyzed: byQuery.size,
-      },
-      findings: cannibalFindings(groups),
-    });
+    await saveUnderOwner(siteUrl, (clientId) =>
+      recordToolRun({
+        toolId: "cannibalization",
+        clientId,
+        label: `${siteUrl} · ${groups.length} group${groups.length === 1 ? "" : "s"} · ${highSeverity} high`,
+        input: { siteUrl },
+        result: {
+          groupsFound: groups.length,
+          highSeverity,
+          queriesAnalyzed: byQuery.size,
+        },
+        findings: cannibalFindings(groups),
+      }),
+    );
 
     return {
       ok: true,

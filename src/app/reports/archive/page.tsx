@@ -1,11 +1,11 @@
 export const dynamic = "force-dynamic";
 
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, and } from "drizzle-orm";
 import { FileDown } from "lucide-react";
 import { db } from "@/db/client";
 import { clients, reportArchives } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
-import { clientScope } from "@/lib/client-scope";
+import { clientScope, rowScope } from "@/lib/client-scope";
 import { ArchiveClient } from "./client";
 
 type SearchParams = { client?: string };
@@ -24,7 +24,7 @@ export default async function ReportArchivePage({
     .where(await clientScope())
     .orderBy(clients.name);
 
-  let q = db
+  const q = db
     .select({
       id: reportArchives.id,
       clientId: reportArchives.clientId,
@@ -39,9 +39,12 @@ export default async function ReportArchivePage({
     })
     .from(reportArchives)
     .leftJoin(clients, eq(reportArchives.clientId, clients.id))
-    .$dynamic();
-  if (clientFilter !== null)
-    q = q.where(eq(reportArchives.clientId, clientFilter));
+    .where(
+      and(
+        await rowScope(reportArchives.clientId),
+        clientFilter === null ? undefined : eq(reportArchives.clientId, clientFilter),
+      ),
+    );
   const archives = await q
     .orderBy(desc(reportArchives.pinned), desc(reportArchives.createdAt))
     .limit(200);
