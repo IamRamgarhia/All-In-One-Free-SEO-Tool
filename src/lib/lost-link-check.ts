@@ -7,7 +7,7 @@
  * Avoids hammering small sites — randomised order + 1500ms gap.
  */
 
-import { and, asc, eq, lte, or, isNull, ne } from "drizzle-orm";
+import { and, eq, lte, or, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { backlinks, clients, tasks } from "@/db/schema";
 import { logActivity } from "./activity";
@@ -44,14 +44,9 @@ export const MISSES_BEFORE_LOST = 2;
  */
 export function linkPresent(html: string, targetDomain: string): boolean {
   if (html.length === 0) return false;
-  return (
-    html.includes(`href="https://${targetDomain}`) ||
-    html.includes(`href="http://${targetDomain}`) ||
-    html.includes(`href="//${targetDomain}`) ||
-    html.includes(`href='https://${targetDomain}`) ||
-    html.includes(`href='http://${targetDomain}`) ||
-    html.includes(`href='//${targetDomain}`)
-  );
+  // The caller passes the domain without www., and a site can use either.
+  const domain = targetDomain.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`href=["'](https?:)?//(www\\.)?${domain}`, "i").test(html);
 }
 
 /**
@@ -107,7 +102,8 @@ export async function runLostLinkCheck(): Promise<{
         or(isNull(backlinks.lastSeen), lte(backlinks.lastSeen, cutoff))!,
       ),
     )
-    .orderBy(asc(backlinks.lastSeen))
+    // Not oldest first: pages that always refuse us would fill every run.
+    .orderBy(sql`random()`)
     .limit(PER_RUN_CAP);
 
   let checked = 0;
@@ -129,6 +125,8 @@ const res = await guardedFetch(b.sourceUrl, {
         redirect: "follow",
       });
       clearTimeout(t);
+      // Blocked or broken for now says nothing about the link. Gone does.
+      if (!res.ok && res.status !== 404 && res.status !== 410) continue;
       if (res.ok) html = capHtml(await res.text());
     } catch {
       // network errors don't count as "lost" — give the link the benefit

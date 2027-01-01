@@ -264,4 +264,10 @@ export const TOOL_LABELS: Record<string, string> = {
   youtube: "YouTube research",
   "meta-tag-generator": "Meta tag generator",
   "code-generator": "SEO code / plugin generator",
+  "ai-robots": "AI-bot robots.txt audit",
+  cannibalization: "Keyword cannibalization",
+  freshness: "Freshness audit",
+  gbp: "Google Business Profile check",
+  "link-intersect": "Link intersect",
+  yandex: "Yandex Webmaster report",
 };

@@ -19,7 +19,7 @@
  * knows which one they're looking at.
  */
 
-import { and, eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { backlinks, clients } from "@/db/schema";
 import {
@@ -29,6 +29,7 @@ import {
   listBingSites,
 } from "./bing-webmaster";
 import { logActivity } from "./activity";
+import { planSync, saveSyncPlan } from "./backlink-sync";
 
 export type BingImportResult = {
   ok: boolean;
@@ -82,7 +83,9 @@ export async function resolveBingSite(
     };
   }
 
-  const match = sites.find((s) => domainOf(s.Url) === target);
+  // Bing can hold http and https, or www and not, as separate sites.
+  const own = sites.filter((s) => domainOf(s.Url) === target);
+  const match = own.find((s) => s.IsVerified) ?? own[0];
   if (!match) {
     return {
       error:
@@ -154,98 +157,100 @@ export async function importBingBacklinks(
     .sort((a, b) => b.count - a.count)
     .slice(0, MAX_TARGET_PAGES);
 
-  const seen = new Map<string, { sourceUrl: string; anchorText: string | null; targetUrl: string }>();
+  const clientDomain = domainOf(client.url);
+  const found: Parameters<typeof planSync>[0]["links"][number][] = [];
+  let unread = 0;
+  let lastError = "";
+  let more = counts.length > targets.length;
 
   for (const target of targets) {
-    for (let page = 0; page < MAX_LINK_PAGES; page++) {
-      let links;
-      try {
-        links = await getBingInboundLinks({
+    try {
+      for (let page = 0, pages = 1; page < pages; page++) {
+        const { links, totalPages } = await getBingInboundLinks({
           siteUrl: resolved.siteUrl,
           targetUrl: target.url,
           page,
         });
-      } catch {
-        // One page failing shouldn't discard everything already
-        // collected — move on to the next target.
-        break;
-      }
-      if (links.length === 0) break;
+        if (links.length === 0) break;
+        // Bing not saying how many there are means asking until one is empty.
+        pages = Math.min(totalPages ?? MAX_LINK_PAGES, MAX_LINK_PAGES);
+        if ((totalPages ?? 0) > MAX_LINK_PAGES) more = true;
 
-      for (const l of links) {
-        const domain = domainOf(l.sourceUrl);
-        if (!domain) continue;
-        // Self-links are not backlinks. Bing includes internal links in
-        // this endpoint, and importing them would inflate the count with
-        // the client's own pages — a number that looks like progress and
-        // isn't.
-        if (domain === domainOf(client.url)) continue;
-        if (!seen.has(l.sourceUrl)) {
-          seen.set(l.sourceUrl, {
-            sourceUrl: l.sourceUrl,
+        for (const l of links) {
+          const domain = domainOf(l.sourceUrl);
+          if (!domain) continue;
+          // Self-links are not backlinks. Bing includes internal links in
+          // this endpoint, and importing them would inflate the count with
+          // the client's own pages — a number that looks like progress and
+          // isn't.
+          if (domain === clientDomain || domain.endsWith(`.${clientDomain}`)) continue;
+          found.push({
+            url: l.sourceUrl,
+            domain,
             anchorText: l.anchorText,
+            rel: null,
             targetUrl: target.url,
           });
         }
       }
+    } catch (err) {
+      // One page failing shouldn't discard everything already
+      // collected — move on to the next target.
+      unread++;
+      lastError = (err as Error).message;
     }
   }
 
-  if (seen.size === 0) {
+  const scannedPages = targets.length - unread;
+  if (scannedPages === 0 && found.length === 0) {
     return {
-      ok: true,
-      added: 0,
-      updated: 0,
-      scannedPages: targets.length,
-      note: "Bing reported inbound link counts but returned no individual links. That usually means the data is still being compiled on their side — try again in a few days.",
+      ok: false,
+      ...empty,
+      error: `Bing rejected every request for links: ${lastError}`,
     };
   }
 
-  // Existing rows, so a re-import refreshes rather than duplicating.
-  const incoming = [...seen.keys()];
-  const existing = await db
-    .select({ id: backlinks.id, sourceUrl: backlinks.sourceUrl })
-    .from(backlinks)
-    .where(
-      and(
-        eq(backlinks.clientId, clientId),
-        inArray(backlinks.sourceUrl, incoming),
-      ),
+  const notes: string[] = [];
+  if (unread > 0) {
+    notes.push(
+      `${unread} page${unread === 1 ? "" : "s"} could not be read in full: ${lastError}`,
     );
-  const existingByUrl = new Map(existing.map((e) => [e.sourceUrl, e.id]));
-
-  let added = 0;
-  let updated = 0;
-  const now = new Date();
-
-  for (const link of seen.values()) {
-    const existingId = existingByUrl.get(link.sourceUrl);
-    if (existingId) {
-      // Only touch lastSeen and status. Anything the user edited by hand
-      // — notes, method, the authority they looked up elsewhere — stays.
-      await db
-        .update(backlinks)
-        .set({ lastSeen: now, status: "active", updatedAt: now })
-        .where(eq(backlinks.id, existingId));
-      updated++;
-    } else {
-      await db.insert(backlinks).values({
-        clientId,
-        sourceUrl: link.sourceUrl,
-        sourceDomain: domainOf(link.sourceUrl),
-        targetUrl: link.targetUrl,
-        anchorText: link.anchorText,
-        // No authority score: Bing doesn't publish one, and inventing a
-        // number would be worse than an empty column.
-        domainAuthority: null,
-        status: "active",
-        source: "bing_wmt",
-        firstSeen: now,
-        lastSeen: now,
-      });
-      added++;
-    }
   }
+  if (found.length === 0 && unread === 0) {
+    notes.push(
+      "Bing reported inbound link counts but returned no links from other sites. If you expected some, the data may still be being compiled on their side — try again in a few days.",
+    );
+  } else if (more) {
+    notes.push(
+      `An import reads up to ${MAX_TARGET_PAGES} pages of the site and ${MAX_LINK_PAGES} lists of links for each, so there may be more links.`,
+    );
+  }
+  const note = notes.join(" ") || undefined;
+  if (found.length === 0) return { ok: true, ...empty, scannedPages, note };
+
+  // Existing rows, so a re-import refreshes rather than duplicating, and a
+  // link somebody disavowed stays disavowed.
+  const existing = await db
+    .select({
+      id: backlinks.id,
+      sourceUrl: backlinks.sourceUrl,
+      status: backlinks.status,
+    })
+    .from(backlinks)
+    .where(eq(backlinks.clientId, clientId));
+  const now = new Date();
+  // No authority score: Bing doesn't publish one, and inventing a number
+  // would be worse than an empty column.
+  const plan = planSync({
+    clientId,
+    target: client.url,
+    links: found,
+    existing,
+    now,
+    source: "bing_wmt",
+  });
+  await saveSyncPlan(plan, now);
+  const added = plan.toInsert.length;
 
   await logActivity({
     kind: "client.created",
@@ -258,11 +263,8 @@ export async function importBingBacklinks(
   return {
     ok: true,
     added,
-    updated,
-    scannedPages: targets.length,
-    note:
-      counts.length > MAX_TARGET_PAGES
-        ? `Checked the ${MAX_TARGET_PAGES} most-linked pages out of ${counts.length}. Run it again later to go deeper.`
-        : undefined,
+    updated: plan.refreshIds.length + plan.recoverIds.length,
+    scannedPages,
+    note,
   };
 }
