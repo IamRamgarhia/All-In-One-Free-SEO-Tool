@@ -2,7 +2,7 @@
 
 import { getConnectedSources } from "@/lib/connected-sources";
 import { isHiddenSearchTool } from "@/lib/tool-needs";
-import { like, or, eq, desc } from "drizzle-orm";
+import { and, like, or, eq, desc } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
   audits,
@@ -15,6 +15,7 @@ import {
   tasks,
 } from "@/db/schema";
 import { guardAction } from "@/lib/action-guard";
+import { rowScope } from "@/lib/client-scope";
 import { searchableTools } from "@/lib/tool-registry";
 
 export type SearchHit = {
@@ -107,7 +108,12 @@ export async function search(rawQuery: string): Promise<SearchResults> {
   const clientMatches = await db
     .select({ id: clients.id, name: clients.name, url: clients.url })
     .from(clients)
-    .where(or(like(clients.name, pattern), like(clients.url, pattern)))
+    .where(
+      and(
+        or(like(clients.name, pattern), like(clients.url, pattern)),
+        await rowScope(clients.id),
+      ),
+    )
     .limit(5);
   for (const c of clientMatches) {
     hits.push({
@@ -130,7 +136,7 @@ export async function search(rawQuery: string): Promise<SearchResults> {
     })
     .from(tasks)
     .leftJoin(clients, eq(tasks.clientId, clients.id))
-    .where(like(tasks.title, pattern))
+    .where(and(like(tasks.title, pattern), await rowScope(tasks.clientId)))
     .orderBy(desc(tasks.createdAt))
     .limit(6);
   for (const t of taskMatches) {
@@ -153,7 +159,7 @@ export async function search(rawQuery: string): Promise<SearchResults> {
     })
     .from(keywords)
     .leftJoin(clients, eq(keywords.clientId, clients.id))
-    .where(like(keywords.query, pattern))
+    .where(and(like(keywords.query, pattern), await rowScope(keywords.clientId)))
     .orderBy(desc(keywords.createdAt))
     .limit(5);
   for (const k of keywordMatches) {
@@ -176,7 +182,12 @@ export async function search(rawQuery: string): Promise<SearchResults> {
     })
     .from(competitors)
     .leftJoin(clients, eq(competitors.clientId, clients.id))
-    .where(or(like(competitors.name, pattern), like(competitors.url, pattern)))
+    .where(
+      and(
+        or(like(competitors.name, pattern), like(competitors.url, pattern)),
+        await rowScope(competitors.clientId),
+      ),
+    )
     .limit(4);
   for (const c of competitorMatches) {
     hits.push({
@@ -200,10 +211,13 @@ export async function search(rawQuery: string): Promise<SearchResults> {
     .from(outreachContacts)
     .leftJoin(clients, eq(outreachContacts.clientId, clients.id))
     .where(
-      or(
-        like(outreachContacts.name, pattern),
-        like(outreachContacts.email, pattern),
-        like(outreachContacts.website, pattern),
+      and(
+        or(
+          like(outreachContacts.name, pattern),
+          like(outreachContacts.email, pattern),
+          like(outreachContacts.website, pattern),
+        ),
+        await rowScope(outreachContacts.clientId),
       ),
     )
     .limit(4);
@@ -227,7 +241,9 @@ export async function search(rawQuery: string): Promise<SearchResults> {
     })
     .from(invoices)
     .leftJoin(clients, eq(invoices.clientId, clients.id))
-    .where(like(invoices.invoiceNumber, pattern))
+    .where(
+      and(like(invoices.invoiceNumber, pattern), await rowScope(invoices.clientId)),
+    )
     .limit(4);
   for (const i of invoiceMatches) {
     hits.push({
@@ -272,7 +288,7 @@ export async function search(rawQuery: string): Promise<SearchResults> {
       })
       .from(audits)
       .leftJoin(clients, eq(audits.clientId, clients.id))
-      .where(eq(audits.id, auditId))
+      .where(and(eq(audits.id, auditId), await rowScope(audits.clientId)))
       .limit(1);
     if (a) {
       hits.push({

@@ -4,6 +4,7 @@ import {
   readStoredHealth,
   type HealthIssue,
 } from "@/lib/install-health";
+import { scopedClientIds } from "@/lib/client-scope";
 
 /**
  * Says out loud, on the first screen, when this install is not working.
@@ -28,7 +29,12 @@ export async function InstallHealthBanner() {
   // claiming everything is fine.
   if (!health || health.neverChecked) return null;
 
-  const actionable = health.issues.filter((i) => i.severity !== "idle");
+  const visible = await scopedClientIds();
+  const actionable = health.issues.filter(
+    (i) =>
+      i.severity !== "idle" &&
+      (visible === null || (i.clientId !== undefined && visible.includes(i.clientId))),
+  );
   if (actionable.length === 0) return null;
 
   const worstIsBroken = actionable.some((i) => i.severity === "broken");

@@ -34,6 +34,19 @@ export type SaveAutomationResult =
   | { ok: true; id: number }
   | { ok: false; error: string };
 
+/** An automation without a client runs on all of them. */
+const NEEDS_CLIENT = "Pick one of your clients. An automation without one runs on every client.";
+
+async function mayChangeAutomation(id: number): Promise<boolean> {
+  if (await seesEveryClient()) return true;
+  const [row] = await db
+    .select({ clientId: automations.clientId })
+    .from(automations)
+    .where(eq(automations.id, id))
+    .limit(1);
+  return row?.clientId != null;
+}
+
 export async function createAutomation(
   _prev: SaveAutomationResult | null,
   formData: FormData,
@@ -55,6 +68,10 @@ export async function createAutomation(
       ok: false,
       error: parsed.error.issues[0]?.message ?? "Invalid input",
     };
+  }
+
+  if (!parsed.data.clientId && !(await seesEveryClient())) {
+    return { ok: false, error: NEEDS_CLIENT };
   }
 
   let action: AutomationAction;
@@ -98,8 +115,9 @@ export async function createAutomation(
 }
 
 export async function setAutomationEnabled(id: number, enabled: boolean) {
-  await guardAction("edit");
+  await guardRow("edit", automations, id);
   if (!Number.isFinite(id) || id <= 0) return;
+  if (!(await mayChangeAutomation(id))) return;
   await db
     .update(automations)
     .set({ enabled, updatedAt: new Date() })
@@ -108,8 +126,9 @@ export async function setAutomationEnabled(id: number, enabled: boolean) {
 }
 
 export async function deleteAutomation(id: number) {
-  await guardAction("edit");
+  await guardRow("edit", automations, id);
   if (!Number.isFinite(id) || id <= 0) return;
+  if (!(await mayChangeAutomation(id))) return;
   await db.delete(automations).where(eq(automations.id, id));
   revalidatePath("/automations");
 }
@@ -151,6 +170,8 @@ export async function testWebhook(url: string): Promise<
 
 import { workflowTemplates } from "@/lib/workflow-templates";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
+import { seesEveryClient } from "@/lib/client-scope";
 
 export async function installWorkflowTemplate(input: {
   templateId: string;
@@ -160,6 +181,9 @@ export async function installWorkflowTemplate(input: {
   await guardAction("edit", input?.clientId);
   const tmpl = workflowTemplates.find((t) => t.id === input.templateId);
   if (!tmpl) return { ok: false, error: "Unknown template" };
+  if (!input.clientId && !(await seesEveryClient())) {
+    return { ok: false, error: NEEDS_CLIENT };
+  }
 
   const action: AutomationAction =
     tmpl.action.kind === "webhook"

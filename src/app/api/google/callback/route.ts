@@ -7,6 +7,8 @@ import {
   resolveRedirectUri,
 } from "@/lib/google-oauth";
 import { relativeRedirect } from "@/lib/relative-redirect";
+import { googleConnectProblem } from "@/lib/google-connect-access";
+import { readSignInState } from "@/lib/google-sign-in-state";
 import { setSetting } from "@/lib/settings-store";
 import { encrypt } from "@/lib/crypto";
 import { logActivity } from "@/lib/activity";
@@ -19,9 +21,8 @@ export async function GET(req: NextRequest) {
   const code = req.nextUrl.searchParams.get("code");
   const error = req.nextUrl.searchParams.get("error");
   const state = req.nextUrl.searchParams.get("state") ?? "";
-  const isPopup = state.includes("popup");
-  const clientIdMatch = state.match(/clientId:(\d+)/);
-  const targetClientId = clientIdMatch ? Number(clientIdMatch[1]) : null;
+  // Only how the answer looks, so it is read before the state is checked.
+  const isPopup = state.startsWith("popup|");
 
   const toSettings = (result: Record<string, string>) =>
     relativeRedirect(`/settings/google?${new URLSearchParams(result)}`);
@@ -58,6 +59,20 @@ export async function GET(req: NextRequest) {
     return toSettings({ error: "missing-code" });
   }
 
+  // Before the code is exchanged, so a refused visit changes nothing.
+  const signIn = await readSignInState(state);
+  if (!signIn) {
+    const msg = "This sign-in was not started here, or it took over an hour. Please try again.";
+    if (isPopup) return popupResponse({ ok: false, error: msg });
+    return new NextResponse(msg, { status: 403 });
+  }
+  const { clientId: targetClientId, ads: isAds } = signIn;
+  const problem = await googleConnectProblem(isAds ? null : targetClientId);
+  if (problem) {
+    if (isPopup) return popupResponse({ ok: false, error: problem });
+    return new NextResponse(problem, { status: 403 });
+  }
+
   const creds = await getGoogleClientCredentials();
   if (!creds) {
     if (isPopup) return popupResponse({ ok: false, error: "no-credentials" });
@@ -92,7 +107,7 @@ export async function GET(req: NextRequest) {
 
   // Google Ads has its own sign-in: keep its token apart from the Search
   // Console one, and leave that connection as it was.
-  if (state.split("|").includes("ads")) {
+  if (isAds) {
     await setSetting("google_ads.refresh_token", encrypt(tokens.refresh_token));
     await logActivity({
       kind: "google.connected",

@@ -12,14 +12,29 @@ import { CaptureForm } from "./capture-form";
 import { LatestSnapshots } from "./latest";
 import { OpportunitiesPanel } from "./opportunities";
 import { PaaPanel } from "./paa";
+import { inArray, isNull, or } from "drizzle-orm";
+import { db } from "@/db/client";
+import { keywords, serpFeatureSnapshots } from "@/db/schema";
+import { rowScope } from "@/lib/client-scope";
 
 export default async function SerpFeaturesPage() {
-  const summary = await summarizeSerpFeatures();
+  // A snapshot belongs to its keyword's client, or to nobody.
+  const ownKeywords = await rowScope(keywords.clientId);
+  const scope =
+    ownKeywords &&
+    or(
+      isNull(serpFeatureSnapshots.keywordId),
+      inArray(
+        serpFeatureSnapshots.keywordId,
+        db.select({ id: keywords.id }).from(keywords).where(ownKeywords),
+      ),
+    );
+  const summary = await summarizeSerpFeatures(scope);
   const ourDomain = (await getSetting<string>("brand.name")) ?? "";
   const opportunities = ourDomain
-    ? await findFeaturedSnippetOpportunities({ ourDomain })
+    ? await findFeaturedSnippetOpportunities({ ourDomain, scope })
     : [];
-  const paaQuestions = await listAllPaaQuestions();
+  const paaQuestions = await listAllPaaQuestions(scope);
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">

@@ -4,16 +4,16 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { reportArchives } from "@/db/schema";
-import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 export async function deleteArchivedReport(id: number) {
-  await guardAction("edit");
+  await guardRow("edit", reportArchives, id);
   await db.delete(reportArchives).where(eq(reportArchives.id, id));
   revalidatePath("/reports/archive");
 }
 
 export async function pinArchivedReport(id: number) {
-  await guardAction("edit");
+  await guardRow("edit", reportArchives, id);
   const [r] = await db
     .select({ pinned: reportArchives.pinned })
     .from(reportArchives)

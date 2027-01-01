@@ -17,6 +17,7 @@ import {
   type HealthCheckResult,
 } from "@/lib/backlink-health-check";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 export type IdeasState =
   | { ok: true; ideas: AiBacklinkIdea[] }
@@ -186,6 +187,7 @@ export async function setStatusForClient(
   status: "pending" | "submitted" | "live" | "rejected" | "lost",
 ) {
   await guardAction("edit", clientId);
+  await guardRow("edit", resourceSubmissions, submissionId);
   if (!Number.isFinite(submissionId) || submissionId <= 0) return;
   const updates: {
     status: typeof status;
@@ -208,6 +210,7 @@ export async function setLiveUrlForClient(
   formData: FormData,
 ) {
   await guardAction("edit", clientId);
+  await guardRow("edit", resourceSubmissions, submissionId);
   if (!Number.isFinite(submissionId) || submissionId <= 0) return;
   const url = String(formData.get("submittedUrl") ?? "").trim();
   await db
@@ -238,6 +241,7 @@ export async function removeForClient(
   submissionId: number,
 ) {
   await guardAction("edit", clientId);
+  await guardRow("edit", resourceSubmissions, submissionId);
   if (!Number.isFinite(submissionId) || submissionId <= 0) return;
   await db
     .delete(resourceSubmissions)

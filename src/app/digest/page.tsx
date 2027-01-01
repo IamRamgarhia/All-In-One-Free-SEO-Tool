@@ -5,10 +5,12 @@ import { PageHeader } from "@/components/shell/page-header";
 import { buildWeeklyDigest } from "@/lib/weekly-digest";
 import { DigestView } from "./view";
 import { loadDigestSettings } from "./actions";
+import { clients } from "@/db/schema";
+import { rowScope } from "@/lib/client-scope";
 
 export default async function DigestPage() {
   const [digest, settings] = await Promise.all([
-    buildWeeklyDigest(),
+    buildWeeklyDigest(await rowScope(clients.id)),
     loadDigestSettings(),
   ]);
   return (

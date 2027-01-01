@@ -7,6 +7,8 @@ import {
   deleteSnapshot,
 } from "@/lib/serp-feature-tracker";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
+import { serpFeatureSnapshots } from "@/db/schema";
 
 const captureSchema = z.object({
   query: z.string().trim().min(2).max(200),
@@ -41,7 +43,7 @@ export async function runCapture(
 }
 
 export async function removeSnapshot(id: number): Promise<{ ok: true }> {
-  await guardAction("edit");
+  await guardRow("edit", serpFeatureSnapshots, id);
   await deleteSnapshot(id);
   revalidatePath("/tools/serp-features");
   return { ok: true };

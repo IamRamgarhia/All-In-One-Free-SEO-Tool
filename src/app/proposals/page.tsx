@@ -5,11 +5,12 @@ import { FileSignature } from "lucide-react";
 import { db } from "@/db/client";
 import { clients, graderLeads, proposals } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
-import { clientScope } from "@/lib/client-scope";
+import { assertSignedIn, clientScope } from "@/lib/client-scope";
 import { currentUser, visibleClientIds } from "@/lib/auth";
 import { ProposalsManager } from "./manager";
 
 export default async function ProposalsPage() {
+  await assertSignedIn();
   const visible = await db
     .select({ id: clients.id, name: clients.name })
     .from(clients)

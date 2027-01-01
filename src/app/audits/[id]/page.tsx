@@ -18,6 +18,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { db } from "@/db/client";
+import { canAccessClient } from "@/lib/client-scope";
 import { audits, auditIssues, clients } from "@/db/schema";
 import { ScoreGauge } from "@/components/ui/score-gauge";
 import { DataSourceBadge } from "@/components/ui/data-source-badge";
@@ -123,7 +124,7 @@ export default async function AuditDetailPage({
     .from(audits)
     .where(eq(audits.id, auditId))
     .limit(1);
-  if (!audit) notFound();
+  if (!audit || !(await canAccessClient(audit.clientId))) notFound();
 
   const [client] = await db
     .select()

@@ -3,12 +3,14 @@ export const dynamic = "force-dynamic";
 import { desc } from "drizzle-orm";
 import { Inbox } from "lucide-react";
 import { db } from "@/db/client";
+import { assertSignedIn } from "@/lib/client-scope";
 import { graderLeads } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
 import { LeadsInbox } from "./inbox";
 import { EmbedSnippet } from "./embed-snippet";
 
 export default async function LeadsPage() {
+  await assertSignedIn();
   const rows = await db
     .select()
     .from(graderLeads)

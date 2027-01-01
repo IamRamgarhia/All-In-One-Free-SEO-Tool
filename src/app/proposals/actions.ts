@@ -18,6 +18,7 @@ import {
 import { canEdit, canSeeClient, currentUser } from "@/lib/auth";
 import { deriveScope, unmappedFindingTypes } from "@/lib/proposal-scope";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 async function assertCanEdit(): Promise<string | null> {
   const me = await currentUser();
@@ -175,7 +176,7 @@ export async function updateProposal(
     status?: "draft" | "sent" | "accepted" | "declined";
   },
 ): Promise<{ ok: boolean; error?: string }> {
-  await guardAction("edit");
+  await guardRow("edit", proposals, id);
   const denied = await assertCanEdit();
   if (denied) return { ok: false, error: denied };
 
@@ -195,7 +196,13 @@ export async function updateProposal(
   await db
     .update(proposals)
     .set({
-      ...patch,
+      // Named one by one: a posted object can hold any column, and the
+      // client is one of them.
+      title: patch.title,
+      intro: patch.intro,
+      terms: patch.terms,
+      currency: patch.currency,
+      status: patch.status,
       ...(patch.scope ? { scopeJson: patch.scope } : {}),
       ...(patch.pricing ? { pricingJson: patch.pricing } : {}),
       ...(patch.status === "sent" ? { sentAt: new Date() } : {}),
@@ -227,7 +234,7 @@ export async function updateProposal(
 export async function deleteProposal(
   id: number,
 ): Promise<{ ok: boolean; error?: string }> {
-  await guardAction("edit");
+  await guardRow("edit", proposals, id);
   const denied = await assertCanEdit();
   if (denied) return { ok: false, error: denied };
   await db.delete(proposals).where(eq(proposals.id, id));

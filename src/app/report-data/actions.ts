@@ -6,6 +6,7 @@ import { db } from "@/db/client";
 import { clients, manualReportData } from "@/db/schema";
 import { callAI, lastAiFailure } from "@/lib/ai-call";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 export type ParseState =
   | {
@@ -172,7 +173,7 @@ export async function parseReportDataPaste(
 }
 
 export async function deleteEntry(id: number): Promise<void> {
-  await guardAction("edit");
+  await guardRow("edit", manualReportData, id);
   await db.delete(manualReportData).where(eq(manualReportData.id, id));
   revalidatePath("/report-data");
 }

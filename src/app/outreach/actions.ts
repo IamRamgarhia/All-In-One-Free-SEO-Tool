@@ -17,6 +17,7 @@ import {
 } from "@/lib/outreach";
 import { getSetting } from "@/lib/settings-store";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 const inputSchema = z.object({
   clientId: z.coerce.number().int().positive(),
@@ -86,7 +87,7 @@ export async function setContactStatus(
   contactId: number,
   status: "prospect" | "contacted" | "replied" | "won" | "lost",
 ) {
-  await guardAction("edit");
+  await guardRow("edit", outreachContacts, contactId);
   if (!Number.isFinite(contactId) || contactId <= 0) return;
   const updates: {
     status: typeof status;
@@ -131,7 +132,7 @@ export async function setContactStatus(
 }
 
 export async function deleteOutreachContact(contactId: number) {
-  await guardAction("edit");
+  await guardRow("edit", outreachContacts, contactId);
   if (!Number.isFinite(contactId) || contactId <= 0) return;
   const [row] = await db
     .select({ clientId: outreachContacts.clientId })
@@ -166,6 +167,7 @@ export async function saveOutreachTemplate(
   formData: FormData,
 ): Promise<SaveTemplateResult> {
   await guardAction("edit", formData.get("clientId"));
+  await guardRow("edit", outreachTemplates, formData.get("id"));
   const idRaw = formData.get("id");
   const id = idRaw ? Number(idRaw) : null;
 
@@ -216,7 +218,7 @@ export async function saveOutreachTemplate(
 }
 
 export async function deleteOutreachTemplate(id: number) {
-  await guardAction("edit");
+  await guardRow("edit", outreachTemplates, id);
   if (!Number.isFinite(id) || id <= 0) return;
   await db.delete(outreachTemplates).where(eq(outreachTemplates.id, id));
   revalidatePath("/outreach/templates");
@@ -267,6 +269,8 @@ export async function sendOutreachAction(
   formData: FormData,
 ): Promise<SendResultState> {
   await guardAction("edit", formData.get("clientId"));
+  await guardRow("edit", outreachContacts, formData.get("contactId"));
+  await guardRow("edit", outreachTemplates, formData.get("templateId"));
   const parsed = sendSchema.safeParse({
     contactId: formData.get("contactId"),
     templateId: formData.get("templateId") || undefined,
@@ -321,7 +325,7 @@ export async function loadTemplatesForClient(clientId: number) {
 }
 
 export async function loadMessagesForContact(contactId: number) {
-  await guardAction("read");
+  await guardRow("read", outreachContacts, contactId);
   return db
     .select()
     .from(outreachMessages)

@@ -9,6 +9,9 @@ import {
 } from "@/lib/annotations-store";
 import type { Annotation } from "@/db/schema";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
+import { annotations, keywords } from "@/db/schema";
+import { rowScope } from "@/lib/client-scope";
 
 export type CreateState =
   | { ok: true; id: number }
@@ -20,6 +23,7 @@ export async function addAnnotation(
   formData: FormData,
 ): Promise<CreateState> {
   await guardAction("edit", formData.get("clientId"));
+  await guardRow("edit", keywords, formData.get("keywordId"));
   const label = String(formData.get("label") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
   const eventDateRaw = String(formData.get("eventDate") ?? "").trim();
@@ -70,7 +74,7 @@ export async function addAnnotation(
 }
 
 export async function removeAnnotation(id: number) {
-  await guardAction("edit");
+  await guardRow("edit", annotations, id);
   await deleteAnnotation(id);
   revalidatePath("/annotations");
 }
@@ -79,5 +83,9 @@ export async function fetchAnnotations(
   clientId?: number | null,
 ): Promise<Annotation[]> {
   await guardAction("read", clientId);
-  return listAllAnnotations({ clientId, limit: 300 });
+  return listAllAnnotations({
+    clientId,
+    limit: 300,
+    scope: await rowScope(annotations.clientId),
+  });
 }
