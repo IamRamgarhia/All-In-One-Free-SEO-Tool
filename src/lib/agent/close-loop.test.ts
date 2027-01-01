@@ -16,18 +16,18 @@
  * says fixed, and Google sees the old page. So these tests are mostly
  * about refusing, which is the behaviour the module exists for.
  *
- * The database paths are exercised against a real SQLite file by the
- * agent's own integration checks; what is unit-tested here is the
- * decision logic and the mapping that decides which finding an action is
- * allowed to close — the part where a wrong entry silently resolves the
- * wrong thing.
+ * Task completion runs against Vitest's migrated SQLite database.
  */
 
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { AUDIT_FINDING_TYPES } from "@/lib/audit-finding-types";
-import { ISSUE_TYPES_FOR_KIND } from "./close-loop";
+import { applyTaskStatus } from "@/lib/task-status-change";
+import { db } from "@/db/client";
+import { activityLog, auditIssues, audits, clients, tasks, users } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { ISSUE_TYPES_FOR_KIND, closeFinishedAgentTasks } from "./close-loop";
 
 const SRC = readFileSync(
   join(process.cwd(), "src/lib/agent/close-loop.ts"),
@@ -178,15 +178,88 @@ describe("the refusals are all present in the code", () => {
 });
 
 describe("closing tasks is driven by the findings, not by a guess", () => {
-  it("only closes an agent task when no open finding of its type remains", () => {
-    expect(SRC).toContain('eq(auditIssues.status, "new")');
-    expect(SRC).toContain("if (remaining.length > 0) continue;");
+  const createdAt = new Date("2026-01-02");
+  const earlier = new Date("2026-01-01");
+  const later = new Date("2026-01-03");
+
+  function fixture(overrides: Partial<typeof tasks.$inferInsert> = {}) {
+    const clientId = db.insert(clients).values({ name: "Fixture", url: "https://example.test" }).returning().get().id;
+    const auditId = db.insert(audits).values({ clientId, status: "completed" }).returning().get().id;
+    const task = db.insert(tasks).values({
+      clientId, title: "Shorten titles", source: "agent", sourceRef: "agent:long_title",
+      createdAt, updatedAt: createdAt, ...overrides,
+    }).returning().get();
+    function finding(status: typeof auditIssues.$inferSelect.status, updatedAt = later, confirmedAt?: Date) {
+      const issue = db.insert(auditIssues).values({
+        auditId, type: "long_title", severity: "medium", url: "https://example.test/",
+        message: "Title too long", status, updatedAt,
+      }).returning().get();
+      if (confirmedAt) {
+        db.insert(activityLog).values({
+          kind: "agent.fix_confirmed", entityType: "audit_issue", entityId: issue.id,
+          clientId, createdAt: confirmedAt, message: "Verified",
+        }).run();
+      }
+    }
+    const status = () => db.select().from(tasks).where(eq(tasks.id, task.id)).get()?.status;
+    return { clientId, task, finding, status };
+  }
+
+  it("closes once on fresh live evidence, even with overlapping callers", async () => {
+    const f = fixture();
+    f.finding("resolved", createdAt, createdAt);
+    f.finding("ignored");
+    const counts = await Promise.all([closeFinishedAgentTasks(), closeFinishedAgentTasks()]);
+    expect(counts.sort()).toEqual([0, 1]);
+    expect(f.status()).toBe("done");
+    expect(db.select().from(activityLog).where(eq(activityLog.clientId, f.clientId)).all()
+      .filter((entry) => entry.kind === "task.completed")).toHaveLength(1);
   });
 
-  it("parses the task's own sourceRef rather than matching on its title", () => {
-    // Titles are human copy and get rewritten; sourceRef is the
-    // identifier the task was created with.
-    expect(SRC).toContain('t.sourceRef?.startsWith("agent:")');
+  it("rejects absent, dismissed, unverified, stale or incomplete evidence", async () => {
+    const missing = fixture();
+    const dismissed = fixture();
+    dismissed.finding("ignored");
+    dismissed.finding("false_positive");
+    const manual = fixture();
+    manual.finding("resolved");
+    const stale = fixture();
+    stale.finding("resolved", earlier, earlier);
+    const changed = fixture();
+    changed.finding("resolved", later, createdAt);
+    const incomplete = fixture();
+    incomplete.finding("resolved", later, later);
+    incomplete.finding("new");
+    const superseded = fixture();
+    superseded.finding("resolved", later, later);
+    db.insert(audits).values({ clientId: superseded.clientId, status: "completed" }).run();
+    expect(await closeFinishedAgentTasks()).toBe(0);
+    for (const f of [missing, dismissed, manual, stale, changed, incomplete, superseded]) {
+      expect(f.status()).toBe("todo");
+    }
+  });
+
+  it("preserves a reopened task even when edits land in its creation second", async () => {
+    const now = new Date();
+    const f = fixture({ createdAt: now, updatedAt: now, status: "skipped" });
+    await applyTaskStatus(f.task, "todo", null);
+    f.finding("resolved", now, now);
+    expect(await closeFinishedAgentTasks()).toBe(0);
+    expect(f.status()).toBe("todo");
+  });
+
+  it("leaves edited, scheduled, tracked and unrelated tasks alone", async () => {
+    const owner = db.insert(users).values({ email: "owner@example.test", passwordHash: "unused" }).returning().get();
+    const protectedTasks = [
+      fixture({ assignedUserId: owner.id }), fixture({ completedByUserId: owner.id }),
+      fixture({ updatedAt: later }), fixture({ dueDate: later }),
+      fixture({ recurringInterval: "weekly" }), fixture({ actualMinutes: 0 }),
+      fixture({ estimatedMinutes: 15 }), fixture({ source: "manual" }),
+      fixture({ sourceRef: "agent:missing_title" }),
+    ];
+    for (const f of protectedTasks) f.finding("resolved", later, later);
+    expect(await closeFinishedAgentTasks()).toBe(0);
+    for (const f of protectedTasks) expect(f.status()).toBe("todo");
   });
 });
 

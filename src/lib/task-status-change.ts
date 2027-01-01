@@ -1,4 +1,4 @@
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { tasks } from "@/db/schema";
 import { logActivity } from "@/lib/activity";
@@ -14,6 +14,11 @@ function nextDueDate(prev: Date | null, interval: Recur): Date {
   else if (interval === "quarterly") next.setMonth(next.getMonth() + 3);
   return next;
 }
+
+// Agent auto-completion treats equal timestamps as untouched. SQLite
+// stores seconds, so even a same-second edit needs a distinct timestamp.
+export const taskEditTime = sql`case when ${tasks.source} = 'agent'
+  then max(unixepoch(), ${tasks.createdAt} + 1) else unixepoch() end`;
 
 export type TaskRow = typeof tasks.$inferSelect;
 
@@ -37,7 +42,7 @@ export async function applyTaskStatus(
     .set({
       status,
       completedByUserId: status === "done" ? completedByUserId : null,
-      updatedAt: new Date(),
+      updatedAt: taskEditTime,
     })
     .where(eq(tasks.id, existing.id));
 

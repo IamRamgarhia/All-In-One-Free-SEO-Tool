@@ -32,9 +32,9 @@
  * silently.
  */
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db/client";
-import { agentActions, auditIssues, audits, tasks } from "@/db/schema";
+import { activityLog, agentActions, auditIssues, audits, tasks } from "@/db/schema";
 import { recheckUrl } from "@/lib/audit";
 import type { AuditFindingType } from "@/lib/audit-finding-types";
 import { logActivity } from "@/lib/activity";
@@ -208,6 +208,7 @@ export async function closeLoopForAction(actionId: number): Promise<LoopOutcome>
 
   await logActivity({
     kind: "agent.fix_confirmed",
+    dedupe: false, // Different findings can have the same confirmation message.
     clientId: action.clientId,
     level: "success",
     entityType: "audit_issue",
@@ -399,67 +400,60 @@ export async function closeLoopForRun(runId: number): Promise<{
 }
 
 /**
- * Close agent-created tasks whose findings are all resolved.
- *
- * The agent groups unfixable findings into one task per issue type, with
- * `sourceRef = "agent:<type>"`. So a task is done when no open finding
- * of that type is left for its client — which is a question about the
- * findings, not about the task, and is why nothing was ever closing it:
- * the two were never compared.
+ * Match the latest completed crawl used by createTasksFromUnfixable.
+ * Check ownership and evidence in the UPDATE itself: a concurrent edit
+ * or another closer must not leave us reporting a completion we didn't make.
  */
 export async function closeFinishedAgentTasks(): Promise<number> {
-  const open = await db
-    .select({
-      id: tasks.id,
-      clientId: tasks.clientId,
-      sourceRef: tasks.sourceRef,
-      title: tasks.title,
-    })
-    .from(tasks)
-    .where(and(eq(tasks.source, "agent"), eq(tasks.status, "todo")));
+  const closed = await db
+    .update(tasks)
+    .set({ status: "done", updatedAt: new Date() })
+    .where(
+      and(
+        eq(tasks.source, "agent"),
+        eq(tasks.status, "todo"),
+        eq(tasks.updatedAt, tasks.createdAt),
+        isNull(tasks.assignedUserId),
+        isNull(tasks.completedByUserId),
+        isNull(tasks.dueDate),
+        isNull(tasks.recurringInterval),
+        isNull(tasks.estimatedMinutes),
+        isNull(tasks.actualMinutes),
+        isNull(tasks.toolPath),
+        // "Resolved" can also be set manually. Require live confirmation
+        // for each resolution and at least one since the task was created.
+        sql`exists (
+          select 1 from ${auditIssues} i
+          left join ${activityLog} proof
+            on proof.entity_type = 'audit_issue' and proof.entity_id = i.id
+            and proof.client_id = ${tasks.clientId}
+            and proof.kind = 'agent.fix_confirmed' and proof.created_at >= i.updated_at
+          where i.audit_id = (
+            select a.id from ${audits} a
+            where a.client_id = ${tasks.clientId} and a.kind = 'crawler' and a.status = 'completed'
+            order by a.id desc limit 1
+          )
+          and i.type <> '' and ${tasks.sourceRef} = 'agent:' || i.type
+          group by i.audit_id
+          having count(*) filter (where i.status = 'new') = 0
+            and count(*) filter (where i.status = 'resolved' and proof.id is null) = 0
+            and max(i.updated_at) filter (where i.status = 'resolved') >= ${tasks.createdAt}
+        )`,
+      ),
+    )
+    .returning({ id: tasks.id, clientId: tasks.clientId, title: tasks.title });
 
-  let closed = 0;
-  for (const t of open) {
-    const type = t.sourceRef?.startsWith("agent:")
-      ? t.sourceRef.slice("agent:".length)
-      : null;
-    if (!type) continue;
-
-    const remaining = await db
-      .select({ id: auditIssues.id })
-      .from(auditIssues)
-      .innerJoin(audits, eq(auditIssues.auditId, audits.id))
-      .where(
-        and(
-          eq(audits.clientId, t.clientId),
-          eq(auditIssues.type, type),
-          eq(auditIssues.status, "new"),
-        ),
-      )
-      .limit(1);
-
-    if (remaining.length > 0) continue;
-
-    await db
-      .update(tasks)
-      .set({ status: "done", updatedAt: new Date() })
-      .where(eq(tasks.id, t.id));
-    closed++;
-
+  for (const t of closed) {
     await logActivity({
       kind: "task.completed",
       clientId: t.clientId,
       level: "success",
       entityType: "task",
       entityId: t.id,
-      message:
-        `Task completed: ${t.title}. Every "${type}" finding for this ` +
-        `client is resolved and confirmed on the live pages, so the task ` +
-        `the agent created for it is done.`,
+      message: `Task completed: ${t.title}. Live checks confirmed fixes and no open findings of this type remain in the latest crawl.`,
     });
   }
-
-  return closed;
+  return closed.length;
 }
 
 export type VerifyFindingResult = {
@@ -599,6 +593,7 @@ export async function verifyFindingFixed(
 
   await logActivity({
     kind: "agent.fix_confirmed",
+    dedupe: false, // Different findings can have the same confirmation message.
     clientId: row.clientId,
     level: "success",
     entityType: "audit_issue",

@@ -7,7 +7,7 @@ import { db } from "@/db/client";
 import { clients, tasks } from "@/db/schema";
 import { logActivity } from "@/lib/activity";
 import { currentUserId } from "@/lib/auth";
-import { applyTaskStatus } from "@/lib/task-status-change";
+import { applyTaskStatus, taskEditTime } from "@/lib/task-status-change";
 
 export async function setTaskStatus(
   taskId: number,
@@ -135,7 +135,7 @@ export async function setTaskRecurrence(
   if (!Number.isFinite(taskId) || taskId <= 0) return;
   await db
     .update(tasks)
-    .set({ recurringInterval, updatedAt: new Date() })
+    .set({ recurringInterval, updatedAt: taskEditTime })
     .where(eq(tasks.id, taskId));
   revalidatePath("/tasks");
 }
@@ -161,7 +161,7 @@ export async function logTaskTime(input: {
   const newTotal = Math.max(0, (t.actualMinutes ?? 0) + Math.round(input.minutes));
   await db
     .update(tasks)
-    .set({ actualMinutes: newTotal, updatedAt: new Date() })
+    .set({ actualMinutes: newTotal, updatedAt: taskEditTime })
     .where(eq(tasks.id, input.taskId));
   revalidatePath("/tasks");
   revalidatePath("/capacity");
@@ -180,7 +180,7 @@ export async function setTaskEstimate(
       : Math.max(0, Math.round(estimatedMinutes));
   await db
     .update(tasks)
-    .set({ estimatedMinutes: v, updatedAt: new Date() })
+    .set({ estimatedMinutes: v, updatedAt: taskEditTime })
     .where(eq(tasks.id, taskId));
   revalidatePath("/tasks");
   revalidatePath("/capacity");
@@ -218,7 +218,7 @@ export async function bulkSetTaskPriority(
   if (valid.length === 0) return;
   await db
     .update(tasks)
-    .set({ priority, updatedAt: new Date() })
+    .set({ priority, updatedAt: taskEditTime })
     .where(inArray(tasks.id, valid));
   revalidatePath("/tasks");
   revalidatePath("/");
