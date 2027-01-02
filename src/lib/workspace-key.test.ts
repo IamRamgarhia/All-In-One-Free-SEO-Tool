@@ -124,10 +124,13 @@ const addRun = (toolId: string, clientId: number | null = null) =>
     .get().id;
 
 const html = (page: unknown) => renderToStaticMarkup(page as ReactElement);
+/** A tool's page inside the layout that every tool shares. */
+const tool = async (page: ReactElement) =>
+  html(await (await import("@/app/tools/layout")).default({ children: page }));
 const pages = async () => ({
-  bing: html(await (await import("@/app/tools/bing/page")).default()),
-  yandex: html(await (await import("@/app/tools/yandex/page")).default()),
-  youtube: html(await (await import("@/app/tools/youtube/page")).default()),
+  bing: await tool(await (await import("@/app/tools/bing/page")).default()),
+  yandex: await tool(await (await import("@/app/tools/yandex/page")).default()),
+  youtube: await tool(await (await import("@/app/tools/youtube/page")).default()),
   backlinks: html(
     await (await import("@/app/backlinks/c/[clientId]/page")).default({
       params: Promise.resolve({ clientId: String(mine) }),
@@ -149,7 +152,10 @@ async function worksAsBefore() {
   expect(shown.yandex).toContain("Loading your sites");
   expect(shown.backlinks).toContain("Import backlinks");
   expect(shown.youtube).toContain('name="query"');
-  for (const page of Object.values(shown)) expect(page).not.toContain(EVERY_CLIENT_ONLY);
+  for (const page of Object.values(shown)) {
+    expect(page).not.toContain(EVERY_CLIENT_ONLY);
+    expect(page).not.toContain("read-only access");
+  }
 
   // The two runs just made, and both lists of them.
   expect((await runs.fetchRecentRuns({ toolId: "bing" })).length).toBe(1);
@@ -247,7 +253,8 @@ describe("with accounts", () => {
       // A viewer only looks, and the search refuses them.
       const readOnly = who === "viewer";
       expect(connected.youtube.includes("<form")).toBe(!readOnly);
-      expect(connected.youtube.includes("You have read-only access")).toBe(readOnly);
+      for (const page of [connected.bing, connected.yandex, connected.youtube])
+        expect(page.split("read-only access")).toHaveLength(readOnly ? 2 : 1);
       const search = youtube.researchOnYouTube(null, form({ query: "cooking" }));
       expect(await search.then(() => "asked", (e: Error) => e.message)).toMatch(
         readOnly ? "You have read-only access" : "asked",

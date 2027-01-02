@@ -69,13 +69,8 @@ export default async function YouTubeResearchPage() {
         </section>
       ) : (
         <>
-          {(await mayEdit()) ? (
-            <YouTubeResearch />
-          ) : (
-            <AccessNotice>
-              You have read-only access, so you cannot run a search here.
-            </AccessNotice>
-          )}
+          {/* The layout says why a viewer has no search form. */}
+          {(await mayEdit()) && <YouTubeResearch />}
           {/* A key from YOUTUBE_API_KEY cannot be removed here. */}
           {mayChangeKey && (await getSetting("youtube.api_key")) !== null && (
             <form action={clearYouTubeKey}>
