@@ -67,6 +67,7 @@ services:
       # DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       # CEREBRAS_API_KEY: ${CEREBRAS_API_KEY:-}
       # TOGETHER_API_KEY: ${TOGETHER_API_KEY:-}
+      # AIAPI_NETWORK_API_KEY: ${AIAPI_NETWORK_API_KEY:-}
       # GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       # OLLAMA_URL: http://ollama:11434
       #

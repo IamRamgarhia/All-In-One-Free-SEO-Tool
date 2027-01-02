@@ -113,6 +113,11 @@ export const PROVIDER_DISPATCH: Record<ActiveProvider, ProviderSpec> = {
     kind: "openai-compat",
     endpoint: "https://api.together.xyz/v1/chat/completions",
   },
+  "aiapi-network": {
+    id: "aiapi-network",
+    kind: "openai-compat",
+    endpoint: "https://api.aiapi.network/v1/chat/completions",
+  },
   github: {
     id: "github",
     kind: "openai-compat",

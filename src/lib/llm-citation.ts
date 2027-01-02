@@ -60,6 +60,7 @@ export const PROVIDER_GROUNDING: Record<LlmProvider, GroundingMode> = {
   deepseek: "memory",
   cerebras: "memory",
   together: "memory",
+  "aiapi-network": "memory",
   github: "memory",
 };
 

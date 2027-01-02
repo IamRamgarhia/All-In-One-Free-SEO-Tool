@@ -341,6 +341,22 @@ export const MODEL_PRESETS: Record<ActiveProvider, ModelPreset[]> = {
       outputPer1M: 1.25,
     },
   ],
+  "aiapi-network": [
+    {
+      id: "qwen3-235b-a22b-2507",
+      label: "Qwen3 235B Instruct",
+      hint: "Default · low cost",
+      inputPer1M: 0.008,
+      outputPer1M: 0.047,
+    },
+    {
+      id: "gpt-6.1-terra",
+      label: "GPT-6.1 Terra",
+      hint: "Stronger writing",
+      inputPer1M: 0.48,
+      outputPer1M: 2.4,
+    },
+  ],
   github: [
     {
       id: "gpt-4o-mini",
@@ -398,6 +414,7 @@ export const PROVIDER_LABEL: Record<ActiveProvider, string> = {
   deepseek: "DeepSeek",
   cerebras: "Cerebras",
   together: "Together AI",
+  "aiapi-network": "AI API (aiapi.network)",
   github: "GitHub Models",
 };
 
