@@ -8,6 +8,7 @@ import { db } from "@/db/client";
 import { backlinks, clients } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
 import { ClientToolHeader } from "@/components/shell/client-tool-grid";
+import { missedUnseen } from "@/lib/lost-link-check";
 import { AddBacklinkForm } from "@/app/backlinks/add-form";
 import { LogLinkForm } from "@/app/backlinks/log-link-form";
 import { setBacklinkStatus, deleteBacklink } from "@/app/backlinks/actions";
@@ -16,7 +17,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { clientScope } from "@/lib/client-scope";
 import { BingBacklinkImport } from "@/app/backlinks/bing-import";
 import { getBingApiKey } from "@/lib/bing-webmaster";
-import { missedUnseen } from "@/lib/lost-link-check";
 
 const STATUSES = ["active", "lost", "disavow"] as const;
 const STATUS_LABELS = { active: "Active", lost: "Lost", disavow: "Disavowed" };
