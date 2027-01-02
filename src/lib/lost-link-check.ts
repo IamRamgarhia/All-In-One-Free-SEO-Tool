@@ -79,7 +79,7 @@ export function decideLink(opts: {
  * that somebody removed a link. `lastSeen` moves past `firstSeen` the first
  * time we find the link, and a status set by hand clears the streak.
  */
-const missedUnseen = sql<number>`(${backlinks.source} in ('bing_wmt', 'ahrefs_wmt') and ${backlinks.lastSeen} <= ${backlinks.firstSeen} and ${backlinks.missStreak} > 0)`;
+export const missedUnseen = sql<number>`(${backlinks.source} in ('bing_wmt', 'ahrefs_wmt') and ${backlinks.lastSeen} <= ${backlinks.firstSeen} and ${backlinks.missStreak} > 0)`;
 
 /** The lost links worth telling anybody about. */
 export const reportablyLost = and(eq(backlinks.status, "lost"), not(missedUnseen))!;

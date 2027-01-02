@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, count, desc, eq } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns } from "drizzle-orm";
 import { Link2, ExternalLink, FileDown } from "lucide-react";
 import { db } from "@/db/client";
 import { backlinks, clients } from "@/db/schema";
@@ -16,6 +16,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { clientScope } from "@/lib/client-scope";
 import { BingBacklinkImport } from "@/app/backlinks/bing-import";
 import { getBingApiKey } from "@/lib/bing-webmaster";
+import { missedUnseen } from "@/lib/lost-link-check";
 
 const STATUSES = ["active", "lost", "disavow"] as const;
 const STATUS_LABELS = { active: "Active", lost: "Lost", disavow: "Disavowed" };
@@ -86,13 +87,18 @@ export default async function PerClientBacklinksPage({
   const firstRow = (page - 1) * PAGE_SIZE;
 
   const rows = await db
-    .select()
+    .select({ ...getTableColumns(backlinks), neverFound: missedUnseen })
     .from(backlinks)
     .where(
       and(eq(backlinks.clientId, clientId), status && eq(backlinks.status, status)),
     )
+    // Lost links start with those that advice and reports count.
     // By id too: an import saves all its links in the same second.
-    .orderBy(desc(backlinks.firstSeen), desc(backlinks.id))
+    .orderBy(
+      ...(status === "lost" ? [asc(missedUnseen)] : []),
+      desc(backlinks.firstSeen),
+      desc(backlinks.id),
+    )
     .limit(PAGE_SIZE)
     .offset(firstRow);
 
@@ -100,8 +106,9 @@ export default async function PerClientBacklinksPage({
     const q = new URLSearchParams();
     if (to.status) q.set("status", to.status);
     if (to.page && to.page > 1) q.set("page", String(to.page));
-    if (query.embed) q.set("embed", "1");
-    return `/backlinks/c/${clientId}${q.size > 0 ? `?${q}` : ""}`;
+    if (query.embed === "1") q.set("embed", "1");
+    // To the table: three forms stand above it.
+    return `/backlinks/c/${clientId}${q.size > 0 ? `?${q}` : ""}#links`;
   };
 
   return (
@@ -178,7 +185,10 @@ export default async function PerClientBacklinksPage({
           />
         </div>
       ) : (
-        <section className="overflow-hidden rounded-2xl border border-white/5 bg-card/40 backdrop-blur-md">
+        <section
+          id="links"
+          className="scroll-mt-20 overflow-hidden rounded-2xl border border-white/5 bg-card/40 backdrop-blur-md"
+        >
           <nav
             aria-label="Filter by status"
             className="flex flex-wrap gap-1.5 border-b border-white/5 px-5 py-3"
@@ -251,6 +261,11 @@ export default async function PerClientBacklinksPage({
                       >
                         {b.status}
                       </span>
+                      {b.status === "lost" && Boolean(b.neverFound) && (
+                        <div className="mt-0.5 text-[11px] text-muted-foreground">
+                          never found by our check
+                        </div>
+                      )}
                     </td>
                     <td className="px-3 py-3 text-right">
                       <div className="inline-flex gap-1">

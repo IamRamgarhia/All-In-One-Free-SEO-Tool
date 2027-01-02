@@ -27,11 +27,11 @@ export default async function BacklinksIndexPage({
   const { clientId, status, embed } = await searchParams;
   if (clientId && /^\d+$/.test(clientId)) {
     const query = new URLSearchParams();
-    // The advice about lost links asks for those only.
+    // The advice about lost links asks for the lost ones.
     if (status) query.set("status", status);
     // Carry ?embed=1 through. Without it the drawer would load the
     // full shell inside itself — a sidebar inside a sidebar.
-    if (embed) query.set("embed", "1");
+    if (embed === "1") query.set("embed", "1");
     redirect(`/backlinks/c/${clientId}${query.size > 0 ? `?${query}` : ""}`);
   }
 

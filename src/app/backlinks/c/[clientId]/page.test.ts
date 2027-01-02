@@ -61,8 +61,8 @@ it("shows a hundred links at a time, each of them once", async () => {
   expect(pages[1]).toContain("101–200 of 250");
 
   expect(linkTo(pages[0], "Previous")).toBeUndefined();
-  expect(linkTo(pages[0], "Next")).toBe(`/backlinks/c/${id}?page=2`);
-  expect(linkTo(pages[1], "Previous")).toBe(`/backlinks/c/${id}`);
+  expect(linkTo(pages[0], "Next")).toBe(`/backlinks/c/${id}?page=2#links`);
+  expect(linkTo(pages[1], "Previous")).toBe(`/backlinks/c/${id}#links`);
   expect(linkTo(pages[2], "Next")).toBeUndefined();
 });
 
@@ -92,24 +92,24 @@ it("counts every link, and lists the ones of one status", async () => {
   addLinks(1, 400, { status: "disavow" });
   const all = await show();
   expect(all).toContain("Disavow file (1)");
-  expect(linkTo(all, "Lost \\(101\\)")).toBe(`/backlinks/c/${id}?status=lost`);
+  expect(linkTo(all, "Lost \\(101\\)")).toBe(`/backlinks/c/${id}?status=lost#links`);
 
   const lost = await show({ status: "lost", embed: "1" });
   expect(shown(lost)).toHaveLength(100);
   expect(shown(lost)[0]).toBe("l300");
   expect(lost).toContain("1–100 of 101");
-  expect(linkTo(lost, "Next")).toBe(`/backlinks/c/${id}?status=lost&page=2&embed=1`);
-  expect(linkTo(lost, "All \\(222\\)")).toBe(`/backlinks/c/${id}?embed=1`);
+  expect(linkTo(lost, "Next")).toBe(`/backlinks/c/${id}?status=lost&page=2&embed=1#links`);
+  expect(linkTo(lost, "All \\(222\\)")).toBe(`/backlinks/c/${id}?embed=1#links`);
   expect(shown(await show({ status: "disavow" }))).toEqual(["l400"]);
   expect(shown(await show({ status: "nonsense" }))).toHaveLength(100);
 });
 
 it("does not say that nothing is tracked when only the filter is empty", async () => {
   addLinks(1);
-  const html = await show({ status: "lost" });
+  const html = await show({ status: "lost", embed: "0" });
   expect(html).toContain("No lost links");
   expect(html).not.toContain("No backlinks tracked yet");
-  expect(linkTo(html, "All \\(1\\)")).toBe(`/backlinks/c/${id}`);
+  expect(linkTo(html, "All \\(1\\)")).toBe(`/backlinks/c/${id}#links`);
 });
 
 it("counts only this client's links", async () => {
@@ -128,6 +128,28 @@ it("opens the list that advice about lost links points to", async () => {
   expect(redirect).toHaveBeenLastCalledWith(`/backlinks/c/${id}?status=lost`);
   await open({ status: "lost", embed: "1" });
   expect(redirect).toHaveBeenLastCalledWith(`/backlinks/c/${id}?status=lost&embed=1`);
-  await open({});
+  // Only 1 hides the menu, as in src/proxy.ts.
+  await open({ embed: "0" });
   expect(redirect).toHaveBeenLastCalledWith(`/backlinks/c/${id}`);
+});
+
+it("puts the newest link first, not the one saved last", async () => {
+  // A link somebody logs by hand can have been placed long ago.
+  addLinks(2);
+  addLinks(1, 9, { firstSeen: new Date(1000) });
+  expect(shown(await show())).toEqual(["l1", "l0", "l9"]);
+});
+
+it("starts the lost links with those the advice counts, and marks the others", async () => {
+  addLinks(2, 0, { status: "lost", missStreak: 2 });
+  const imported = { source: "ahrefs_wmt", lastSeen: new Date(1_000_000), missStreak: 2 } as const;
+  addLinks(2, 5, { ...imported, status: "lost" });
+  const lost = await show({ status: "lost" });
+  expect(shown(lost)).toEqual(["l1", "l0", "l6", "l5"]);
+  expect(lost.match(/never found by our check/g)).toHaveLength(2);
+
+  // One miss is no verdict, so it is not worth a remark.
+  db.update(backlinks).set({ status: "active", missStreak: 1 }).run();
+  expect(await show()).not.toContain("never found by our check");
+  expect(shown(await show())).toEqual(["l6", "l5", "l1", "l0"]);
 });
