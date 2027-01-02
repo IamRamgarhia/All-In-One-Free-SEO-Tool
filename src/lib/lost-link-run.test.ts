@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { db } from "@/db/client";
 import { activityLog, audits, backlinks, clients, tasks } from "@/db/schema";
 
-const reply = vi.hoisted(() => ({ status: 200, html: "", body: null as null | (() => Response) }));
+const reply = vi.hoisted(() => ({ status: 200, html: "", body: null as null | ((signal: AbortSignal) => Response) }));
 const blocked = "https://blocked.example/";
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/headers", () => ({
@@ -11,10 +11,10 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
 }));
 vi.mock("./url-guard", () => ({
-  guardedFetch: async (url: string) =>
+  guardedFetch: async (url: string, init: { signal: AbortSignal }) =>
     url.startsWith(blocked)
       ? new Response("", { status: 403 })
-      : (reply.body?.() ?? new Response(reply.html, { status: reply.status })),
+      : (reply.body?.(init.signal) ?? new Response(reply.html, { status: reply.status })),
 }));
 const { linkPresent, runLostLinkCheck } = await import("./lost-link-check");
 const { setSetting } = await import("./settings-store");
@@ -214,17 +214,59 @@ it("leaves the rest for the next run when pages are slow", async () => {
   expect((await runLostLinkCheck()).checked).toBe(4);
 });
 
+it("shares the time of a run, not only its places", async () => {
+  // Pages that answered once and now hang would fill every run.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  reply.body = () => {
+    vi.setSystemTime(Date.now() + 60_000);
+    return new Response("nothing here");
+  };
+  for (let i = 0; i < 10; i++) addLink(`https://missed.example/${i}`, { missStreak: 1 });
+  for (let i = 0; i < 10; i++) addLink(`https://new.example/${i}`);
+  // Four pages: two of each kind, and the new ones get their first miss.
+  expect(await runLostLinkCheck()).toEqual({ checked: 4, lost: 2 });
+});
+
+it("counts the pause from the end of a slow answer", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  reply.body = () => {
+    vi.setSystemTime(Date.now() + 5_000);
+    return new Response('<a href="https://mine.example/">us</a>');
+  };
+  addLink("https://blog.example/2", { sourceDomain: "blog.example" });
+  const waits: number[] = [];
+  const real = globalThis.setTimeout;
+  vi.spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms: number) => {
+    waits.push(ms);
+    return real(run, 0);
+  }) as typeof setTimeout);
+  await runLostLinkCheck();
+  expect(waits).toEqual([1500]);
+});
+
+it.each(["disavow", "lost"] as const)("does not undo a link set %s while its page loads", async (status) => {
+  let now: Promise<void> | undefined;
+  db.update(backlinks).set(onlyBingSawIt).run();
+  reply.body = () => {
+    now = setBacklinkStatus(link()!.id, status);
+    return new Response(new ReadableStream({ start: (c) => now!.then(() => c.close()) }));
+  };
+  expect(await runLostLinkCheck()).toEqual({ checked: 1, lost: 0 });
+  expect(link()).toMatchObject({ status, missStreak: 0 });
+  expect(db.select().from(activityLog).all()).toEqual([]);
+});
+
 it("gives up on a page that starts to answer and never ends", async () => {
   const stop = new AbortController();
   const limit = vi.spyOn(AbortSignal, "timeout").mockReturnValue(stop.signal);
-  reply.body = () =>
+  reply.body = (signal) =>
     new Response(
       new ReadableStream({
-        start: (c) => stop.signal.addEventListener("abort", () => c.error(stop.signal.reason)),
+        start: (c) => signal.addEventListener("abort", () => c.error(signal.reason)),
       }),
     );
   const run = runLostLinkCheck();
   setTimeout(() => stop.abort(), 50);
   expect(await run).toEqual({ checked: 0, lost: 0 });
-  expect(limit).toHaveBeenCalled();
+  expect(limit).toHaveBeenCalledWith(12_000);
 }, 5_000);

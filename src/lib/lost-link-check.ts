@@ -1,7 +1,8 @@
 /**
  * Lost-backlink watchdog. Once a week, fetch every "active" backlink's
  * source URL and scan for the target domain in the HTML. If not found,
- * flag status="lost" and create a recovery task.
+ * flag status="lost" and create a recovery task. No task for a link that
+ * only Bing ever saw: see `missedUnseen`.
  *
  * Caps: only checks links last verified > 14 days ago, max 100 per run.
  * Avoids hammering small sites — randomised order, and a gap between two
@@ -99,7 +100,7 @@ export async function runLostLinkCheck(): Promise<{
   await setSetting("lost_link_runner.last_run", Date.now());
 
   const cutoff = new Date(Date.now() - RECHECK_AGE_MS);
-  const due = (misses: SQL, limit: number) =>
+  const due = (misses: SQL) =>
     db
       .select({
         id: backlinks.id,
@@ -125,16 +126,16 @@ export async function runLostLinkCheck(): Promise<{
       )
       // Not oldest first: pages that always refuse us would fill every run.
       .orderBy(sql`random()`)
-      .limit(limit);
+      .limit(PER_RUN_CAP);
   // A link missed once gets its second look first, or on a long list it
-  // could take months. At most half the run, for the same reason as above,
-  // unless the others leave room.
-  const rest = await due(eq(backlinks.missStreak, 0), PER_RUN_CAP);
-  const missed = await due(
-    gt(backlinks.missStreak, 0),
-    Math.max(PER_RUN_CAP / 2, PER_RUN_CAP - rest.length),
-  );
-  const candidates = [...missed, ...rest].slice(0, PER_RUN_CAP);
+  // could take months. In turns with the others, for the same reason as
+  // above: a run can end on its places or on its time.
+  const missed = await due(gt(backlinks.missStreak, 0));
+  const rest = await due(eq(backlinks.missStreak, 0));
+  const candidates = Array.from({ length: PER_RUN_CAP }, (_, i) => [missed[i], rest[i]])
+    .flat()
+    .filter((b) => b !== undefined)
+    .slice(0, PER_RUN_CAP);
 
   let checked = 0;
   let lost = 0;
@@ -149,7 +150,6 @@ export async function runLostLinkCheck(): Promise<{
 
     const wait = (lastAsked.get(b.sourceDomain) ?? 0) + SAME_SITE_GAP_MS - Date.now();
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-    lastAsked.set(b.sourceDomain, Date.now());
 
     let html = "";
     try {
@@ -168,6 +168,8 @@ export async function runLostLinkCheck(): Promise<{
       // network errors don't count as "lost" — give the link the benefit
       // of the doubt and skip until next run
       continue;
+    } finally {
+      lastAsked.set(b.sourceDomain, Date.now());
     }
     checked++;
 
@@ -178,12 +180,14 @@ export async function runLostLinkCheck(): Promise<{
       missStreak: b.missStreak ?? 0,
     });
     const streak = verdict.missStreak;
+    // Somebody may have set the status while the page loaded.
+    const stillActive = and(eq(backlinks.id, b.id), eq(backlinks.status, "active"));
 
     if (verdict.action === "seen") {
       await db
         .update(backlinks)
         .set({ lastSeen: new Date(), missStreak: 0 })
-        .where(eq(backlinks.id, b.id));
+        .where(stillActive);
       continue;
     }
 
@@ -196,13 +200,12 @@ export async function runLostLinkCheck(): Promise<{
       await db
         .update(backlinks)
         .set({ missStreak: streak })
-        .where(eq(backlinks.id, b.id));
+        .where(stillActive);
       continue;
     }
 
     {
-      lost++;
-      await db
+      const marked = await db
         .update(backlinks)
         .set({
           status: "lost",
@@ -210,7 +213,10 @@ export async function runLostLinkCheck(): Promise<{
           missStreak: streak,
           updatedAt: new Date(),
         })
-        .where(eq(backlinks.id, b.id));
+        .where(stillActive)
+        .returning({ id: backlinks.id });
+      if (marked.length === 0) continue;
+      lost++;
 
       if (b.clientId) {
         await logActivity({
