@@ -109,6 +109,7 @@ describe("a revoked session", () => {
     expect(await auth.visibleClientIds(nobody)).toEqual([]);
     request.cookies.clear();
     expect(await auth.maySeeSettings()).toBe(false);
+    expect(await auth.mayEdit()).toBe(false);
 
     // What the whole team shares has no client to check.
     const noQuery = { searchParams: Promise.resolve({}) };
