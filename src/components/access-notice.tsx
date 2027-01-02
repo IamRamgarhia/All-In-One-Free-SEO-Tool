@@ -1,4 +1,4 @@
-/** Says why a tool is not shown to this person. */
+/** Says why a tool is not shown to this person, or will not run for them. */
 export function AccessNotice({
   title,
   children,
