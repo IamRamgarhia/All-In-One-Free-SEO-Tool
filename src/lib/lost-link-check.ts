@@ -1,13 +1,15 @@
 /**
  * Lost-backlink watchdog. Once a week, fetch every "active" backlink's
  * source URL and scan for the target domain in the HTML. If not found,
- * flag status="lost" and create a recovery task.
+ * flag status="lost" and create a recovery task. No task for an
+ * imported link we never saw: see `missedUnseen`.
  *
  * Caps: only checks links last verified > 14 days ago, max 100 per run.
- * Avoids hammering small sites — randomised order + 1500ms gap.
+ * Avoids hammering small sites — randomised order, and a gap between two
+ * pages of one site.
  */
 
-import { and, asc, eq, lte, or, isNull, ne } from "drizzle-orm";
+import { and, eq, gt, inArray, lte, not, or, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db/client";
 import { backlinks, clients, tasks } from "@/db/schema";
 import { logActivity } from "./activity";
@@ -18,6 +20,10 @@ import { guardedFetch } from "./url-guard";
 const RUN_INTERVAL_MS = 6 * 24 * 60 * 60 * 1000;
 const RECHECK_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 const PER_RUN_CAP = 100;
+/** The daily agent calls a step failed after five minutes. */
+const RUN_BUDGET_MS = 4 * 60 * 1000;
+/** Between two pages of one site. */
+const SAME_SITE_GAP_MS = 1500;
 
 /**
  * How many consecutive misses before a link is called lost.
@@ -44,14 +50,9 @@ export const MISSES_BEFORE_LOST = 2;
  */
 export function linkPresent(html: string, targetDomain: string): boolean {
   if (html.length === 0) return false;
-  return (
-    html.includes(`href="https://${targetDomain}`) ||
-    html.includes(`href="http://${targetDomain}`) ||
-    html.includes(`href="//${targetDomain}`) ||
-    html.includes(`href='https://${targetDomain}`) ||
-    html.includes(`href='http://${targetDomain}`) ||
-    html.includes(`href='//${targetDomain}`)
-  );
+  // The caller passes the domain without www., and a site can use either.
+  const domain = targetDomain.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`href=["'](https?:)?//(www\\.)?${domain}`, "i").test(html);
 }
 
 /**
@@ -71,6 +72,18 @@ export function decideLink(opts: {
     ? { action: "lost", missStreak: next }
     : { action: "strike", missStreak: next };
 }
+
+/**
+ * Missed by our check, and never seen by us before that: the link came with
+ * an import from Bing or Ahrefs, and their lists can be old. So it is no news
+ * that somebody removed a link. `lastSeen` moves past `firstSeen` the first
+ * time we find the link, and a status set by hand clears the streak.
+ */
+const missedUnseen = sql<number>`(${backlinks.source} in ('bing_wmt', 'ahrefs_wmt') and ${backlinks.lastSeen} <= ${backlinks.firstSeen} and ${backlinks.missStreak} > 0)`;
+
+/** The lost links worth telling anybody about. */
+export const reportablyLost = and(eq(backlinks.status, "lost"), not(missedUnseen))!;
+
 const USER_AGENT =
   "Mozilla/5.0 (compatible; SeoToolBot/1.0; +https://example.com/bot)";
 
@@ -87,53 +100,76 @@ export async function runLostLinkCheck(): Promise<{
   await setSetting("lost_link_runner.last_run", Date.now());
 
   const cutoff = new Date(Date.now() - RECHECK_AGE_MS);
-  const candidates = await db
-    .select({
-      id: backlinks.id,
-      clientId: backlinks.clientId,
-      missStreak: backlinks.missStreak,
-      sourceUrl: backlinks.sourceUrl,
-      sourceDomain: backlinks.sourceDomain,
-      targetUrl: backlinks.targetUrl,
-      lastSeen: backlinks.lastSeen,
-      clientUrl: clients.url,
-    })
-    .from(backlinks)
-    .leftJoin(clients, eq(backlinks.clientId, clients.id))
-    .where(
-      and(
-        eq(backlinks.status, "active"),
-        ne(backlinks.sourceUrl, ""),
-        or(isNull(backlinks.lastSeen), lte(backlinks.lastSeen, cutoff))!,
-      ),
-    )
-    .orderBy(asc(backlinks.lastSeen))
-    .limit(PER_RUN_CAP);
+  const due = (misses: SQL) =>
+    db
+      .select({
+        id: backlinks.id,
+        clientId: backlinks.clientId,
+        missStreak: backlinks.missStreak,
+        sourceUrl: backlinks.sourceUrl,
+        sourceDomain: backlinks.sourceDomain,
+        targetUrl: backlinks.targetUrl,
+        // Read before this check. Means something only for a link about to
+        // be called lost, which has a miss already.
+        unseen: missedUnseen,
+        clientUrl: clients.url,
+      })
+      .from(backlinks)
+      .leftJoin(clients, eq(backlinks.clientId, clients.id))
+      .where(
+        and(
+          eq(backlinks.status, "active"),
+          ne(backlinks.sourceUrl, ""),
+          or(isNull(backlinks.lastSeen), lte(backlinks.lastSeen, cutoff))!,
+          misses,
+        ),
+      )
+      // Not oldest first: pages that always refuse us would fill every run.
+      .orderBy(sql`random()`)
+      .limit(PER_RUN_CAP);
+  // A link missed once gets its second look first, or on a long list it
+  // could take months. In turns with the others, for the same reason as
+  // above: a run can end on its places or on its time.
+  const missed = await due(gt(backlinks.missStreak, 0));
+  const rest = await due(eq(backlinks.missStreak, 0));
+  const candidates = Array.from({ length: PER_RUN_CAP }, (_, i) => [missed[i], rest[i]])
+    .flat()
+    .filter((b) => b !== undefined)
+    .slice(0, PER_RUN_CAP);
 
   let checked = 0;
   let lost = 0;
+  const lastAsked = new Map<string, number>();
+  const stopAt = Date.now() + RUN_BUDGET_MS;
 
   for (const b of candidates) {
+    // The rest stay due, so the next run can take them.
+    if (Date.now() >= stopAt) break;
     const targetDomain = extractDomain(b.targetUrl ?? b.clientUrl ?? "");
     if (!targetDomain) continue;
 
+    const wait = (lastAsked.get(b.sourceDomain) ?? 0) + SAME_SITE_GAP_MS - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+
     let html = "";
     try {
-      const ac = new AbortController();
-      const t = setTimeout(() => ac.abort(), 12_000);
-            // Guarded: a source URL is whatever discovery found or a user
+      // Guarded: a source URL is whatever discovery found or a user
       // typed, and this now runs on a schedule rather than on a click.
-const res = await guardedFetch(b.sourceUrl, {
+      const res = await guardedFetch(b.sourceUrl, {
         headers: { "user-agent": USER_AGENT, accept: "text/html" },
-        signal: ac.signal,
+        // Covers the body too: a page can start to answer and never end.
+        signal: AbortSignal.timeout(12_000),
         redirect: "follow",
       });
-      clearTimeout(t);
+      // Blocked or broken for now says nothing about the link. Gone does.
+      if (!res.ok && res.status !== 404 && res.status !== 410) continue;
       if (res.ok) html = capHtml(await res.text());
     } catch {
       // network errors don't count as "lost" — give the link the benefit
       // of the doubt and skip until next run
       continue;
+    } finally {
+      lastAsked.set(b.sourceDomain, Date.now());
     }
     checked++;
 
@@ -144,12 +180,19 @@ const res = await guardedFetch(b.sourceUrl, {
       missStreak: b.missStreak ?? 0,
     });
     const streak = verdict.missStreak;
+    // Since the run started, somebody may have set the status, or a search
+    // may have found the link.
+    const unchanged = and(
+      eq(backlinks.id, b.id),
+      eq(backlinks.status, "active"),
+      eq(backlinks.missStreak, b.missStreak),
+    );
 
     if (verdict.action === "seen") {
       await db
         .update(backlinks)
         .set({ lastSeen: new Date(), missStreak: 0 })
-        .where(eq(backlinks.id, b.id));
+        .where(unchanged);
       continue;
     }
 
@@ -162,31 +205,50 @@ const res = await guardedFetch(b.sourceUrl, {
       await db
         .update(backlinks)
         .set({ missStreak: streak })
-        .where(eq(backlinks.id, b.id));
+        .where(unchanged);
       continue;
     }
 
     {
-      lost++;
-      await db
+      const marked = await db
         .update(backlinks)
         .set({
           status: "lost",
+          // Not lastSeen, as above: reports print it as the day we saw it.
           missStreak: streak,
-          lastSeen: new Date(),
           updatedAt: new Date(),
         })
-        .where(eq(backlinks.id, b.id));
+        .where(unchanged)
+        .returning({ id: backlinks.id });
+      if (marked.length === 0) continue;
+      lost++;
 
       if (b.clientId) {
         await logActivity({
           kind: "page.changed",
-          message: `Lost backlink from ${b.sourceDomain}`,
-          level: "warning",
+          message: b.unseen
+            ? `Did not find the imported link from ${b.sourceDomain}`
+            : `Lost backlink from ${b.sourceDomain}`,
+          level: b.unseen ? "info" : "warning",
           clientId: b.clientId,
           entityType: "backlink",
           entityId: b.id,
         });
+        if (b.unseen) continue;
+        const sourceRef = `lost-${b.id}`;
+        const [open] = await db
+          .select({ id: tasks.id })
+          .from(tasks)
+          .where(
+            and(
+              eq(tasks.source, "lost_link"),
+              eq(tasks.sourceRef, sourceRef),
+              inArray(tasks.status, ["todo", "in_progress"]),
+            ),
+          )
+          .limit(1);
+        // Lost, found and lost again is still one thing to do.
+        if (open) continue;
         await db.insert(tasks).values({
           clientId: b.clientId,
           title: `Recover lost link from ${b.sourceDomain}`,
@@ -197,12 +259,10 @@ const res = await guardedFetch(b.sourceUrl, {
           status: "todo",
           dueDate: new Date(Date.now() + 86_400_000 * 3),
           source: "lost_link",
-          sourceRef: `lost-${b.id}`,
+          sourceRef,
         });
       }
     }
-
-    await new Promise((r) => setTimeout(r, 1500));
   }
 
   return { checked, lost };
