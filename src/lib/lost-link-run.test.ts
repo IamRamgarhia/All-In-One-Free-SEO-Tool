@@ -1,5 +1,6 @@
 import PDFDocument from "pdfkit";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { activityLog, audits, backlinks, clients, tasks } from "@/db/schema";
 
@@ -20,7 +21,8 @@ const { linkPresent, runLostLinkCheck } = await import("./lost-link-check");
 const { setSetting } = await import("./settings-store");
 const { nextActions } = await import("./next-actions");
 const { generateReportPdf } = await import("./report-generator");
-const { setBacklinkStatus } = await import("@/app/backlinks/actions");
+const { saveSyncPlan } = await import("./backlink-sync");
+const { importAhrefsBacklinks, setBacklinkStatus } = await import("@/app/backlinks/actions");
 
 afterEach(() => {
   vi.useRealTimers();
@@ -55,7 +57,7 @@ const addLink = (sourceUrl: string, more: Partial<typeof backlinks.$inferInsert>
   const values = { clientId, targetUrl, sourceUrl, sourceDomain: sourceUrl, lastSeen: new Date(0) };
   db.insert(backlinks).values({ ...values, ...more }).run();
 };
-const onlyBingSawIt = { source: "bing_wmt", firstSeen: new Date(0), lastSeen: new Date(0) } as const;
+const neverSeen = { source: "bing_wmt", firstSeen: new Date(0), lastSeen: new Date(0) } as const;
 
 it("finds a link to the www address", async () => {
   Object.assign(reply, { status: 200, html: '<a href="https://www.mine.example/">us</a>' });
@@ -121,22 +123,41 @@ async function told() {
   };
 }
 
-it("makes no news of a link that only Bing ever saw", async () => {
-  // Bing's list can be old: this is no proof that anything was lost.
-  db.update(backlinks).set(onlyBingSawIt).run();
+it.each(["bing_wmt", "ahrefs_wmt"] as const)("makes no news of a link only %s ever saw", async (source) => {
+  // Somebody else's list can be old: this is no proof that anything was lost.
+  db.update(backlinks).set({ ...neverSeen, source }).run();
   Object.assign(reply, { status: 200, html: "nothing here" });
   expect(await runLostLinkCheck()).toEqual({ checked: 1, lost: 1 });
   expect(link()).toMatchObject({ status: "lost" });
   expect(db.select().from(tasks).all()).toEqual([]);
   expect(db.select().from(activityLog).all()).toMatchObject([
-    { level: "info", message: expect.stringContaining("Bing") },
+    { level: "info", message: expect.stringContaining("imported link") },
   ]);
   expect(await told()).toMatchObject({ report: false, advice: false });
 });
 
+it("knows that a link from an Ahrefs file was never seen here", async () => {
+  const { clientId } = link()!;
+  db.delete(backlinks).run();
+  const csv = "Referring page URL,Target URL\nhttps://blog.example/,https://mine.example/";
+  expect(await importAhrefsBacklinks(clientId, csv)).toMatchObject({ inserted: 1 });
+  db.delete(activityLog).run();
+  // Three weeks later.
+  const earlier = (column: unknown) => sql`${column} - 1814400`;
+  db.update(backlinks)
+    .set({ firstSeen: earlier(backlinks.firstSeen), lastSeen: earlier(backlinks.lastSeen) })
+    .run();
+  Object.assign(reply, { status: 200, html: "nothing here" });
+  for (const lost of [0, 1]) {
+    await setSetting("lost_link_runner.last_run", 0);
+    expect(await runLostLinkCheck()).toEqual({ checked: 1, lost });
+  }
+  expect(db.select().from(tasks).all()).toEqual([]);
+});
+
 it.each([
-  ["a link from Bing that we saw later", { ...onlyBingSawIt, lastSeen: new Date(1000) }],
-  ["a link we found ourselves", { ...onlyBingSawIt, source: "discovered" }],
+  ["an imported link that we saw later", { ...neverSeen, lastSeen: new Date(1000) }],
+  ["a link we found ourselves", { ...neverSeen, source: "discovered" }],
 ] as const)("still says so when %s is gone", async (_what, values) => {
   db.update(backlinks).set(values).run();
   Object.assign(reply, { status: 200, html: "nothing here" });
@@ -151,14 +172,14 @@ it.each([
   });
 });
 
-it("takes somebody's word that a link from Bing is lost", async () => {
-  db.update(backlinks).set(onlyBingSawIt).run();
+it("takes somebody's word that an imported link is lost", async () => {
+  db.update(backlinks).set(neverSeen).run();
   await setBacklinkStatus(link()!.id, "lost");
   expect(await told()).toMatchObject({ report: true, advice: true });
 });
 
 it("takes somebody's word that a lost link is back", async () => {
-  db.update(backlinks).set({ ...onlyBingSawIt, status: "lost", missStreak: 2 }).run();
+  db.update(backlinks).set({ ...neverSeen, status: "lost", missStreak: 2 }).run();
   await setBacklinkStatus(link()!.id, "active");
   expect(link()).toMatchObject({ status: "active", missStreak: 0 });
   // Seen today, so the next look is two weeks away.
@@ -175,7 +196,7 @@ it("takes somebody's word that a lost link is back", async () => {
 });
 
 it("does not take the end of a disavowal for a look at the page", async () => {
-  db.update(backlinks).set({ ...onlyBingSawIt, status: "disavow" }).run();
+  db.update(backlinks).set({ ...neverSeen, status: "disavow" }).run();
   await setBacklinkStatus(link()!.id, "active");
   expect(link()).toMatchObject({ status: "active", lastSeen: new Date(0) });
 });
@@ -244,16 +265,46 @@ it("counts the pause from the end of a slow answer", async () => {
   expect(waits).toEqual([1500]);
 });
 
-it.each(["disavow", "lost"] as const)("does not undo a link set %s while its page loads", async (status) => {
-  let now: Promise<void> | undefined;
-  db.update(backlinks).set(onlyBingSawIt).run();
-  reply.body = () => {
-    now = setBacklinkStatus(link()!.id, status);
-    return new Response(new ReadableStream({ start: (c) => now!.then(() => c.close()) }));
+describe("when something changes the link while its page loads", () => {
+  const here = '<a href="https://mine.example/">us</a>';
+  /** Runs the check, and `change` between the request and the answer. */
+  const runWith = (html: string, change: () => Promise<void>) => {
+    reply.body = () => {
+      const changed = change();
+      return new Response(
+        new ReadableStream({
+          start: async (c) => {
+            await changed;
+            c.enqueue(new TextEncoder().encode(html));
+            c.close();
+          },
+        }),
+      );
+    };
+    return runLostLinkCheck();
   };
-  expect(await runLostLinkCheck()).toEqual({ checked: 1, lost: 0 });
-  expect(link()).toMatchObject({ status, missStreak: 0 });
-  expect(db.select().from(activityLog).all()).toEqual([]);
+
+  it.each([
+    ["disavow", "a second miss", 1, "nothing here"],
+    ["lost", "a second miss", 1, "nothing here"],
+    ["lost", "a first miss", 0, "nothing here"],
+    ["lost", "a find", 1, here],
+  ] as const)("keeps a status set by hand: %s, on %s", async (status, _on, missStreak, html) => {
+    db.update(backlinks).set({ ...neverSeen, missStreak }).run();
+    const { id } = link()!;
+    expect(await runWith(html, () => setBacklinkStatus(id, status))).toEqual({ checked: 1, lost: 0 });
+    // With a miss of ours on it, a link somebody calls lost would go unreported.
+    expect(link()).toMatchObject({ status, missStreak: 0, lastSeen: new Date(0) });
+    expect(db.select().from(activityLog).all()).toEqual([]);
+  });
+
+  it("does not add a miss from before to one from after the link was found", async () => {
+    const now = new Date();
+    const refreshIds = [link()!.id];
+    const found = () => saveSyncPlan({ toInsert: [], refreshIds, recoverIds: [] }, now);
+    expect(await runWith("nothing here", found)).toEqual({ checked: 1, lost: 0 });
+    expect(link()).toMatchObject({ status: "active", missStreak: 0 });
+  });
 });
 
 it("gives up on a page that starts to answer and never ends", async () => {

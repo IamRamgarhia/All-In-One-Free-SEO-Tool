@@ -1,8 +1,8 @@
 /**
  * Lost-backlink watchdog. Once a week, fetch every "active" backlink's
  * source URL and scan for the target domain in the HTML. If not found,
- * flag status="lost" and create a recovery task. No task for a link that
- * only Bing ever saw: see `missedUnseen`.
+ * flag status="lost" and create a recovery task. No task for an
+ * imported link we never saw: see `missedUnseen`.
  *
  * Caps: only checks links last verified > 14 days ago, max 100 per run.
  * Avoids hammering small sites — randomised order, and a gap between two
@@ -74,12 +74,12 @@ export function decideLink(opts: {
 }
 
 /**
- * Missed by our check, and never seen by us before that: only Bing listed
- * it, and its list can be old. So it is no news that somebody removed a
- * link. `lastSeen` moves past `firstSeen` the first time we find the link,
- * and a status set by hand clears the streak.
+ * Missed by our check, and never seen by us before that: the link came with
+ * an import from Bing or Ahrefs, and their lists can be old. So it is no news
+ * that somebody removed a link. `lastSeen` moves past `firstSeen` the first
+ * time we find the link, and a status set by hand clears the streak.
  */
-const missedUnseen = sql<number>`(${backlinks.source} = 'bing_wmt' and ${backlinks.lastSeen} <= ${backlinks.firstSeen} and ${backlinks.missStreak} > 0)`;
+const missedUnseen = sql<number>`(${backlinks.source} in ('bing_wmt', 'ahrefs_wmt') and ${backlinks.lastSeen} <= ${backlinks.firstSeen} and ${backlinks.missStreak} > 0)`;
 
 /** The lost links worth telling anybody about. */
 export const reportablyLost = and(eq(backlinks.status, "lost"), not(missedUnseen))!;
@@ -180,14 +180,19 @@ export async function runLostLinkCheck(): Promise<{
       missStreak: b.missStreak ?? 0,
     });
     const streak = verdict.missStreak;
-    // Somebody may have set the status while the page loaded.
-    const stillActive = and(eq(backlinks.id, b.id), eq(backlinks.status, "active"));
+    // Since the run started, somebody may have set the status, or a search
+    // may have found the link.
+    const unchanged = and(
+      eq(backlinks.id, b.id),
+      eq(backlinks.status, "active"),
+      eq(backlinks.missStreak, b.missStreak),
+    );
 
     if (verdict.action === "seen") {
       await db
         .update(backlinks)
         .set({ lastSeen: new Date(), missStreak: 0 })
-        .where(stillActive);
+        .where(unchanged);
       continue;
     }
 
@@ -200,7 +205,7 @@ export async function runLostLinkCheck(): Promise<{
       await db
         .update(backlinks)
         .set({ missStreak: streak })
-        .where(stillActive);
+        .where(unchanged);
       continue;
     }
 
@@ -213,7 +218,7 @@ export async function runLostLinkCheck(): Promise<{
           missStreak: streak,
           updatedAt: new Date(),
         })
-        .where(stillActive)
+        .where(unchanged)
         .returning({ id: backlinks.id });
       if (marked.length === 0) continue;
       lost++;
@@ -222,7 +227,7 @@ export async function runLostLinkCheck(): Promise<{
         await logActivity({
           kind: "page.changed",
           message: b.unseen
-            ? `Did not find the link from ${b.sourceDomain} that Bing listed`
+            ? `Did not find the imported link from ${b.sourceDomain}`
             : `Lost backlink from ${b.sourceDomain}`,
           level: b.unseen ? "info" : "warning",
           clientId: b.clientId,
