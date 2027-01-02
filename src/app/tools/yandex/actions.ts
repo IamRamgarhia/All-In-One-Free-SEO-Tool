@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { guardAction } from "@/lib/action-guard";
+import { seesEveryClient } from "@/lib/client-scope";
+import { EVERY_CLIENT_ONLY } from "@/lib/workspace-key";
 import { saveToolRun } from "@/lib/tool-runs";
 import {
   getYandexReport,
@@ -39,6 +41,7 @@ export async function fetchYandexSites(): Promise<
   { ok: true; sites: YandexSite[] } | { ok: false; error: string }
 > {
   await guardAction("read");
+  if (!(await seesEveryClient())) return { ok: false, error: EVERY_CLIENT_ONLY };
   try {
     return { ok: true, sites: await listYandexSites() };
   } catch (err) {
@@ -61,6 +64,7 @@ export async function fetchYandexReport(
   formData: FormData,
 ): Promise<YandexState> {
   await guardAction("read");
+  if (!(await seesEveryClient())) return { ok: false, error: EVERY_CLIENT_ONLY };
   const parsed = schema.safeParse({
     hostId: formData.get("hostId"),
     days: formData.get("days"),

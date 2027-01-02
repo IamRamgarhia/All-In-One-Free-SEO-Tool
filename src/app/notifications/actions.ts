@@ -10,6 +10,7 @@ import {
   pageChanges,
 } from "@/db/schema";
 import { guardAction } from "@/lib/action-guard";
+import { rowScope } from "@/lib/client-scope";
 
 export type Notification = {
   id: string; // composite to support multiple sources
@@ -46,6 +47,7 @@ export async function recentNotifications(): Promise<Notification[]> {
     })
     .from(audits)
     .leftJoin(clients, eq(audits.clientId, clients.id))
+    .where(await rowScope(audits.clientId))
     .orderBy(desc(audits.createdAt))
     .limit(8);
 
@@ -112,6 +114,7 @@ export async function recentNotifications(): Promise<Notification[]> {
       eq(pageChanges.monitoredPageId, monitoredPages.id),
     )
     .leftJoin(clients, eq(monitoredPages.clientId, clients.id))
+    .where(await rowScope(monitoredPages.clientId))
     .orderBy(desc(pageChanges.detectedAt))
     .limit(10);
 

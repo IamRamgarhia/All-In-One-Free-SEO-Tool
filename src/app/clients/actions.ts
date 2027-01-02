@@ -253,7 +253,7 @@ export async function updateClient(
   _prev: UpdateClientResult | null,
   formData: FormData,
 ): Promise<UpdateClientResult> {
-  await guardAction("edit", formData.get("clientId"));
+  await guardAction("edit", formData.get("id"));
   const raw = {
     id: formData.get("id"),
     name: formData.get("name"),

@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { db } from "@/db/client";
 import { clients, seoResources, resourceSubmissions } from "@/db/schema";
 import { findProspects, type ProspectResult } from "@/lib/link-prospector";
@@ -107,7 +107,12 @@ export async function trackProspect(formData: FormData): Promise<void> {
   const [tracked] = await db
     .select({ id: resourceSubmissions.id })
     .from(resourceSubmissions)
-    .where(eq(resourceSubmissions.resourceId, resourceId))
+    .where(
+      and(
+        eq(resourceSubmissions.resourceId, resourceId),
+        eq(resourceSubmissions.clientId, clientId),
+      ),
+    )
     .limit(1);
   if (!tracked) {
     await db.insert(resourceSubmissions).values({

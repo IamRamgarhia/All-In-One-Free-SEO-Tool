@@ -108,10 +108,13 @@ function Sparkline({
   const minVal = Math.min(...present.map((p) => p.v));
   const maxVal = Math.max(...present.map((p) => p.v));
   const range = Math.max(maxVal - minVal, 1);
-  const xStep = present.length > 1 ? W / (present.length - 1) : 0;
+  // By date, like the update windows behind the line.
+  const start = dates[0].getTime();
+  const span = Math.max(1, dates[dates.length - 1].getTime() - start);
+  const x = (t: number) => ((t - start) / span) * W;
   const points = present.map(
-    (p, idx) =>
-      `${(idx * xStep).toFixed(1)},${(H - ((p.v - minVal) / range) * H).toFixed(1)}`,
+    (p) =>
+      `${x(dates[p.i].getTime()).toFixed(1)},${(H - ((p.v - minVal) / range) * H).toFixed(1)}`,
   );
   const path = `M ${points.join(" L ")}`;
 
@@ -152,14 +155,11 @@ function Sparkline({
           {/* Algo-update windows behind the line */}
           {(() => {
             if (present.length < 2 || dates.length < 2) return null;
-            const minTs = dates[0].getTime();
-            const maxTs = dates[dates.length - 1].getTime();
-            const span = Math.max(1, maxTs - minTs);
             return algoOverlaps.map((u) => {
-              const us = Math.max(minTs, new Date(u.date).getTime());
-              const ue = Math.min(maxTs, new Date(u.endDate ?? u.date).getTime());
-              const x1 = ((us - minTs) / span) * W;
-              const x2 = ((ue - minTs) / span) * W;
+              const us = Math.max(start, new Date(u.date).getTime());
+              const ue = Math.min(start + span, new Date(u.endDate ?? u.date).getTime());
+              const x1 = x(us);
+              const x2 = x(ue);
               const tone =
                 u.type === "spam"
                   ? "var(--destructive)"
@@ -191,7 +191,7 @@ function Sparkline({
           />
           {/* fill under the line */}
           <path
-            d={`${path} L ${(present.length - 1) * xStep},${H} L 0,${H} Z`}
+            d={`${path} L ${x(dates[present[present.length - 1].i].getTime())},${H} L ${x(dates[present[0].i].getTime())},${H} Z`}
             fill={tone}
             opacity={0.12}
           />

@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db/client";
-import { auditIssues } from "@/db/schema";
-import { guardAction } from "@/lib/action-guard";
+import { auditIssues, audits } from "@/db/schema";
+import { guardRow } from "@/lib/guard-row";
 
 type IssueStatus = "new" | "resolved" | "ignored" | "false_positive";
 
@@ -13,7 +13,7 @@ export async function setIssueStatus(
   status: IssueStatus,
   auditId: number,
 ) {
-  await guardAction("edit");
+  await guardRow("edit", auditIssues, issueId);
   if (!Number.isFinite(issueId) || issueId <= 0) return;
   await db
     .update(auditIssues)
@@ -27,7 +27,7 @@ export async function setStatusForType(
   type: string,
   status: IssueStatus,
 ) {
-  await guardAction("edit");
+  await guardRow("edit", audits, auditId);
   if (!Number.isFinite(auditId) || auditId <= 0) return;
   const rows = await db
     .select({ id: auditIssues.id })
@@ -63,7 +63,7 @@ export async function verifyIssueFixed(
   issueId: number,
   auditId: number,
 ): Promise<{ result: string; note: string }> {
-  await guardAction("edit");
+  await guardRow("edit", auditIssues, issueId);
   if (!Number.isFinite(issueId) || issueId <= 0) {
     return { result: "gone", note: "No such finding." };
   }

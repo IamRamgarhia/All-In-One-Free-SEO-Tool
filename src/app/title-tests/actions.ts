@@ -7,6 +7,7 @@ import { db } from "@/db/client";
 import { titleTests } from "@/db/schema";
 import { logActivity } from "@/lib/activity";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 const createSchema = z.object({
   clientId: z.coerce.number().int().positive(),
@@ -80,7 +81,7 @@ export async function createTitleTest(
 }
 
 export async function cancelTitleTest(id: number): Promise<void> {
-  await guardAction("edit");
+  await guardRow("edit", titleTests, id);
   if (!Number.isFinite(id) || id <= 0) return;
   await db
     .update(titleTests)
@@ -90,7 +91,7 @@ export async function cancelTitleTest(id: number): Promise<void> {
 }
 
 export async function deleteTitleTest(id: number): Promise<void> {
-  await guardAction("edit");
+  await guardRow("edit", titleTests, id);
   if (!Number.isFinite(id) || id <= 0) return;
   await db.delete(titleTests).where(eq(titleTests.id, id));
   revalidatePath("/title-tests");

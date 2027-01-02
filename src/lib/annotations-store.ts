@@ -9,7 +9,7 @@
  * Plus the usual CRUD: create, delete, list-all (for an admin page).
  */
 
-import { and, asc, desc, eq, gte, lte, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lte, or, type SQL } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
   annotations,
@@ -35,14 +35,16 @@ export async function deleteAnnotation(id: number): Promise<void> {
 export async function listAllAnnotations(opts: {
   clientId?: number | null;
   limit?: number;
+  /** Limits the rows to what the user may see: `rowScope()`. */
+  scope?: SQL;
 }): Promise<Annotation[]> {
-  const conditions = [];
+  const conditions = [opts.scope];
   if (typeof opts.clientId === "number") {
     conditions.push(
       or(eq(annotations.clientId, opts.clientId), eq(annotations.scope, "global")),
     );
   }
-  const where = conditions.length > 0 ? and(...conditions) : undefined;
+  const where = and(...conditions);
   return db
     .select()
     .from(annotations)

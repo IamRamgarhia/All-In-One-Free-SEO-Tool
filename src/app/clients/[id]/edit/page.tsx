@@ -3,6 +3,7 @@ import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { ArrowLeft, Pencil } from "lucide-react";
 import { db } from "@/db/client";
+import { assertClientParam } from "@/lib/client-scope";
 import { clients } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
 import { NewClientForm } from "../../new/new-client-form";
@@ -15,6 +16,7 @@ export default async function EditClientPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  await assertClientParam(id);
   const clientId = Number(id);
   if (!Number.isFinite(clientId)) notFound();
 

@@ -230,6 +230,23 @@ export async function getBatchProgress(
   };
 }
 
+/** Whether a batch is only about clients in `scope` (null: all of them). */
+export async function batchInScope(batchId: number, scope: number[] | null): Promise<boolean> {
+  if (scope === null) return true;
+  const [batch] = await db
+    .select({ current: reportBatches.currentClientId })
+    .from(reportBatches)
+    .where(eq(reportBatches.id, batchId))
+    .limit(1);
+  const reports = await db
+    .select({ clientId: reportArchives.clientId })
+    .from(reportArchives)
+    .where(eq(reportArchives.batchId, batchId));
+  return [batch?.current, ...reports.map((r) => r.clientId)].every(
+    (id) => id == null || scope.includes(id),
+  );
+}
+
 /** The most recent batch, so reopening the page picks up where it was. */
 export async function latestBatch(): Promise<BatchProgress | null> {
   const [b] = await db

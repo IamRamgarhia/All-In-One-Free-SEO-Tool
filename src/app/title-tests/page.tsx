@@ -5,7 +5,7 @@ import { db } from "@/db/client";
 import { clients, titleTests } from "@/db/schema";
 import { asc, desc } from "drizzle-orm";
 import { PageHeader } from "@/components/shell/page-header";
-import { clientScope } from "@/lib/client-scope";
+import { clientScope, rowScope } from "@/lib/client-scope";
 import { CreateTitleTestForm } from "./create-form";
 import { cancelTitleTest, deleteTitleTest } from "./actions";
 
@@ -22,7 +22,7 @@ export default async function TitleTestsPage() {
       .from(clients)
       .where(await clientScope())
       .orderBy(asc(clients.name)),
-    db.select().from(titleTests).orderBy(desc(titleTests.createdAt)).limit(80),
+    db.select().from(titleTests).where(await rowScope(titleTests.clientId)).orderBy(desc(titleTests.createdAt)).limit(80),
   ]);
 
   const clientName = new Map(allClients.map((c) => [c.id, c.name]));

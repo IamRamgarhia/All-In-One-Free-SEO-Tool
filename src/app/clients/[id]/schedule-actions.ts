@@ -11,6 +11,7 @@ import {
 } from "@/lib/report-mailer";
 import { getSmtpConfig } from "@/lib/mailer";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 const scheduleInput = z.object({
   clientId: z.coerce.number().int().positive(),
@@ -118,6 +119,7 @@ export async function saveSchedule(
 
 export async function deleteSchedule(scheduleId: number, clientId: number) {
   await guardAction("edit", clientId);
+  await guardRow("edit", reportSchedules, scheduleId);
   await db
     .delete(reportSchedules)
     .where(eq(reportSchedules.id, scheduleId));

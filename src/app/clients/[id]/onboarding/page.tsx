@@ -5,6 +5,7 @@ import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { ArrowLeft, Sparkles } from "lucide-react";
 import { db } from "@/db/client";
+import { assertClientParam } from "@/lib/client-scope";
 import { clients } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
 import { OnboardingWizard } from "./wizard";
@@ -15,6 +16,7 @@ export default async function OnboardingPage({
   params: Promise<{ id: string }>;
 }) {
   const { id: idStr } = await params;
+  await assertClientParam(idStr);
   const id = Number(idStr);
   if (!Number.isFinite(id)) notFound();
 

@@ -11,9 +11,14 @@ import {
 } from "lucide-react";
 import { listSnapshots, snapshotKindLabel } from "@/lib/snapshots";
 import { PageHeader } from "@/components/shell/page-header";
+import { toolSnapshots } from "@/db/schema";
+import { rowScope } from "@/lib/client-scope";
 
 export default async function SnapshotsPage() {
-  const all = await listSnapshots({ limit: 200 });
+  const all = await listSnapshots({
+    limit: 200,
+    scope: await rowScope(toolSnapshots.clientId),
+  });
 
   // Group by label (URL/key) so users can compare snapshots of the same target
   const grouped = new Map<

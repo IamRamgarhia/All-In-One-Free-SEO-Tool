@@ -25,6 +25,8 @@ import { levelFor } from "@/lib/agent/claude-autopilot";
 import { revertAction } from "@/lib/agent/executor";
 import { runAgentForAllClients, runAgentForClient } from "@/lib/agent/run";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
+import { rowScope } from "@/lib/client-scope";
 import { logActivity } from "@/lib/activity";
 import type { TrialResult } from "@/lib/agent/trial";
 
@@ -170,7 +172,7 @@ export async function runNow(clientId?: number): Promise<RunNowResult> {
 export async function approveAction(
   actionId: number,
 ): Promise<{ ok: boolean; error?: string }> {
-  await guardAction("edit");
+  await guardRow("edit", agentActions, actionId);
   const guard = await assertMayTouch(actionId);
   if (!guard.ok) return guard;
   const action = guard.action;
@@ -215,7 +217,7 @@ export async function approveAction(
 export async function rejectAction(
   actionId: number,
 ): Promise<{ ok: boolean; error?: string }> {
-  await guardAction("edit");
+  await guardRow("edit", agentActions, actionId);
   const guard = await assertMayTouch(actionId);
   if (!guard.ok) return guard;
 
@@ -230,7 +232,7 @@ export async function rejectAction(
 export async function undoAction(
   actionId: number,
 ): Promise<{ ok: boolean; error?: string }> {
-  await guardAction("edit");
+  await guardRow("edit", agentActions, actionId);
   const guard = await assertMayTouch(actionId);
   if (!guard.ok) return guard;
 
@@ -262,9 +264,12 @@ export async function undoRun(
 
   if (rows.length === 0) return { ok: true, undone: 0, failed: 0 };
 
+  // A run can cover several clients, so every one of them counts.
   const me = await currentUser();
-  if (!(await canSeeClient(me, rows[0].clientId))) {
-    return { ok: false, undone: 0, failed: 0, error: "No such run." };
+  for (const clientId of new Set(rows.map((r) => r.clientId))) {
+    if (!(await canSeeClient(me, clientId))) {
+      return { ok: false, undone: 0, failed: 0, error: "No such run." };
+    }
   }
 
   let undone = 0;
@@ -388,7 +393,7 @@ export async function runTrialAction(opts?: {
   limit?: number;
   clientId?: number;
 }): Promise<TrialResult> {
-  await guardAction("edit");
+  await guardAction("edit", opts?.clientId);
   const { runTrial } = await import("@/lib/agent/trial");
   const result = await runTrial({
     // The real approve path, so the risk gate, the CMS write, the
@@ -397,6 +402,7 @@ export async function runTrialAction(opts?: {
     approve: approveAction,
     limit: opts?.limit,
     clientId: opts?.clientId,
+    scope: await rowScope(agentActions.clientId),
   });
 
   await logActivity({
@@ -418,5 +424,5 @@ export async function trialOfferAction(): Promise<{
 } | null> {
   await guardAction("edit");
   const { trialOffer } = await import("@/lib/agent/trial");
-  return trialOffer();
+  return trialOffer(await rowScope(agentActions.clientId));
 }

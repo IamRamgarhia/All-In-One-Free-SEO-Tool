@@ -11,6 +11,7 @@ import {
   type AgentRunReport,
 } from "@/lib/seo-agent-runner";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 export async function runAgent(clientId: number): Promise<AgentRunResult> {
   await guardAction("edit", clientId);
@@ -31,7 +32,7 @@ export async function runAgentExecute(
 }
 
 export async function applySuggestion(suggestionId: number) {
-  await guardAction("edit");
+  await guardRow("edit", aiSuggestions, suggestionId);
   const [s] = await db
     .select()
     .from(aiSuggestions)
@@ -48,7 +49,7 @@ export async function applySuggestion(suggestionId: number) {
 }
 
 export async function dismissSuggestion(suggestionId: number) {
-  await guardAction("edit");
+  await guardRow("edit", aiSuggestions, suggestionId);
   const [s] = await db
     .select()
     .from(aiSuggestions)
@@ -65,7 +66,7 @@ export async function dismissSuggestion(suggestionId: number) {
 }
 
 export async function reopenSuggestion(suggestionId: number) {
-  await guardAction("edit");
+  await guardRow("edit", aiSuggestions, suggestionId);
   const [s] = await db
     .select()
     .from(aiSuggestions)
@@ -86,7 +87,7 @@ export async function reopenSuggestion(suggestionId: number) {
  * when the user wants to track applying it as work-in-progress.
  */
 export async function suggestionToTask(suggestionId: number): Promise<{ taskId: number } | null> {
-  await guardAction("edit");
+  await guardRow("edit", aiSuggestions, suggestionId);
   const [s] = await db
     .select()
     .from(aiSuggestions)

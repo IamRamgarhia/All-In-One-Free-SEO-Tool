@@ -6,8 +6,10 @@ import { PageHeader } from "@/components/shell/page-header";
 import { getGoogleConnectionStatus } from "@/lib/google-oauth";
 import { listImportableProperties } from "./actions";
 import { ImportList } from "./import-list";
+import { assertSignedIn } from "@/lib/client-scope";
 
 export default async function ImportClientsPage() {
+  await assertSignedIn();
   const status = await getGoogleConnectionStatus();
 
   if (!status.configured) {

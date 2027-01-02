@@ -6,16 +6,19 @@ import { db } from "@/db/client";
 import { redirectRules, notFoundLog } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
 import { Manager } from "./manager";
+import { rowScope } from "@/lib/client-scope";
 
 export default async function RedirectsManagerPage() {
   const rules = await db
     .select()
     .from(redirectRules)
+    .where(await rowScope(redirectRules.clientId))
     .orderBy(desc(redirectRules.createdAt))
     .limit(500);
   const notFound = await db
     .select()
     .from(notFoundLog)
+    .where(await rowScope(notFoundLog.clientId))
     .orderBy(desc(notFoundLog.lastSeen))
     .limit(200);
 

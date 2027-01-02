@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 import { Receipt, Plus } from "lucide-react";
 import { db } from "@/db/client";
 import { clients, invoices } from "@/db/schema";
+import { rowScope } from "@/lib/client-scope";
 import { PageHeader } from "@/components/shell/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -36,6 +37,7 @@ export default async function InvoicesPage() {
     })
     .from(invoices)
     .leftJoin(clients, eq(invoices.clientId, clients.id))
+    .where(await rowScope(invoices.clientId))
     .orderBy(desc(invoices.issueDate));
 
   const totals = {

@@ -2,12 +2,16 @@ export const dynamic = "force-dynamic";
 
 import { ExternalLink, Video } from "lucide-react";
 import { PageHeader } from "@/components/shell/page-header";
+import { AccessNotice } from "@/components/access-notice";
+import { mayEdit, maySeeSettings } from "@/lib/auth";
+import { getSetting } from "@/lib/settings-store";
 import { getYouTubeApiKey } from "@/lib/youtube-research";
 import { YouTubeResearch } from "./youtube-research";
 import { saveYouTubeKey, clearYouTubeKey } from "./actions";
 
 export default async function YouTubeResearchPage() {
   const key = await getYouTubeApiKey();
+  const mayChangeKey = await maySeeSettings();
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -18,7 +22,11 @@ export default async function YouTubeResearchPage() {
         accent="rose"
       />
 
-      {!key ? (
+      {!key && !mayChangeKey ? (
+        <AccessNotice>
+          YouTube is not connected yet. Only the workspace owner can add its key.
+        </AccessNotice>
+      ) : !key ? (
         <section className="glass-apple relative overflow-hidden rounded-2xl p-5">
           <h2 className="text-base font-semibold">Add your YouTube API key</h2>
           <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
@@ -61,15 +69,19 @@ export default async function YouTubeResearchPage() {
         </section>
       ) : (
         <>
-          <YouTubeResearch />
-          <form action={clearYouTubeKey}>
-            <button
-              type="submit"
-              className="text-xs text-muted-foreground hover:text-rose-300 hover:underline"
-            >
-              Disconnect YouTube key
-            </button>
-          </form>
+          {/* The layout says why a viewer has no search form. */}
+          {(await mayEdit()) && <YouTubeResearch />}
+          {/* A key from YOUTUBE_API_KEY cannot be removed here. */}
+          {mayChangeKey && (await getSetting("youtube.api_key")) !== null && (
+            <form action={clearYouTubeKey}>
+              <button
+                type="submit"
+                className="text-xs text-muted-foreground hover:text-rose-300 hover:underline"
+              >
+                Disconnect YouTube key
+              </button>
+            </form>
+          )}
         </>
       )}
     </div>

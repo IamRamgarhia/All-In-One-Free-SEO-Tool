@@ -15,10 +15,9 @@ export async function register() {
 
   // Publish the auth mode to process.env before anything is served.
   //
-  // Middleware runs in the Edge sandbox and cannot open the database, so
-  // it cannot discover on its own whether this install has user accounts
-  // or is still in single-password mode. It reads these two variables
-  // instead. They must be set here, at boot, because a request that
+  // The proxy opens the database only once it knows there are accounts.
+  // SEO_ACCOUNTS_ENABLED tells it, and SEO_SESSION_SECRET is what it checks
+  // cookies with. They must be set here, at boot, because a request that
   // arrives before them would be evaluated under the wrong mode.
   try {
     const { ensureSessionSecret } = await import("./lib/session-secret");
