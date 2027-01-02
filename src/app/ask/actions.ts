@@ -8,9 +8,11 @@ import {
   keywords,
   keywordRankings,
   tasks,
+  chatConversations,
 } from "@/db/schema";
 import { callAI, lastAiFailure } from "@/lib/ai-call";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 export type AskResult =
   | {
@@ -119,6 +121,7 @@ export async function askTheTool(input: {
   conversationId?: number | null;
 }): Promise<AskResult> {
   await guardAction("edit", input?.clientId);
+  await guardRow("edit", chatConversations, input?.conversationId);
   const question = input.question.trim();
   if (!question) {
     return { ok: false, error: "Type a question first." };

@@ -1,12 +1,12 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, and } from "drizzle-orm";
 import { Globe } from "lucide-react";
 import { db } from "@/db/client";
 import { keywords, serpScans, clients } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
-import { clientScope } from "@/lib/client-scope";
+import { clientScope, rowScope } from "@/lib/client-scope";
 
 type SearchParams = { client?: string };
 
@@ -24,7 +24,7 @@ export default async function SerpScansPage({
     .where(await clientScope())
     .orderBy(clients.name);
 
-  let q = db
+  const q = db
     .select({
       id: serpScans.id,
       query: keywords.query,
@@ -40,8 +40,12 @@ export default async function SerpScansPage({
     .from(serpScans)
     .leftJoin(keywords, eq(serpScans.keywordId, keywords.id))
     .leftJoin(clients, eq(keywords.clientId, clients.id))
-    .$dynamic();
-  if (clientFilter !== null) q = q.where(eq(keywords.clientId, clientFilter));
+    .where(
+      and(
+        await rowScope(keywords.clientId),
+        clientFilter === null ? undefined : eq(keywords.clientId, clientFilter),
+      ),
+    );
   const scans = await q.orderBy(desc(serpScans.scannedAt)).limit(200);
 
   return (

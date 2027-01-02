@@ -1,7 +1,7 @@
 "use server";
 
 import { safeRevalidatePath } from "@/lib/safe-revalidate";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db/client";
 import { clients, monitoredPages, pageChanges } from "@/db/schema";
@@ -9,6 +9,8 @@ import { diffSnapshots, fetchSnapshot } from "@/lib/page-monitor";
 import { notify } from "@/lib/notifier";
 import { runAutomations } from "@/lib/automation-engine";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
+import { rowScope } from "@/lib/client-scope";
 
 const addSchema = z.object({
   clientId: z.coerce.number().int().positive(),
@@ -64,7 +66,7 @@ export async function addMonitoredPage(
 }
 
 export async function deleteMonitoredPage(monitoredPageId: number) {
-  await guardAction("edit");
+  await guardRow("edit", monitoredPages, monitoredPageId);
   await db
     .delete(monitoredPages)
     .where(eq(monitoredPages.id, monitoredPageId));
@@ -75,7 +77,7 @@ export async function setMonitorStatus(
   monitoredPageId: number,
   status: "active" | "paused",
 ) {
-  await guardAction("edit");
+  await guardRow("edit", monitoredPages, monitoredPageId);
   await db
     .update(monitoredPages)
     .set({ status, updatedAt: new Date() })
@@ -217,7 +219,7 @@ async function checkPageChangesInternal(
 }
 
 export async function checkPageChanges(monitoredPageId: number) {
-  await guardAction("edit");
+  await guardRow("edit", monitoredPages, monitoredPageId);
   await checkPageChangesInternal(monitoredPageId);
 }
 
@@ -226,7 +228,7 @@ export async function checkAllMonitoredPages() {
   const pages = await db
     .select({ id: monitoredPages.id })
     .from(monitoredPages)
-    .where(eq(monitoredPages.status, "active"));
+    .where(and(eq(monitoredPages.status, "active"), await rowScope(monitoredPages.clientId)));
 
   // Sequential — keeps load light on a 2-core CPU and avoids hitting one host hard
   for (const p of pages) {

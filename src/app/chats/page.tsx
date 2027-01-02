@@ -2,6 +2,8 @@ export const dynamic = "force-dynamic";
 
 import { Bot } from "lucide-react";
 import { PageHeader } from "@/components/shell/page-header";
+import { chatConversations } from "@/db/schema";
+import { rowScope } from "@/lib/client-scope";
 import { listConversations, type ChatKind } from "@/lib/chat-store";
 import { ChatsClient } from "./client";
 
@@ -22,6 +24,7 @@ export default async function ChatsArchivePage({
   const conversations = await listConversations({
     kind,
     limit: 200,
+    scope: await rowScope(chatConversations.clientId),
   });
 
   return (

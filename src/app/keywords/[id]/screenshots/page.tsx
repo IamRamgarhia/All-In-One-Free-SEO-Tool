@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 import { Camera, ArrowLeft } from "lucide-react";
 import { db } from "@/db/client";
 import { clients, keywords, serpScreenshots } from "@/db/schema";
+import { canAccessClient } from "@/lib/client-scope";
 import { PageHeader } from "@/components/shell/page-header";
 
 export default async function KeywordScreenshotsPage({
@@ -23,14 +24,14 @@ export default async function KeywordScreenshotsPage({
       id: keywords.id,
       query: keywords.query,
       country: keywords.country,
-      clientId: clients.id,
+      clientId: keywords.clientId,
       clientName: clients.name,
     })
     .from(keywords)
     .leftJoin(clients, eq(keywords.clientId, clients.id))
     .where(eq(keywords.id, keywordId))
     .limit(1);
-  if (!keyword) notFound();
+  if (!keyword || !(await canAccessClient(keyword.clientId))) notFound();
 
   const shots = await db
     .select()

@@ -1,9 +1,14 @@
 import Link from "next/link";
 import { Sparkles, Zap } from "lucide-react";
 import { getPortfolioQuickWins } from "@/lib/dashboard-data";
+import { clients } from "@/db/schema";
+import { rowScope } from "@/lib/client-scope";
 
 export async function PortfolioQuickWinsPanel() {
-  const wins = await getPortfolioQuickWins({ limit: 8 });
+  const wins = await getPortfolioQuickWins({
+    limit: 8,
+    scope: await rowScope(clients.id),
+  });
   if (wins.length === 0) return null;
 
   return (

@@ -7,6 +7,7 @@ import { db } from "@/db/client";
 import { backlinks } from "@/db/schema";
 import { logActivity } from "@/lib/activity";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 const backlinkInput = z.object({
   clientId: z.coerce.number().int().positive(),
@@ -77,7 +78,7 @@ export async function setBacklinkStatus(
   backlinkId: number,
   status: "active" | "lost" | "disavow",
 ) {
-  await guardAction("edit");
+  await guardRow("edit", backlinks, backlinkId);
   await db
     .update(backlinks)
     .set({ status, updatedAt: new Date() })
@@ -86,7 +87,7 @@ export async function setBacklinkStatus(
 }
 
 export async function deleteBacklink(backlinkId: number) {
-  await guardAction("edit");
+  await guardRow("edit", backlinks, backlinkId);
   await db.delete(backlinks).where(eq(backlinks.id, backlinkId));
   revalidatePath("/backlinks");
 }

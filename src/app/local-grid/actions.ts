@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { eq, desc } from "drizzle-orm";
 import { db } from "@/db/client";
-import { clients, localGridChecks } from "@/db/schema";
+import { clients, localGridChecks, localGridSchedules } from "@/db/schema";
 import { runLocalGrid, type GridResult } from "@/lib/local-grid";
 import { resumeBrowserRankChecks } from "@/lib/rank-backoff";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 const inputSchema = z.object({
   clientId: z.coerce.number().int().positive(),
@@ -108,7 +109,6 @@ export async function createGridSchedule(
   formData: FormData,
 ): Promise<CreateScheduleResult> {
   await guardAction("edit", formData.get("clientId"));
-  const { localGridSchedules } = await import("@/db/schema");
   const parsed = scheduleSchema.safeParse({
     clientId: formData.get("clientId"),
     query: formData.get("query"),
@@ -139,8 +139,7 @@ export async function createGridSchedule(
 }
 
 export async function toggleGridSchedule(id: number): Promise<void> {
-  await guardAction("edit");
-  const { localGridSchedules } = await import("@/db/schema");
+  await guardRow("edit", localGridSchedules, id);
   const [s] = await db
     .select({
       enabled: localGridSchedules.enabled,
@@ -158,8 +157,7 @@ export async function toggleGridSchedule(id: number): Promise<void> {
 }
 
 export async function deleteGridSchedule(id: number): Promise<void> {
-  await guardAction("edit");
-  const { localGridSchedules } = await import("@/db/schema");
+  await guardRow("edit", localGridSchedules, id);
   const [s] = await db
     .select({ clientId: localGridSchedules.clientId })
     .from(localGridSchedules)
@@ -172,7 +170,6 @@ export async function deleteGridSchedule(id: number): Promise<void> {
 
 export async function listGridSchedules(clientId: number) {
   await guardAction("read", clientId);
-  const { localGridSchedules } = await import("@/db/schema");
   return db
     .select()
     .from(localGridSchedules)

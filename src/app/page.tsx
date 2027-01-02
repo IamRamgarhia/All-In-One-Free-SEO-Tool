@@ -43,6 +43,8 @@ import { getSetting } from "@/lib/settings-store";
 import { LISTED_TOOL_COUNT } from "@/lib/connection-coverage";
 import { summariseLatestScore } from "@/lib/latest-score";
 import { FreshnessBadge } from "@/components/ui/freshness-badge";
+import { rowScope } from "@/lib/client-scope";
+import { isActionRequest } from "@/lib/action-guard";
 
 const priorityVariant: Record<
   string,
@@ -75,23 +77,34 @@ export default async function DashboardPage() {
   // fails to load, DB binding missing on a half-built install) escapes
   // the await chain entirely and would 500 the dashboard. The dashboard
   // MUST always render so users can see what's wrong.
+  //
+  // Not while answering an action: the jobs would inherit that request and
+  // be refused the clients of whoever pressed the button.
   try {
-    startScheduler();
-    tickScheduler().catch(() => {});
+    if (!(await isActionRequest())) {
+      startScheduler();
+      tickScheduler().catch(() => {});
+    }
   } catch {}
+
+  const ownClients = await rowScope(clients.id);
+  const ownTasks = await rowScope(tasks.clientId);
+  const ownAudits = await rowScope(audits.clientId);
 
   const [{ value: clientCount }] = await db
     .select({ value: count() })
-    .from(clients);
+    .from(clients)
+    .where(ownClients);
 
   const [{ value: openTaskCount }] = await db
     .select({ value: count() })
     .from(tasks)
-    .where(inArray(tasks.status, OPEN_TASK_STATUSES));
+    .where(and(inArray(tasks.status, OPEN_TASK_STATUSES), ownTasks));
 
   const [{ value: auditCount }] = await db
     .select({ value: count() })
-    .from(audits);
+    .from(audits)
+    .where(ownAudits);
 
   const recentAudits = await db
     .select({
@@ -106,6 +119,7 @@ export default async function DashboardPage() {
     })
     .from(audits)
     .leftJoin(clients, eq(audits.clientId, clients.id))
+    .where(ownAudits)
     .orderBy(desc(audits.createdAt))
     .limit(5);
 
@@ -121,7 +135,7 @@ export default async function DashboardPage() {
     })
     .from(audits)
     .leftJoin(clients, eq(audits.clientId, clients.id))
-    .where(and(eq(audits.status, "completed"), eq(audits.kind, "crawler")))
+    .where(and(eq(audits.status, "completed"), eq(audits.kind, "crawler"), ownAudits))
     .orderBy(desc(audits.createdAt))
     .limit(30);
 
@@ -135,11 +149,12 @@ export default async function DashboardPage() {
     })
     .from(tasks)
     .leftJoin(clients, eq(tasks.clientId, clients.id))
-    .where(eq(tasks.status, "todo"))
+    .where(and(eq(tasks.status, "todo"), ownTasks))
     .orderBy(desc(tasks.createdAt))
     .limit(6);
 
-  const isFresh = clientCount === 0;
+  // A member who has no client yet is not a new install.
+  const isFresh = clientCount === 0 && !ownClients;
   const greeting = greetingForHour(new Date().getHours());
 
   // First-run gate. A genuinely fresh workspace lands on /welcome where

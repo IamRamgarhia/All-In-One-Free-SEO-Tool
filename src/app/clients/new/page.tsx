@@ -4,12 +4,14 @@ import { PageHeader } from "@/components/shell/page-header";
 import { NewClientForm } from "./new-client-form";
 import { getGoogleConnectionStatus } from "@/lib/google-oauth";
 import { getSetting } from "@/lib/settings-store";
+import { assertSignedIn } from "@/lib/client-scope";
 
 export default async function NewClientPage({
   searchParams,
 }: {
   searchParams: Promise<{ url?: string; name?: string }>;
 }) {
+  await assertSignedIn();
   const { url, name } = await searchParams;
   const googleStatus = await getGoogleConnectionStatus();
   const googleClientId = await getSetting<string>("google.client_id");

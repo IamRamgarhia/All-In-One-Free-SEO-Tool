@@ -14,6 +14,7 @@ import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { ArrowLeft, MessageSquare } from "lucide-react";
 import { db } from "@/db/client";
+import { assertClientParam } from "@/lib/client-scope";
 import { clients } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
 import { loadReviewDesk } from "./actions";
@@ -26,6 +27,7 @@ export default async function ReviewDeskPage({
   params: Promise<{ clientId: string }>;
 }) {
   const { clientId: cidStr } = await params;
+  await assertClientParam(cidStr);
   const clientId = Number(cidStr);
   if (!Number.isFinite(clientId)) notFound();
 

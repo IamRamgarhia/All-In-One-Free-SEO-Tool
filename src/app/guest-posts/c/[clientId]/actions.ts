@@ -11,6 +11,7 @@ import {
 import { getGuestPostSiteById } from "@/lib/guest-post-sites";
 import { callAI } from "@/lib/ai-call";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 export type GenerateState =
   | {
@@ -114,6 +115,7 @@ export async function updateDraftMarkdown(
   formData: FormData,
 ) {
   await guardAction("edit", formData.get("clientId"));
+  await guardRow("edit", guestPostDrafts, draftId);
   const md = String(formData.get("markdown") ?? "");
   const [d] = await db
     .select({ clientId: guestPostDrafts.clientId, siteId: guestPostDrafts.siteId, targetKeyword: guestPostDrafts.targetKeyword })
@@ -137,7 +139,7 @@ export async function setDraftStatus(
   status: "draft" | "pitched" | "accepted" | "published" | "rejected",
   liveUrl?: string,
 ) {
-  await guardAction("edit");
+  await guardRow("edit", guestPostDrafts, draftId);
   const [d] = await db
     .select({ clientId: guestPostDrafts.clientId })
     .from(guestPostDrafts)
@@ -165,6 +167,7 @@ export async function setDraftStatus(
 
 export async function setDraftLiveUrl(draftId: number, formData: FormData) {
   await guardAction("edit", formData.get("clientId"));
+  await guardRow("edit", guestPostDrafts, draftId);
   const url = String(formData.get("liveUrl") ?? "").trim();
   const [d] = await db
     .select({ clientId: guestPostDrafts.clientId })
@@ -185,7 +188,7 @@ export async function setDraftLiveUrl(draftId: number, formData: FormData) {
 }
 
 export async function deleteDraft(draftId: number) {
-  await guardAction("edit");
+  await guardRow("edit", guestPostDrafts, draftId);
   const [d] = await db
     .select({ clientId: guestPostDrafts.clientId })
     .from(guestPostDrafts)

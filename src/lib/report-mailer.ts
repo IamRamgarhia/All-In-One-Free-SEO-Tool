@@ -1,6 +1,6 @@
 import { eq, and, lte, isNotNull } from "drizzle-orm";
 import { db } from "@/db/client";
-import { clients, reportSchedules } from "@/db/schema";
+import { clients, monitoredPages, reportSchedules } from "@/db/schema";
 import { generateReportPdf, type ReportTemplate } from "./report-generator";
 import { sendMail } from "./mailer";
 import { getSetting } from "./settings-store";
@@ -94,8 +94,14 @@ export async function tickScheduleRunner(): Promise<{
  * cost a full day, and a failure never reached Settings → Automations.
  */
 export async function tickPageMonitorRunner(): Promise<void> {
-  const { checkAllMonitoredPages } = await import("@/app/monitor/actions");
-  await checkAllMonitoredPages();
+  // Not checkAllMonitoredPages(): it asks who is signed in, to check only
+  // their clients, and nobody is signed in here.
+  const { checkPageChanges } = await import("@/app/monitor/actions");
+  const pages = await db
+    .select({ id: monitoredPages.id })
+    .from(monitoredPages)
+    .where(eq(monitoredPages.status, "active"));
+  for (const page of pages) await checkPageChanges(page.id);
 }
 
 export async function runDueSchedules(): Promise<{

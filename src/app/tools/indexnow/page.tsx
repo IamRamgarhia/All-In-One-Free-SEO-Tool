@@ -4,8 +4,10 @@ import { Zap } from "lucide-react";
 import { PageHeader } from "@/components/shell/page-header";
 import { getOrCreateIndexNowKey } from "@/lib/indexnow";
 import { IndexNowForm } from "./indexnow-form";
+import { assertSignedIn } from "@/lib/client-scope";
 
 export default async function IndexNowPage() {
+  await assertSignedIn();
   const key = await getOrCreateIndexNowKey();
 
   return (

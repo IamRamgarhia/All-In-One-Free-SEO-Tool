@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { ClipboardList } from "lucide-react";
 import { db } from "@/db/client";
 import { clients } from "@/db/schema";
+import { canAccessClient } from "@/lib/client-scope";
 import { PageHeader } from "@/components/shell/page-header";
 import { openToolFindings } from "@/lib/tool-findings";
 import { FindingsBoard } from "./board";
@@ -38,7 +39,7 @@ export default async function ClientFindingsPage({
     .from(clients)
     .where(eq(clients.id, clientId))
     .limit(1);
-  if (!client) notFound();
+  if (!client || !(await canAccessClient(client.id))) notFound();
 
   const findings = await openToolFindings(clientId);
 

@@ -22,13 +22,18 @@ import {
   pageChanges,
   monitoredPages,
 } from "@/db/schema";
+import { seesEveryClient } from "@/lib/client-scope";
 
 /**
  * Agency-week-in-review tile rendered on the dashboard. Aggregates
  * activity across every client over the last 7 days so an agency
  * owner can read it as a Monday-morning briefing.
+ *
+ * Only for those who see every client: the numbers are the whole
+ * agency's, and so is the one saved sentence about them.
  */
 export async function AgencyWeekInReview() {
+  if (!(await seesEveryClient())) return null;
   const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
   const [

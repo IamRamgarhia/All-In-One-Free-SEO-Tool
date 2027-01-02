@@ -11,7 +11,7 @@
  *   - Cap on length (~60 lines) so it stays scan-friendly
  */
 
-import { and, desc, eq, gte, inArray } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, type SQL } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
   audits,
@@ -58,11 +58,14 @@ export type WeeklyDigest = {
   htmlVersion: string;
 };
 
-export async function buildWeeklyDigest(): Promise<WeeklyDigest> {
+export async function buildWeeklyDigest(
+  /** Limits the clients to what the user may see: `rowScope()`. */
+  scope?: SQL,
+): Promise<WeeklyDigest> {
   const now = new Date();
   const weekStart = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 
-  const allClients = await db.select().from(clients);
+  const allClients = await db.select().from(clients).where(scope);
   const rows: DigestRow[] = [];
   let auditsRun = 0;
   let tasksDoneThisWeek = 0;

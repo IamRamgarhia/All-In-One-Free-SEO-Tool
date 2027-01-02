@@ -13,7 +13,7 @@ import { saveToolRun } from "@/lib/tool-runs";
 import { guardAction } from "@/lib/action-guard";
 
 export async function saveYouTubeKey(formData: FormData): Promise<void> {
-  await guardAction("edit", formData.get("clientId"));
+  await guardAction("settings");
   const key = String(formData.get("key") ?? "").trim();
   if (!key) return;
   await setYouTubeApiKey(key);
@@ -21,7 +21,7 @@ export async function saveYouTubeKey(formData: FormData): Promise<void> {
 }
 
 export async function clearYouTubeKey(): Promise<void> {
-  await guardAction("edit");
+  await guardAction("settings");
   await clearYouTubeApiKey();
   revalidatePath("/tools/youtube");
 }

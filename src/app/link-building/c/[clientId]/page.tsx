@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { db } from "@/db/client";
+import { assertClientParam } from "@/lib/client-scope";
 import {
   clients,
   resourceSubmissions,
@@ -34,6 +35,7 @@ export default async function ClientLinkBuildingPage({
   params: Promise<{ clientId: string }>;
 }) {
   const { clientId: clientIdRaw } = await params;
+  await assertClientParam(clientIdRaw);
   const clientId = Number(clientIdRaw);
   if (!Number.isFinite(clientId) || clientId <= 0) notFound();
 

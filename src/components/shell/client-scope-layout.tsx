@@ -4,11 +4,10 @@ import { assertClientParam } from "@/lib/client-scope";
  * A layout that does nothing but refuse requests for clients the signed-in
  * user isn't assigned to.
  *
- * It exists as a layout rather than a call inside each page because a
- * layout can't be forgotten: whoever adds the 28th per-client route gets
- * the check by putting their page in the folder. A helper you have to
- * remember to call is a helper that eventually isn't called, and the one
- * page that misses it is the whole hole.
+ * It answers 404, and that is all it can do: Next renders a page alongside
+ * its layout, so the refused answer would still carry the page's content.
+ * Each page therefore calls `assertClientParam` itself before it reads
+ * anything, and client-scope.test.ts fails if one does not.
  *
  * Re-exported by a one-line `layout.tsx` in every per-client route
  * segment (the `c/[clientId]` folders, plus `clients/[id]`). Next.js has

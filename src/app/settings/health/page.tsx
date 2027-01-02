@@ -37,6 +37,7 @@ import {
   describeGscIssue,
   type GscPropertyHealth,
 } from "@/lib/gsc-property-health";
+import { maySeeSettings } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +61,7 @@ function fmtAgo(d: Date | null): string {
 }
 
 export default async function HealthPage() {
+  if (!(await maySeeSettings())) return null;
   const dbPath = process.env.SEO_DB_PATH ?? path.join(process.cwd(), "data.db");
   const dbAbsolute = path.resolve(dbPath);
   const dbExists = existsSync(dbAbsolute);

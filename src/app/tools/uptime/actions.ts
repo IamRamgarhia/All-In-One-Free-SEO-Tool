@@ -6,6 +6,7 @@ import { db } from "@/db/client";
 import { uptimeTargets } from "@/db/schema";
 import { pingAll } from "@/lib/uptime";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 export async function addTarget(formData: FormData) {
   await guardAction("edit", formData.get("clientId"));
@@ -28,13 +29,13 @@ export async function addTarget(formData: FormData) {
 }
 
 export async function deleteTarget(id: number) {
-  await guardAction("edit");
+  await guardRow("edit", uptimeTargets, id);
   await db.delete(uptimeTargets).where(eq(uptimeTargets.id, id));
   revalidatePath("/tools/uptime");
 }
 
 export async function toggleTarget(id: number, enabled: boolean) {
-  await guardAction("edit");
+  await guardRow("edit", uptimeTargets, id);
   await db
     .update(uptimeTargets)
     .set({ enabled })

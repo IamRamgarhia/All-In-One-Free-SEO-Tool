@@ -7,7 +7,7 @@
  * successful run.
  */
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, type SQL } from "drizzle-orm";
 import { db } from "@/db/client";
 import { toolRuns, type NewToolRun, type ToolRun } from "@/db/schema";
 import { currentUserId } from "./auth";
@@ -58,7 +58,7 @@ export type ToolUsage = {
  * of equals every time. We already log every run — this turns that log
  * into the ordering, without asking the user to curate favourites.
  */
-export async function topToolsByUsage(limit = 8): Promise<ToolUsage[]> {
+export async function topToolsByUsage(limit = 8, scope?: SQL): Promise<ToolUsage[]> {
   const rows = await db
     .select({
       toolId: toolRuns.toolId,
@@ -66,6 +66,7 @@ export async function topToolsByUsage(limit = 8): Promise<ToolUsage[]> {
       createdAt: toolRuns.createdAt,
     })
     .from(toolRuns)
+    .where(scope)
     .orderBy(desc(toolRuns.createdAt))
     // Bounded: usage ordering only needs recent history, and an
     // unbounded scan on a long-lived install would read every row on
@@ -95,8 +96,8 @@ export async function topToolsByUsage(limit = 8): Promise<ToolUsage[]> {
 }
 
 /** Most recently used tools, one entry per tool. */
-export async function recentTools(limit = 6): Promise<ToolUsage[]> {
-  const all = await topToolsByUsage(200);
+export async function recentTools(limit = 6, scope?: SQL): Promise<ToolUsage[]> {
+  const all = await topToolsByUsage(200, scope);
   return all
     .sort(
       (a, b) => (b.lastRunAt?.getTime() ?? 0) - (a.lastRunAt?.getTime() ?? 0),
@@ -108,12 +109,14 @@ export async function listToolRuns(opts: {
   toolId?: string;
   clientId?: number | null;
   limit?: number;
+  /** Limits the rows to what the user may see: `toolRunScope()`. */
+  scope?: SQL;
 }): Promise<ToolRun[]> {
-  const conditions = [];
+  const conditions = [opts.scope];
   if (opts.toolId) conditions.push(eq(toolRuns.toolId, opts.toolId));
   if (typeof opts.clientId === "number")
     conditions.push(eq(toolRuns.clientId, opts.clientId));
-  const where = conditions.length > 0 ? and(...conditions) : undefined;
+  const where = and(...conditions);
 
   const limit = Math.max(1, Math.min(200, opts.limit ?? 25));
   return db
@@ -133,25 +136,27 @@ export async function getToolRun(id: number): Promise<ToolRun | null> {
   return row ?? null;
 }
 
-export async function deleteToolRun(id: number): Promise<void> {
-  await db.delete(toolRuns).where(eq(toolRuns.id, id));
+export async function deleteToolRun(id: number, scope?: SQL): Promise<void> {
+  await db.delete(toolRuns).where(and(scope, eq(toolRuns.id, id)));
 }
 
-export async function togglePin(id: number): Promise<void> {
+export async function toggleRunPin(id: number, scope?: SQL): Promise<void> {
   const r = await getToolRun(id);
   if (!r) return;
   await db
     .update(toolRuns)
     .set({ pinned: !r.pinned })
-    .where(eq(toolRuns.id, id));
+    .where(and(scope, eq(toolRuns.id, id)));
 }
 
 /** Bulk-clear all unpinned runs for a tool. */
 export async function clearToolRuns(opts: {
   toolId: string;
   clientId?: number | null;
+  scope?: SQL;
 }): Promise<number> {
   const conditions = [
+    opts.scope,
     eq(toolRuns.toolId, opts.toolId),
     eq(toolRuns.pinned, false),
   ];

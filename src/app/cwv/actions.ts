@@ -7,6 +7,7 @@ import { clients, cwvReports } from "@/db/schema";
 import { scanCwv } from "@/lib/pagespeed";
 import type { CruxField } from "@/lib/crux-field";
 import { guardAction } from "@/lib/action-guard";
+import { guardRow } from "@/lib/guard-row";
 
 export type RunCwvResult =
   | {
@@ -76,6 +77,7 @@ export async function runCwvScan(opts: {
 
 export async function deleteCwvReport(id: number, clientId: number) {
   await guardAction("edit", clientId);
+  await guardRow("edit", cwvReports, id);
   await db.delete(cwvReports).where(eq(cwvReports.id, id));
   revalidatePath(`/cwv/c/${clientId}`);
 }

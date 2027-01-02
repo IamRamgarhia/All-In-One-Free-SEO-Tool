@@ -16,7 +16,7 @@ import {
 import { db } from "@/db/client";
 import { tasks, clients } from "@/db/schema";
 import { PageHeader } from "@/components/shell/page-header";
-import { clientScope } from "@/lib/client-scope";
+import { clientScope, rowScope } from "@/lib/client-scope";
 import { type TaskRowData } from "./task-row";
 import { NewTaskTrigger } from "./new-task-form";
 import { TasksBulkList, type BulkTask } from "./bulk-list";
@@ -73,6 +73,7 @@ export default async function TasksPage({
     })
     .from(tasks)
     .leftJoin(clients, eq(tasks.clientId, clients.id))
+    .where(await rowScope(tasks.clientId))
     .orderBy(desc(tasks.createdAt));
 
   const allClients = await db

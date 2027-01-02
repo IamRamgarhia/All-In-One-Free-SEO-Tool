@@ -5,8 +5,10 @@ import { SetupPrompt } from "@/components/setup-prompt";
 import { PageHeader } from "@/components/shell/page-header";
 import { listGscProperties } from "@/lib/google-oauth";
 import { BrandedForm } from "./branded-form";
+import { assertSignedIn } from "@/lib/client-scope";
 
 export default async function BrandedSplitPage() {
+  await assertSignedIn();
   let properties: { siteUrl: string }[] = [];
   try {
     properties = await listGscProperties();

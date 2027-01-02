@@ -13,6 +13,8 @@ import {
   type CrawlerVerification,
 } from "@/lib/crawler-verify";
 import { guardAction } from "@/lib/action-guard";
+import { rowScope } from "@/lib/client-scope";
+import { guardRow } from "@/lib/guard-row";
 
 /**
  * Bot user-agent patterns we care about, in priority order. The first regex
@@ -235,12 +237,13 @@ export async function listUploads(opts?: { limit?: number }) {
     })
     .from(botLogUploads)
     .leftJoin(clients, eq(botLogUploads.clientId, clients.id))
+    .where(await rowScope(botLogUploads.clientId))
     .orderBy(desc(botLogUploads.uploadedAt))
     .limit(opts?.limit ?? 50);
 }
 
 export async function deleteUpload(id: number): Promise<void> {
-  await guardAction("edit");
+  await guardRow("edit", botLogUploads, id);
   if (!Number.isFinite(id) || id <= 0) return;
   await db.delete(botLogUploads).where(eq(botLogUploads.id, id));
   revalidatePath("/bot-logs");

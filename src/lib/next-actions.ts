@@ -20,7 +20,7 @@
  * that tells you what deciding would look like.
  */
 
-import { and, desc, eq, lt, sql } from "drizzle-orm";
+import { and, desc, eq, lt, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
   auditIssues,
@@ -112,6 +112,8 @@ export async function nextActions(opts: {
   clientId?: number;
   /** Cap. The point is a short list. */
   limit?: number;
+  /** Limits the rows to what the user may see: `rowScope()`. */
+  scope?: SQL;
 } = {}): Promise<NextAction[]> {
   const limit = opts.limit ?? 12;
 
@@ -124,7 +126,7 @@ export async function nextActions(opts: {
       niche: clients.niche,
     })
     .from(clients)
-    .where(opts.clientId ? eq(clients.id, opts.clientId) : sql`1=1`);
+    .where(and(opts.clientId ? eq(clients.id, opts.clientId) : undefined, opts.scope));
 
   if (clientRows.length === 0) return [];
 
