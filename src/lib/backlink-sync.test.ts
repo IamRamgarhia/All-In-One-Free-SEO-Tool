@@ -13,7 +13,9 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { normaliseUrl, planSync, type KnownLink } from "./backlink-sync";
+import { db } from "@/db/client";
+import { backlinks, clients } from "@/db/schema";
+import { normaliseUrl, planSync, saveSyncPlan, type KnownLink } from "./backlink-sync";
 
 describe("normaliseUrl", () => {
   it("treats a trailing slash as the same page", () => {
@@ -148,4 +150,18 @@ describe("planSync", () => {
     expect(row.firstSeen).toBe(NOW);
     expect(row.lastSeen).toBe(NOW);
   });
+});
+
+it("forgets earlier misses of a link that was seen again", async () => {
+  const clientId = db.insert(clients).values({ name: "c", url: "https://c.example" }).returning().get().id;
+  const add = (status: "active" | "lost") =>
+    db
+      .insert(backlinks)
+      .values({ clientId, sourceUrl: `https://${status}.example`, sourceDomain: "x", status, missStreak: 1 })
+      .returning()
+      .get().id;
+  const now = new Date(1_800_000_000_000);
+  await saveSyncPlan({ toInsert: [], refreshIds: [add("active")], recoverIds: [add("lost")] }, now);
+  const seen = { status: "active", missStreak: 0, lastSeen: now };
+  expect(db.select().from(backlinks).all()).toMatchObject([seen, seen]);
 });

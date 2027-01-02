@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db/client";
 import { backlinks } from "@/db/schema";
@@ -80,7 +80,16 @@ export async function setBacklinkStatus(
   await guardAction("edit");
   await db
     .update(backlinks)
-    .set({ status, updatedAt: new Date() })
+    .set({
+      status,
+      // A person decided, so the misses our own check counted are settled.
+      missStreak: 0,
+      // Lost and now back means they saw the link.
+      ...(status === "active" && {
+        lastSeen: sql`case when ${backlinks.status} = 'lost' then unixepoch() else ${backlinks.lastSeen} end`,
+      }),
+      updatedAt: new Date(),
+    })
     .where(eq(backlinks.id, backlinkId));
   revalidatePath("/backlinks");
 }

@@ -16,7 +16,7 @@ import { ImportAhrefsForm } from "./import-ahrefs-form";
 export default async function BacklinksIndexPage({
   searchParams,
 }: {
-  searchParams: Promise<{ clientId?: string; embed?: string }>;
+  searchParams: Promise<{ clientId?: string; status?: string; embed?: string }>;
 }) {
   // Opened from a client, so the client is already chosen.
   //
@@ -24,11 +24,15 @@ export default async function BacklinksIndexPage({
   // this page ignored it and drew the picker anyway — so picking a
   // client and then picking a tool asked you to pick the client again.
   // The per-client page it would have sent you to already exists.
-  const { clientId, embed } = await searchParams;
+  const { clientId, status, embed } = await searchParams;
   if (clientId && /^\d+$/.test(clientId)) {
+    const query = new URLSearchParams();
+    // The advice about lost links asks for the lost ones.
+    if (status) query.set("status", status);
     // Carry ?embed=1 through. Without it the drawer would load the
     // full shell inside itself — a sidebar inside a sidebar.
-    redirect(`/backlinks/c/${clientId}${embed ? "?embed=1" : ""}`);
+    if (embed === "1") query.set("embed", "1");
+    redirect(`/backlinks/c/${clientId}${query.size > 0 ? `?${query}` : ""}`);
   }
 
   const all = await db.select().from(clients).where(await clientScope()).orderBy(desc(clients.createdAt));

@@ -71,7 +71,7 @@ export function BingBacklinkImport({
                 }
                 const parts: string[] = [];
                 if (r.added) parts.push(`${r.added} new`);
-                if (r.updated) parts.push(`${r.updated} refreshed`);
+                if (r.updated) parts.push(`${r.updated} already here`);
                 setResult(
                   (parts.length
                     ? `${parts.join(", ")} — from ${r.scannedPages} page${r.scannedPages === 1 ? "" : "s"} checked.`
@@ -89,8 +89,8 @@ export function BingBacklinkImport({
             Import backlinks
           </Button>
           <span className="text-xs text-muted-foreground">
-            Safe to re-run — existing links are refreshed, not duplicated, and
-            anything you edited by hand is left alone.
+            Safe to re-run — links already here are left as they are, and not
+            added twice.
           </span>
         </div>
       )}

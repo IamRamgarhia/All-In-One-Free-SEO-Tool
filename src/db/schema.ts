@@ -923,7 +923,9 @@ export const backlinks = sqliteTable("backlinks", {
    * fabricated a lost link, a high-priority recovery task, and a line in
    * the client's report saying work had been undone that never was.
    *
-   * Reset to zero the moment the link is seen again.
+   * Reset to zero the moment the link is seen again, and when a person sets
+   * the status. So a lost link with misses was called lost by our check;
+   * `reportablyLost` in lost-link-check.ts relies on that.
    */
   missStreak: integer("miss_streak").notNull().default(0),
   /** Date the user actually placed the link (vs when our tool first saw it). */
@@ -931,6 +933,7 @@ export const backlinks = sqliteTable("backlinks", {
   firstSeen: integer("first_seen", { mode: "timestamp" })
     .notNull()
     .default(sql`(unixepoch())`),
+  /** When the link was last found. Equal to `firstSeen` until it is found again. */
   lastSeen: integer("last_seen", { mode: "timestamp" })
     .notNull()
     .default(sql`(unixepoch())`),
