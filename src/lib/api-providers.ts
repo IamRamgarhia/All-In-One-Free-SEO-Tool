@@ -14,7 +14,8 @@ export type Provider =
   | "deepseek"
   | "cerebras"
   | "together"
-  | "github";
+  | "github"
+  | "aiapi-network";
 
 export const PROVIDER_CATALOG: {
   id: Provider | "ollama";
@@ -238,6 +239,22 @@ export const PROVIDER_CATALOG: {
       "Generate new token (classic). No scopes needed — just hit Generate.",
       "Copy (starts with ghp_).",
       "Paste below + Save.",
+    ],
+  },
+  {
+    id: "aiapi-network",
+    label: "AI API (aiapi.network)",
+    tier: "paid",
+    description:
+      "Models from several labs through one OpenAI-compatible API. Prepaid credit, no subscription.",
+    keyUrl: "https://aiapi.network/keys",
+    keyUrlLabel: "AI API Keys",
+    envVar: "AIAPI_NETWORK_API_KEY",
+    notes: "Live prices: aiapi.network/pricing.",
+    steps: [
+      "Click 'Open AI API Keys' → sign in.",
+      "Add credit, then create a key.",
+      "Copy the key, paste below, click Save.",
     ],
   },
 ];

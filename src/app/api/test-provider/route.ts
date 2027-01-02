@@ -30,6 +30,7 @@ const VALID: ReadonlySet<ActiveProvider> = new Set([
   "deepseek",
   "cerebras",
   "together",
+  "aiapi-network",
   "github",
   "ollama",
 ]);
@@ -303,6 +304,12 @@ export async function POST(req: Request) {
         endpoint: "https://api.together.xyz/v1/chat/completions",
         apiKey: key,
         model: "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+      });
+    } else if (provider === "aiapi-network") {
+      result = await probeOpenAICompat({
+        endpoint: "https://api.aiapi.network/v1/chat/completions",
+        apiKey: key,
+        model: defaultModelFor("aiapi-network"),
       });
     } else if (provider === "github") {
       result = await probeOpenAICompat({

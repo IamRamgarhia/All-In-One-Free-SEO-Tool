@@ -341,6 +341,7 @@ export const aiVisibilityChecks = sqliteTable("ai_visibility_checks", {
       "deepseek",
       "cerebras",
       "together",
+      "aiapi-network",
       "github",
       // Browser-scraped AI-search surfaces (no API key required):
       "google_ai_mode",

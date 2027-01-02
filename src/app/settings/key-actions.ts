@@ -22,6 +22,7 @@ const ALLOWED_KEYS: Record<Provider, SettingKey> = {
   deepseek: "api.deepseek",
   cerebras: "api.cerebras",
   together: "api.together",
+  "aiapi-network": "api.aiapi-network",
   github: "api.github",
 };
 

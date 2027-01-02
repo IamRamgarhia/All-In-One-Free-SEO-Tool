@@ -16,6 +16,7 @@ const ENV_VAR: Record<Provider, string> = {
   deepseek: "DEEPSEEK_API_KEY",
   cerebras: "CEREBRAS_API_KEY",
   together: "TOGETHER_API_KEY",
+  "aiapi-network": "AIAPI_NETWORK_API_KEY",
   github: "GITHUB_TOKEN",
 };
 
@@ -30,6 +31,7 @@ const SETTING_KEY: Record<Provider, `api.${Provider}`> = {
   deepseek: "api.deepseek",
   cerebras: "api.cerebras",
   together: "api.together",
+  "aiapi-network": "api.aiapi-network",
   github: "api.github",
 };
 

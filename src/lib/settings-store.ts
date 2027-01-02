@@ -75,6 +75,7 @@ export type SettingKey =
   | "api.deepseek"
   | "api.cerebras"
   | "api.together"
+  | "api.aiapi-network"
   | "api.github"
   | "api.ollama_url"
   | "ai.active_provider"
