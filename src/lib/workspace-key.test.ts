@@ -148,6 +148,7 @@ async function worksAsBefore() {
   expect(shown.bing).toContain("Submit URLs");
   expect(shown.yandex).toContain("Loading your sites");
   expect(shown.backlinks).toContain("Import backlinks");
+  expect(shown.youtube).toContain('name="query"');
   for (const page of Object.values(shown)) expect(page).not.toContain(EVERY_CLIENT_ONLY);
 
   // The two runs just made, and both lists of them.
@@ -243,7 +244,14 @@ describe("with accounts", () => {
       expect(connected.bing).not.toContain("Disconnect");
       expect(connected.yandex).not.toContain("Disconnect");
       expect(connected.youtube).not.toContain("Disconnect");
-      expect(connected.youtube).toContain("<form");
+      // A viewer only looks, and the search refuses them.
+      const readOnly = who === "viewer";
+      expect(connected.youtube.includes("<form")).toBe(!readOnly);
+      expect(connected.youtube.includes("You have read-only access")).toBe(readOnly);
+      const search = youtube.researchOnYouTube(null, form({ query: "cooking" }));
+      expect(await search.then(() => "asked", (e: Error) => e.message)).toMatch(
+        readOnly ? "You have read-only access" : "asked",
+      );
       db.delete(workspaceSettings).where(eq(workspaceSettings.key, "bing.api_key")).run();
       db.delete(workspaceSettings).where(eq(workspaceSettings.key, "youtube.api_key")).run();
       await saveYandexToken(null);

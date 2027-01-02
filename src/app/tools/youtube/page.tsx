@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import { ExternalLink, Video } from "lucide-react";
 import { PageHeader } from "@/components/shell/page-header";
 import { AccessNotice } from "@/components/access-notice";
-import { maySeeSettings } from "@/lib/auth";
+import { mayEdit, maySeeSettings } from "@/lib/auth";
 import { getSetting } from "@/lib/settings-store";
 import { getYouTubeApiKey } from "@/lib/youtube-research";
 import { YouTubeResearch } from "./youtube-research";
@@ -69,7 +69,13 @@ export default async function YouTubeResearchPage() {
         </section>
       ) : (
         <>
-          <YouTubeResearch />
+          {(await mayEdit()) ? (
+            <YouTubeResearch />
+          ) : (
+            <AccessNotice>
+              You have read-only access, so you cannot run a search here.
+            </AccessNotice>
+          )}
           {/* A key from YOUTUBE_API_KEY cannot be removed here. */}
           {mayChangeKey && (await getSetting("youtube.api_key")) !== null && (
             <form action={clearYouTubeKey}>

@@ -268,6 +268,13 @@ export function canEdit(role: Role): boolean {
   return role !== "viewer";
 }
 
+/** May this request change anything? For pages: an action has `guardAction`. */
+export async function mayEdit(): Promise<boolean> {
+  if (!accountsEnabled()) return true;
+  const me = await currentUser();
+  return me !== null && canEdit(me.role);
+}
+
 /**
  * The client ids a user may see, or `null` meaning "no restriction".
  *
