@@ -36,6 +36,7 @@ import { FIXABLE } from "./agent/planner";
 import { openToolFindings } from "./tool-findings";
 import { findContentDecay, getGscQuickWins } from "./google-data";
 import { planProgress } from "./plan-tasks";
+import { reportablyLost } from "./lost-link-check";
 import { loadActionableToolFindings } from "./agent/tool-finding-map";
 
 export type ActionOwner = "agent" | "you";
@@ -508,7 +509,7 @@ export async function nextActions(opts: {
       .select({ n: sql<number>`count(*)` })
       .from(backlinks)
       .where(
-        and(eq(backlinks.clientId, c.id), eq(backlinks.status, "lost")),
+        and(eq(backlinks.clientId, c.id), reportablyLost),
       );
     if ((lost?.n ?? 0) > 0) {
       add({

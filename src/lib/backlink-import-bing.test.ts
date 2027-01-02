@@ -16,6 +16,8 @@ let bing: {
   /** How many pages of results Bing says there are, if it does. */
   totalPages?: number;
   countPages: number;
+  /** Bing refuses the list of pages from this page of results on. */
+  countsFail?: number;
 };
 let asked: string[] = [];
 let signals: unknown[] = [];
@@ -39,6 +41,8 @@ beforeEach(async () => {
     const method = url.pathname.split("/").pop();
     asked.push(`${method} ${url.searchParams.get("page") ?? ""}`.trim());
     if (method === "GetUserSites") return Response.json({ d: bing.sites });
+    if (method === "GetLinkCounts" && Number(url.searchParams.get("page")) >= (bing.countsFail ?? 99))
+      return new Response("slow down", { status: 429 });
     if (method === "GetLinkCounts")
       return Response.json({
         d: {
@@ -228,4 +232,20 @@ it("uses the verified one when Bing lists the site twice", async () => {
     { Url: SITE, IsVerified: true },
   ];
   expect(await importBingBacklinks(id)).toMatchObject({ ok: true, added: 1 });
+});
+
+it("says so when Bing refuses the rest of the list of pages", async () => {
+  Object.assign(bing, { countPages: 2, countsFail: 1 });
+  const { ok, added, note } = await importBingBacklinks(id);
+  expect({ ok, added }).toEqual({ ok: true, added: 1 });
+  expect(note).toMatch(/list of pages could not be read in full: .*429/);
+  expect(note).toContain("there may be more links");
+});
+
+it("says there may be more when it read only the client's own links", async () => {
+  bing.totalPages = 6;
+  bing.links = () => [`${SITE}own`];
+  const { added, note } = await importBingBacklinks(id);
+  expect(added).toBe(0);
+  expect(note).toContain("there may be more links");
 });

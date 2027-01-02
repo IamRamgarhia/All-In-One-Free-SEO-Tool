@@ -226,6 +226,9 @@ export async function importBingBacklinks(
   }
 
   const notes: string[] = [];
+  if (counts.error !== null) {
+    notes.push(`The list of pages could not be read in full: ${counts.error}`);
+  }
   if (incomplete > 0) {
     notes.push(
       `${incomplete} page${incomplete === 1 ? "" : "s"} could not be read in full: ${lastError}`,
@@ -235,7 +238,8 @@ export async function importBingBacklinks(
     notes.push(
       "Bing reported inbound link counts but returned no links from other sites. If you expected some, the data may still be being compiled on their side — try again in a few days.",
     );
-  } else if (more) {
+  }
+  if (more) {
     notes.push(
       `An import reads up to ${MAX_TARGET_PAGES} pages of the site and ${MAX_LISTS} lists of links for each, so there may be more links.`,
     );

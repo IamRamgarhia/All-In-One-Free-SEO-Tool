@@ -1,21 +1,36 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import PDFDocument from "pdfkit";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { db } from "@/db/client";
-import { backlinks, clients, tasks } from "@/db/schema";
+import { activityLog, audits, backlinks, clients, tasks } from "@/db/schema";
 
-const reply = vi.hoisted(() => ({ status: 200, html: "" }));
+const reply = vi.hoisted(() => ({ status: 200, html: "", body: null as null | (() => Response) }));
 const blocked = "https://blocked.example/";
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => undefined }),
+  headers: async () => new Headers(),
+}));
 vi.mock("./url-guard", () => ({
   guardedFetch: async (url: string) =>
     url.startsWith(blocked)
       ? new Response("", { status: 403 })
-      : new Response(reply.html, { status: reply.status }),
+      : (reply.body?.() ?? new Response(reply.html, { status: reply.status })),
 }));
 const { linkPresent, runLostLinkCheck } = await import("./lost-link-check");
 const { setSetting } = await import("./settings-store");
+const { nextActions } = await import("./next-actions");
+const { generateReportPdf } = await import("./report-generator");
+const { setBacklinkStatus } = await import("@/app/backlinks/actions");
 
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 beforeEach(async () => {
+  reply.body = null;
   await setSetting("lost_link_runner.last_run", 0);
   db.delete(clients).run();
+  db.delete(activityLog).run();
   const { id } = db
     .insert(clients)
     .values({ name: "mine", url: "https://www.mine.example/" })
@@ -34,6 +49,13 @@ beforeEach(async () => {
     .run();
 });
 const link = () => db.select().from(backlinks).get();
+/** One more link that is due, on a site of its own unless told otherwise. */
+const addLink = (sourceUrl: string, more: Partial<typeof backlinks.$inferInsert> = {}) => {
+  const { clientId, targetUrl } = link()!;
+  const values = { clientId, targetUrl, sourceUrl, sourceDomain: sourceUrl, lastSeen: new Date(0) };
+  db.insert(backlinks).values({ ...values, ...more }).run();
+};
+const onlyBingSawIt = { source: "bing_wmt", firstSeen: new Date(0), lastSeen: new Date(0) } as const;
 
 it("finds a link to the www address", async () => {
   Object.assign(reply, { status: 200, html: '<a href="https://www.mine.example/">us</a>' });
@@ -53,18 +75,7 @@ it.each([403, 429, 503])("does not hold a page that answers %i against the link"
 it("checks a link it missed once before the rest", async () => {
   // In random order alone, a second look could take months to come.
   Object.assign(reply, { status: 200, html: '<a href="https://mine.example/">us</a>' });
-  const { clientId, targetUrl } = link()!;
-  for (let i = 0; i < 400; i++)
-    db.insert(backlinks)
-      .values({
-        clientId,
-        targetUrl,
-        sourceUrl: `https://fine.example/${i}`,
-        sourceDomain: "x",
-        lastSeen: new Date(0),
-        missStreak: i < 10 ? 1 : 0,
-      })
-      .run();
+  for (let i = 0; i < 400; i++) addLink(`https://fine.example/${i}`, { missStreak: i < 10 ? 1 : 0 });
   expect((await runLostLinkCheck()).checked).toBe(100);
   expect(db.select().from(backlinks).all().filter((l) => l.missStreak > 0)).toEqual([]);
 });
@@ -81,16 +92,10 @@ it("does not ask twice for the same lost link", async () => {
 it("gets to the other links when many pages are blocked for good", async () => {
   // A run takes 100. Oldest first, the blocked ones would fill every run.
   Object.assign(reply, { status: 200, html: '<a href="https://mine.example/">us</a>' });
-  const { clientId, targetUrl } = link()!;
-  const add = (sourceUrl: string, lastSeen: number) =>
-    db
-      .insert(backlinks)
-      .values({ clientId, targetUrl, sourceUrl, sourceDomain: "x", lastSeen: new Date(lastSeen) })
-      .run();
-  for (let i = 0; i < 120; i++) add(`${blocked}${i}`, 0);
+  for (let i = 0; i < 120; i++) addLink(`${blocked}${i}`);
   db.update(backlinks).set({ missStreak: 1 }).run();
-  for (let i = 0; i < 120; i++) add(`${blocked}new${i}`, 0);
-  for (let i = 0; i < 60; i++) add(`https://fine.example/${i}`, 1000);
+  for (let i = 0; i < 120; i++) addLink(`${blocked}new${i}`);
+  for (let i = 0; i < 60; i++) addLink(`https://fine.example/${i}`, { lastSeen: new Date(1000) });
   // One of them is the link every test starts with.
   expect((await runLostLinkCheck()).checked).toBeGreaterThan(1);
 });
@@ -100,3 +105,126 @@ it.each([404, 410, 200])("still calls a link lost when its page answers %i witho
   expect(await runLostLinkCheck()).toEqual({ checked: 1, lost: 1 });
   expect(link()).toMatchObject({ status: "lost" });
 });
+
+/** What the two places that speak of lost links say about the test's client. */
+async function told() {
+  const { clientId } = link()!;
+  // Without an audit, the only advice is to run one.
+  db.insert(audits).values({ clientId, kind: "crawler", status: "completed", completedAt: new Date() }).run();
+  const text = vi.spyOn(PDFDocument.prototype, "text");
+  await generateReportPdf(clientId);
+  const printed = text.mock.calls.map(([line]) => String(line));
+  return {
+    report: printed.some((line) => line.includes("blog.example")),
+    advice: (await nextActions({ limit: 100 })).some((a) => a.id.startsWith("lost-links-")),
+    lastSeen: printed.find((line) => line.includes("last seen")),
+  };
+}
+
+it("makes no news of a link that only Bing ever saw", async () => {
+  // Bing's list can be old: this is no proof that anything was lost.
+  db.update(backlinks).set(onlyBingSawIt).run();
+  Object.assign(reply, { status: 200, html: "nothing here" });
+  expect(await runLostLinkCheck()).toEqual({ checked: 1, lost: 1 });
+  expect(link()).toMatchObject({ status: "lost" });
+  expect(db.select().from(tasks).all()).toEqual([]);
+  expect(db.select().from(activityLog).all()).toMatchObject([
+    { level: "info", message: expect.stringContaining("Bing") },
+  ]);
+  expect(await told()).toMatchObject({ report: false, advice: false });
+});
+
+it.each([
+  ["a link from Bing that we saw later", { ...onlyBingSawIt, lastSeen: new Date(1000) }],
+  ["a link we found ourselves", { ...onlyBingSawIt, source: "discovered" }],
+] as const)("still says so when %s is gone", async (_what, values) => {
+  db.update(backlinks).set(values).run();
+  Object.assign(reply, { status: 200, html: "nothing here" });
+  await runLostLinkCheck();
+  expect(db.select().from(tasks).all()).toHaveLength(1);
+  // The report prints this date as the day we last saw the link.
+  expect(link()).toMatchObject({ status: "lost", lastSeen: values.lastSeen });
+  expect(await told()).toEqual({
+    report: true,
+    advice: true,
+    lastSeen: expect.stringContaining(values.lastSeen.toLocaleDateString()),
+  });
+});
+
+it("takes somebody's word that a link from Bing is lost", async () => {
+  db.update(backlinks).set(onlyBingSawIt).run();
+  await setBacklinkStatus(link()!.id, "lost");
+  expect(await told()).toMatchObject({ report: true, advice: true });
+});
+
+it("takes somebody's word that a lost link is back", async () => {
+  db.update(backlinks).set({ ...onlyBingSawIt, status: "lost", missStreak: 2 }).run();
+  await setBacklinkStatus(link()!.id, "active");
+  expect(link()).toMatchObject({ status: "active", missStreak: 0 });
+  // Seen today, so the next look is two weeks away.
+  expect(await runLostLinkCheck()).toEqual({ checked: 0, lost: 0 });
+  expect(await told()).toMatchObject({ report: false, advice: false });
+  // Gone later is news now: somebody saw it here.
+  db.update(backlinks).set({ lastSeen: new Date(1000) }).run();
+  Object.assign(reply, { status: 200, html: "nothing here" });
+  for (const lost of [0, 1]) {
+    await setSetting("lost_link_runner.last_run", 0);
+    expect(await runLostLinkCheck()).toEqual({ checked: 1, lost });
+  }
+  expect(db.select().from(tasks).all()).toHaveLength(1);
+});
+
+it("does not take the end of a disavowal for a look at the page", async () => {
+  db.update(backlinks).set({ ...onlyBingSawIt, status: "disavow" }).run();
+  await setBacklinkStatus(link()!.id, "active");
+  expect(link()).toMatchObject({ status: "active", lastSeen: new Date(0) });
+});
+
+it("uses the whole run for links missed once when nothing else is due", async () => {
+  Object.assign(reply, { status: 200, html: '<a href="https://mine.example/">us</a>' });
+  for (let i = 0; i < 119; i++) addLink(`https://fine.example/${i}`, { missStreak: i < 10 ? 0 : 1 });
+  expect((await runLostLinkCheck()).checked).toBe(100);
+  // The ten others were not pushed out.
+  expect(db.select().from(backlinks).all().filter((l) => l.missStreak > 0)).toHaveLength(20);
+});
+
+it("waits between two pages of one site, and only then", async () => {
+  Object.assign(reply, { status: 200, html: '<a href="https://mine.example/">us</a>' });
+  addLink("https://blog.example/2", { sourceDomain: "blog.example" });
+  for (let i = 0; i < 20; i++) addLink(`https://other${i}.example/`);
+  const waits: number[] = [];
+  const real = globalThis.setTimeout;
+  vi.spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms: number) => {
+    if (ms <= 1500) waits.push(ms);
+    return real(run, 0);
+  }) as typeof setTimeout);
+  expect((await runLostLinkCheck()).checked).toBe(22);
+  expect(waits).toHaveLength(1);
+  expect(waits[0]).toBeGreaterThan(1000);
+});
+
+it("leaves the rest for the next run when pages are slow", async () => {
+  // The daily agent calls a step failed after five minutes.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  reply.body = () => {
+    vi.setSystemTime(Date.now() + 60_000);
+    return new Response('<a href="https://mine.example/">us</a>');
+  };
+  for (let i = 0; i < 10; i++) addLink(`https://slow.example/${i}`);
+  expect((await runLostLinkCheck()).checked).toBe(4);
+});
+
+it("gives up on a page that starts to answer and never ends", async () => {
+  const stop = new AbortController();
+  const limit = vi.spyOn(AbortSignal, "timeout").mockReturnValue(stop.signal);
+  reply.body = () =>
+    new Response(
+      new ReadableStream({
+        start: (c) => stop.signal.addEventListener("abort", () => c.error(stop.signal.reason)),
+      }),
+    );
+  const run = runLostLinkCheck();
+  setTimeout(() => stop.abort(), 50);
+  expect(await run).toEqual({ checked: 0, lost: 0 });
+  expect(limit).toHaveBeenCalled();
+}, 5_000);

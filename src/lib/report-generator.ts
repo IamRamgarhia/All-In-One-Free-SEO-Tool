@@ -38,6 +38,7 @@ import {
 } from "./google-data";
 import { loadBrand, type Brand } from "./brand";
 import { isClientFacingTask } from "./task-status";
+import { reportablyLost } from "./lost-link-check";
 
 type Color = string;
 
@@ -387,7 +388,7 @@ export async function generateReportPdf(
     .where(
       and(
         eq(backlinks.clientId, clientId),
-        eq(backlinks.status, "lost"),
+        reportablyLost,
         // When we noticed, not when it vanished — the source page could
         // have been edited any time since the last check, and claiming a
         // date we do not know would be inventing one.
